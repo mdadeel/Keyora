@@ -1,0 +1,98 @@
+package com.keyora.ime.ai
+
+import android.content.Context
+import androidx.security.crypto.EncryptedSharedPreferences
+import androidx.security.crypto.MasterKey
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URI
+import java.net.URL
+
+/**
+ * Direct device-to-provider OpenAI-compatible BYOK client.
+ * API keys are stored encrypted with Android Keystore; zero developer middleman servers.
+ */
+class ByokAiClient(context: Context) {
+    private val masterKey = MasterKey.Builder(context)
+        .setKeyScheme(MasterKey.KeyScheme.AES256_GCM)
+        .build()
+
+    private val securePrefs = EncryptedSharedPreferences.create(
+        context,
+        "keyora_ai_secrets",
+        masterKey,
+        EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
+        EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
+    )
+
+    var baseUrl: String
+        get() = securePrefs.getString("base_url", "https://openrouter.ai/api/v1") ?: "https://openrouter.ai/api/v1"
+        set(v) = securePrefs.edit().putString("base_url", v.trimEnd('/')).apply()
+
+    var model: String
+        get() = securePrefs.getString("model", "openai/gpt-4o-mini") ?: "openai/gpt-4o-mini"
+        set(v) = securePrefs.edit().putString("model", v.trim()).apply()
+
+    var apiKey: String
+        get() = securePrefs.getString("api_key", "") ?: ""
+        set(v) = securePrefs.edit().putString("api_key", v.trim()).apply()
+
+    val isConfigured: Boolean
+        get() = apiKey.isNotBlank()
+
+    suspend fun rewrite(text: String, instruction: String): Result<String> = withContext(Dispatchers.IO) {
+        if (!isConfigured) return@withContext Result.failure(IllegalStateException("Add an API key in Keyora settings first."))
+        if (!isHttpsUrl(baseUrl)) return@withContext Result.failure(IllegalArgumentException("Base URL must start with https://."))
+        if (text.isBlank()) return@withContext Result.failure(IllegalArgumentException("No text to rewrite."))
+
+        val body = JSONObject().apply {
+            put("model", model)
+            put("temperature", 0.3)
+            put("messages", JSONArray().apply {
+                put(JSONObject().put("role", "system").put("content", "Rewrite the user's text per instruction. Return ONLY the rewritten text."))
+                put(JSONObject().put("role", "user").put("content", "Instruction: $instruction\n\nText:\n$text"))
+            })
+        }
+
+        val conn = (URL("$baseUrl/chat/completions").openConnection() as HttpURLConnection).apply {
+            requestMethod = "POST"
+            connectTimeout = 10_000
+            readTimeout = 20_000
+            doOutput = true
+            setRequestProperty("Authorization", "Bearer $apiKey")
+            setRequestProperty("Content-Type", "application/json")
+        }
+
+        return@withContext try {
+            conn.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
+            val code = conn.responseCode
+            val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+            val raw = stream.bufferedReader(Charsets.UTF_8).readText()
+            if (code !in 200..299) {
+                Result.failure(RuntimeException("AI HTTP $code: ${raw.take(180)}"))
+            } else {
+                val content = JSONObject(raw)
+                    .getJSONArray("choices")
+                    .getJSONObject(0)
+                    .getJSONObject("message")
+                    .getString("content")
+                    .trim()
+                Result.success(content)
+            }
+        } catch (e: Exception) {
+            Result.failure(e)
+        } finally {
+            conn.disconnect()
+        }
+    }
+
+    companion object {
+        fun isHttpsUrl(url: String): Boolean {
+            val uri = runCatching { URI(url.trim()) }.getOrNull() ?: return false
+            return uri.scheme.equals("https", ignoreCase = true) && !uri.host.isNullOrBlank()
+        }
+    }
+}
