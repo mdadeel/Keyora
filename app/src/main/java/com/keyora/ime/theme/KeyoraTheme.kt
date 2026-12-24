@@ -45,7 +45,13 @@ data class KeyoraTheme(
     /** Explicit lip colour for [bevelDp]; 0 auto-derives a darker shade of each key's face. */
     val bevelColor: Int = 0,
     /** Fill Shift with the accent colour on one-shot Shift too (not just Caps Lock). */
-    val accentShift: Boolean = false
+    val accentShift: Boolean = false,
+    /** Hand-drawn dashed outline on keys using [keyBorder]. */
+    val dashedBorder: Boolean = false,
+    /** Extra-rounded capsule corners for soft, playful keycaps. */
+    val pillKeys: Boolean = false,
+    /** Procedural overlay drawn inside each keycap face: "plush" or "jelly". */
+    val keyTexture: String? = null
 ) {
     /** Background colours in order, for gradients drawn anywhere. */
     val bgColors: IntArray get() = if (bgMid != 0) intArrayOf(bg, bgMid, bg2) else intArrayOf(bg, bg2)
@@ -108,13 +114,23 @@ object KeyoraThemes {
         // Playful: a colour per key, bold outlines, stickers
         KeyoraTheme("candy-pastel", "Candy Pastel", c("#FBF0F2"), c("#FFF1B0"), c("#FFD6DC"), c("#4A3838"), c("#994A3838"), Color.TRANSPARENT, c("#4A3838"), c("#F2E3C8"), c("#FF9FB6"), c("#3A1F27"), c("#1A4A3838"), bg2 = c("#FFF7F2"),
             palette = intArrayOf(c("#BFEADB"), c("#FFF1B0"), c("#FFC9D3"), c("#FFCBA8"), c("#CFE3EA"), c("#C9DDB2"), c("#FCE0E4")), borderDp = 1.6f, roundFn = true, decor = "sweet"),
-        KeyoraTheme("bubblegum", "Bubblegum", c("#D7D8DC"), c("#F2F2F4"), c("#FF9E93"), c("#2A1A22"), c("#992A1A22"), Color.TRANSPARENT, c("#2E2A2C"), c("#C9C9CE"), c("#F5338C"), c("#FFFFFF"), c("#1A2A1A22"), bg2 = c("#E4E5E8"),
-            palette = intArrayOf(c("#FFF3F6"), c("#FF9E93"), c("#F5338C"), c("#D08BDB"), c("#DCDCDF"), c("#DCDCDF")), borderDp = 1.8f, decor = "clouds", face = true),
+        KeyoraTheme("bubblegum", "Bubblegum", c("#FDF2F6"), c("#FCD1E1"), c("#F6BED6"), c("#3A182B"), c("#803A182B"), c("#228C3260"), c("#66D1729F"), c("#F9DFEC"), c("#D62F7B"), c("#FFFFFF"), c("#1A3A182B"), bg2 = c("#F4E1EE"),
+            palette = intArrayOf(c("#FCD1E1"), c("#FFE0D4"), c("#F5C7E8"), c("#FFEBF2"), c("#E4DCF7"), c("#F8BBD4")),
+            sheen = c("#E6FFFFFF"), glass = true, borderDp = 1.1f, pillKeys = true, decor = "clouds", keyTexture = "jelly", face = true, accentShift = true),
         KeyoraTheme("blue-ribbon", "Blue Ribbon", c("#FFFFFF"), c("#D8ECFF"), c("#A9D3F0"), c("#14253A"), c("#9914253A"), Color.TRANSPARENT, c("#1B2733"), c("#BFDDF5"), c("#2F6FD6"), c("#FFFFFF"), c("#1A14253A"), bg2 = c("#F2F8FF"),
             palette = intArrayOf(c("#D8ECFF"), c("#A9D3F0"), c("#E9F5FF"), c("#BFE0F7")), borderDp = 1.5f, decor = "ribbon", patterned = true),
+        KeyoraTheme("clover-jelly", "Clover Jelly", c("#F9FCF5"), c("#CCE8B5"), c("#B2DDA2"), c("#1E3824"), c("#801E3824"), c("#203F6E42"), c("#8073AB6D"), c("#DDF2CC"), c("#83C47E"), c("#132B19"), c("#1A1E3824"), bg2 = c("#EAF4E2"),
+            palette = intArrayOf(c("#C4E6AD"), c("#DCEFC2"), c("#B5E2C3"), c("#E6F2C6"), c("#C8E8D4"), c("#D5ECC0")),
+            sheen = c("#E6FFFFFF"), glass = true, borderDp = 1.1f, roundFn = true, pillKeys = true, decor = "clover", keyTexture = "jelly", accentShift = true),
+        KeyoraTheme("comic-doodle", "Comic Doodle", c("#FBF8F3"), c("#FFFDF9"), c("#FBE8EE"), c("#1F1C24"), c("#8C1F1C24"), c("#1A1F1C24"), c("#1F1C24"), c("#F1ECE3"), c("#F7A8BE"), c("#1F1C24"), c("#181F1C24"), bg2 = c("#F2ECE2"),
+            palette = intArrayOf(c("#FFFDF9"), c("#FFFDF9"), c("#FFFDF9"), c("#FCE7EE"), c("#FFFDF9"), c("#E5F1FC"), c("#FFFDF9"), c("#FFF4CC"), c("#FFFDF9"), c("#E6F4EC")),
+            sheen = c("#B0FFFFFF"), borderDp = 1.45f, dashedBorder = true, pillKeys = true, decor = "doodle", keyTexture = "doodle", bevelDp = 2.0f, bevelColor = c("#1F1C24"), accentShift = true),
+        KeyoraTheme("plush-pink", "Plush Pink", c("#F7D8DE"), c("#FCEBEF"), c("#F4CDD6"), c("#3D272C"), c("#803D272C"), c("#298C4A58"), c("#26FFFFFF"), c("#F1D0D8"), c("#F0A3B6"), c("#3D272C"), c("#183D272C"), bg2 = c("#EBC4CC"),
+            palette = intArrayOf(c("#FCE9EC"), c("#F9DCE2"), c("#FDF1EB"), c("#F8D5DD"), c("#FAECEF")),
+            sheen = c("#CCFFFFFF"), borderDp = 0.8f, roundFn = true, pillKeys = true, decor = "plush", keyTexture = "plush", bevelDp = 1.4f, bevelColor = c("#DEB2BC"), accentShift = true),
         // Hero colours, original art: a web, an armour mesh, a steel ruler's green cloak
-        KeyoraTheme("crimson-web", "Crimson Web", c("#0D1B4C"), c("#C8102E"), c("#1B3FA0"), c("#FFFFFF"), c("#B3FFFFFF"), c("#80000000"), c("#0A0A0A"), c("#E8384F"), c("#E8203A"), c("#FFFFFF"), c("#22FFFFFF"), bg2 = c("#071030"),
-            palette = intArrayOf(c("#C8102E"), c("#C8102E"), c("#1B3FA0")), borderDp = 1.4f, decor = "web", sheen = c("#33FFFFFF")),
+        KeyoraTheme("crimson-web", "Crimson Web", c("#171B20"), c("#2C343D"), c("#3A444F"), c("#F1F5F9"), c("#8AF1F5F9"), c("#70000000"), c("#1CFFFFFF"), c("#444F5C"), c("#D92638"), c("#FFFFFF"), c("#1AF1F5F9"), bg2 = c("#101317"),
+            borderDp = 0.8f, pillKeys = true, decor = "web", sheen = c("#24FFFFFF"), bevelDp = 1.3f, bevelColor = c("#1C2127"), accentShift = true),
         KeyoraTheme("arc-armor", "Arc Armor", c("#1A0D0D"), c("#9E1B1B"), c("#B8862B"), c("#FFF4DE"), c("#B3FFF4DE"), c("#90000000"), c("#E3B341"), c("#C02A2A"), c("#7FE7FF"), c("#002A33"), c("#22FFF4DE"), bg2 = c("#0B0505"),
             palette = intArrayOf(c("#9E1B1B"), c("#9E1B1B"), c("#B8862B")), borderDp = 1f, decor = "hex", sheen = c("#4DFFE3A0"), glass = true),
         KeyoraTheme("steel-sovereign", "Steel Sovereign", c("#0F2A1A"), c("#5C636B"), c("#3B4249"), c("#E9EDF0"), c("#99E9EDF0"), c("#90000000"), c("#1C2126"), c("#757D86"), c("#6BCB77"), c("#08210E"), c("#22E9EDF0"), bg2 = c("#06140C"),

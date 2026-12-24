@@ -5,6 +5,7 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapShader
 import android.graphics.Canvas
+import android.graphics.DashPathEffect
 import android.graphics.LinearGradient
 import android.graphics.Matrix
 import android.graphics.Paint
@@ -195,7 +196,10 @@ class KeyoraKeyboardView(
     private val photoDst = RectF()
     private val photoSrc = android.graphics.Rect()
     private val keyRects = ArrayList<RectF>()
+    private val keyTopHints = ArrayList<Boolean>()
     private val glassMatrix = Matrix()
+    // Varied dash cadence + round cap reads as a hand-inked pen stroke instead of a uniform box
+    private val dashEffect = DashPathEffect(floatArrayOf(dp(11f), dp(2.8f), dp(4.5f), dp(2.4f)), 0f)
 
     private class Touch(val cell: KeyCell, val downX: Float) {
         val downAt = SystemClock.uptimeMillis()
@@ -375,7 +379,13 @@ class KeyoraKeyboardView(
     private fun rebuild() {
         layoutKeys(width, height)
         keyRects.clear()
-        keys.filter { it.action == KeyAction.CHAR && !it.isFn }.mapTo(keyRects) { it.rect }
+        keyTopHints.clear()
+        for (k in keys) {
+            if (k.action == KeyAction.CHAR && !k.isFn) {
+                keyRects.add(k.rect)
+                keyTopHints.add(k.topHint != null)
+            }
+        }
         a11y.invalidateRoot()
         invalidate()
     }
@@ -685,7 +695,7 @@ class KeyoraKeyboardView(
             }
             drawKey(canvas, cell, press, fontScale, index)
         }
-        decor.stickers(canvas, theme.decor, keyRects)
+        decor.stickers(canvas, theme.decor, keyRects, keyTopHints)
         var glide: Touch? = null
         var activeChar: Touch? = null
         for (t in liveTouches) {
@@ -717,7 +727,8 @@ class KeyoraKeyboardView(
     /** [press] runs 0..1 while held and dips below 0 as the key springs back. */
     private fun drawKey(canvas: Canvas, cell: KeyCell, press: Float, fontScale: Float, index: Int) {
         val round = theme.roundFn && cell.isFn && cell.action != KeyAction.SPACE
-        var radius = minOf(dp(9.5f), cell.rect.height() * 0.24f)
+        var radius = if (theme.pillKeys) minOf(dp(14f), cell.rect.height() * 0.38f)
+            else minOf(dp(9.5f), cell.rect.height() * 0.24f)
         val glow = press.coerceIn(0f, 1f)
         val isEnter = cell.action == KeyAction.ENTER
         val capsLock = cell.action == KeyAction.SHIFT && shiftState == 2 && symPage == 0
@@ -774,6 +785,9 @@ class KeyoraKeyboardView(
         if (pattern != null) fill.shader = pattern
         canvas.drawRoundRect(scratch, radius, radius, fill)
         fill.shader = null
+        if (theme.keyTexture != null && !isEnter && !shiftAccent && glow < 0.7f) {
+            decor.keyOverlay(canvas, theme.keyTexture, scratch, radius)
+        }
         if (theme.sheen != 0 && !isEnter && !shiftAccent) {
             // Rim light along the top edge only: reads as a lit, slightly domed key
             canvas.save()
@@ -790,7 +804,15 @@ class KeyoraKeyboardView(
         } else if (theme.keyBorder != 0) {
             stroke.color = theme.keyBorder
             stroke.strokeWidth = dp(theme.borderDp)
+            if (theme.dashedBorder) {
+                stroke.strokeCap = Paint.Cap.ROUND
+                stroke.pathEffect = dashEffect
+            }
             canvas.drawRoundRect(scratch, radius, radius, stroke)
+            if (theme.dashedBorder) {
+                stroke.pathEffect = null
+                stroke.strokeCap = Paint.Cap.BUTT
+            }
         }
         if (ctrlActive && cell.shortcut != null) {
             stroke.color = theme.accent
@@ -802,6 +824,8 @@ class KeyoraKeyboardView(
         val cy = scratch.centerY()
         val fg = if (isEnter || shiftAccent) theme.accentFg else theme.keyText
         when {
+            cell.action == KeyAction.SPACE && !prefs.avro && (theme.decor == "clover" || theme.decor == "doodle" || theme.decor == "plush" || theme.decor == "web") ->
+                decor.mascotSpace(canvas, theme.decor, scratch, theme.keyText)
             theme.face && cell.action == KeyAction.SPACE && !prefs.avro -> decor.face(canvas, scratch, theme.keyText)
             cell.action == KeyAction.SHIFT && symPage == 0 -> drawShiftIcon(canvas, cx, cy, dp(8f), fg, shiftState > 0, shiftState == 2)
             cell.action == KeyAction.BACKSPACE -> KeyoraIcons.drawToolIcon(canvas, "backspace", cx, cy, dp(8.5f), density, fg, iconPaint, iconFillPaint)

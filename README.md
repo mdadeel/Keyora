@@ -11,8 +11,14 @@
 <p align="center">
   <img src="docs/screenshots/keyboard-candy-pastel.png" width="24%" alt="Keyora keyboard in the Candy Pastel theme, a colour per key with stickers">
   <img src="docs/screenshots/keyboard-liquid-glass.png" width="24%" alt="Keyora keyboard in the Liquid Glass theme with see-through keys">
-  <img src="docs/screenshots/keyboard-crimson-web.png" width="24%" alt="Keyora keyboard in the Crimson Web theme, red and blue keys over a web">
+  <img src="docs/screenshots/keyboard-crimson-web.png" width="24%" alt="Keyora keyboard in the Crimson Web theme, dark slate keys with crimson web and spider accents">
   <img src="docs/screenshots/themes.png" width="24%" alt="Keyora theme gallery with a theme builder">
+</p>
+<p align="center">
+  <img src="docs/screenshots/keyboard-clover-jelly.png" width="24%" alt="Keyora keyboard in the Clover Jelly theme, translucent mint glass keys with clover charms">
+  <img src="docs/screenshots/keyboard-comic-doodle.png" width="24%" alt="Keyora keyboard in the Comic Doodle theme, hand-inked dashed outlines on dot-grid paper">
+  <img src="docs/screenshots/keyboard-plush-pink.png" width="24%" alt="Keyora keyboard in the Plush Pink theme, soft velvety pastel keys with tiny charms and a kitty spacebar">
+  <img src="docs/screenshots/keyboard-bubblegum.png" width="24%" alt="Keyora keyboard in the Bubblegum theme, glossy candy-pink jelly keys with a smiling spacebar">
 </p>
 
 ## Download
@@ -28,7 +34,7 @@ Get the APK from **[Releases](https://github.com/mdadeel/Keyora/releases/latest)
 | **Swipe typing** | Slide across letters for English, Banglish and your own words. One delete takes back the whole word. |
 | **Learns you, privately** | Your most used words and word pairs stay in one small file on your phone. You can see and delete them in settings. |
 | **Visual clipboard** | Text, links and photos you copy, with pins, search and filters. One-time codes are skipped. |
-| **30 themes + your own** | Liquid Glass, Candy Pastel, Bubblegum, Blue Ribbon, Crimson Web, Arc Armor, Shapla, Padma… or build one, or put your own photo behind the keys. |
+| **33 themes + your own** | Clover Jelly, Comic Doodle, Plush Pink, Bubblegum, Crimson Web, Liquid Glass, Candy Pastel, Shapla, Padma… or build one, or put your own photo behind the keys. |
 | **Emoji suggestions** | Type `love` and ❤️ waits on the strip; Banglish too (`hasi` 😂, `cha` ☕). All 1,914 Unicode 17 emojis, with skin tones. |
 | **Fits your hands** | One-handed mode, split keys in landscape and on tablets, adjustable height and position. |
 
