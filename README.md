@@ -9,12 +9,6 @@
 [![License: GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-blue)](LICENSE)
 
 <p align="center">
-  <img src="docs/screenshots/keyboard-candy-pastel.png" width="24%" alt="Keyora keyboard in the Candy Pastel theme, a colour per key with stickers">
-  <img src="docs/screenshots/keyboard-liquid-glass.png" width="24%" alt="Keyora keyboard in the Liquid Glass theme with see-through keys">
-  <img src="docs/screenshots/keyboard-crimson-web.png" width="24%" alt="Keyora keyboard in the Crimson Web theme, dark slate keys with crimson web and spider accents">
-  <img src="docs/screenshots/themes.png" width="24%" alt="Keyora theme gallery with a theme builder">
-</p>
-<p align="center">
   <img src="docs/screenshots/keyboard-clover-jelly.png" width="24%" alt="Keyora keyboard in the Clover Jelly theme, translucent mint glass keys with clover charms">
   <img src="docs/screenshots/keyboard-comic-doodle.png" width="24%" alt="Keyora keyboard in the Comic Doodle theme, hand-inked dashed outlines on dot-grid paper">
   <img src="docs/screenshots/keyboard-plush-pink.png" width="24%" alt="Keyora keyboard in the Plush Pink theme, soft velvety pastel keys with tiny charms and a kitty spacebar">
