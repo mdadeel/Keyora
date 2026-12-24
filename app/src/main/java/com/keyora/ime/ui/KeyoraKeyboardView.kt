@@ -1,0 +1,1564 @@
+package com.keyora.ime.ui
+
+import android.animation.ValueAnimator
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapShader
+import android.graphics.Canvas
+import android.graphics.LinearGradient
+import android.graphics.Matrix
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.Rect
+import android.graphics.RectF
+import android.graphics.Shader
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
+import android.text.TextPaint
+import android.text.TextUtils
+import android.view.MotionEvent
+import android.view.View
+import android.view.animation.PathInterpolator
+import android.view.accessibility.AccessibilityEvent
+import androidx.core.graphics.ColorUtils
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.accessibility.AccessibilityNodeInfoCompat
+import androidx.customview.widget.ExploreByTouchHelper
+import com.keyora.ime.features.GlideDecoder
+import com.keyora.ime.theme.KeyoraPrefs
+import com.keyora.ime.theme.KeyoraThemes
+import com.keyora.ime.theme.KeyoraType
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.exp
+import kotlin.math.max
+import kotlin.math.roundToInt
+
+enum class KeyAction {
+    CHAR, SHIFT, BACKSPACE, MODE_SWITCH, SPACE, ENTER, EMOJI,
+    TOOLS, SMART_TOOL, CALC, SUG, CLIP, CLIP_DISMISS, NOTICE, SEARCH_CLOSE, ADJUST, SEARCH_FIELD, SEARCH_RESULT
+}
+
+class KeyCell(
+    val rect: RectF,
+    val label: String,
+    val action: KeyAction,
+    val value: String = "",
+    val isFn: Boolean = false,
+    val hint: String? = null,
+    val topHint: String? = null,
+    val shortcut: String? = null,
+    val spoken: String = label
+)
+
+/** One choice in the menu that opens when a key is held. */
+private class HoldOption(val label: String, val text: String? = null, val shortcut: String? = null)
+
+/** What the strip above the keys is showing; the most urgent one wins. */
+sealed interface Strip {
+    /** Pinned tools, shown while the field is empty. */
+    object Tools : Strip
+    class Suggestions(val words: List<String>, val replaceLength: Int, val correction: String?) : Strip
+    class Calc(val result: String) : Strip
+    class Clip(val label: String, val thumb: Bitmap?) : Strip
+    class Notice(val text: String) : Strip
+    class Search(val query: String, val hint: String, val results: List<String>) : Strip
+}
+
+interface KeyoraKeyboardListener {
+    fun onCommitText(text: String)
+    fun onEnter()
+    fun onBackspace()
+    fun onDeleteWord()
+    fun onMoveCursor(delta: Int)
+    fun onShortcut(shortcut: String)
+    fun onOpenTools()
+    fun onOpenVault()
+    fun onOpenEmoji()
+    fun onOpenEditPad()
+    fun onOpenAiRewrite()
+    fun onInsertCalc(result: String)
+    fun onApplySuggestion(word: String, replaceLength: Int)
+    fun onPasteFreshClip()
+    fun onDismissStrip()
+    fun onSearchResult(index: Int)
+    fun onOpenSettings(route: String?)
+    fun onAppearanceChanged()
+    fun onHaptic()
+    fun onVoiceInput()
+    fun onKeySound(action: KeyAction)
+    fun onToggleAvro()
+    /** Backspace dragged left: select this many characters before the cursor. */
+    fun onSelectBack(chars: Int)
+    /** Backspace released after a drag: delete what is selected. */
+    fun onSelectBackDone()
+    /** A finished swipe across the letters; [shift] is 0 off, 1 next letter, 2 caps lock. */
+    fun onGlide(path: List<GlideDecoder.Pt>, keys: Map<Char, GlideDecoder.Pt>, keyWidth: Float, shift: Int)
+}
+
+/**
+ * The keyboard, drawn on one Canvas.
+ * Every finger is tracked on its own: when a second finger lands, the first key is typed at once, so fast
+ * typing keeps every letter in order.
+ */
+class KeyoraKeyboardView(
+    context: Context,
+    private val prefs: KeyoraPrefs,
+    private val listener: KeyoraKeyboardListener,
+    /** Look-only copy for the settings screen: no touch, no gesture-bar space. */
+    private val preview: Boolean = false
+) : View(context) {
+
+    private var theme = prefs.theme
+    private var shiftState = 0 // 0=off, 1=one, 2=caps
+    private var symPage = 0    // 0=alpha, 1=sym1, 2=sym2, 3=number pad
+    private var ctrlActive = false
+    private var strip: Strip = Strip.Tools
+    /** While true the strip holds the position and size buttons, above live keys. */
+    private var adjusting = false
+    private var enterLabel = "Return"
+    private var commaKey = ","
+    private var numeric = false
+    private var navBarInsetPx = 0
+
+    // Sideways there is no height to spare, so the keyboard stays at the bottom
+    private val liftPx: Int
+        get() = if (resources.configuration.screenHeightDp < 480) 0 else dp(prefs.bottomLiftDp).toInt()
+
+    /** Space kept free below the last row for the system gesture bar. */
+    val bottomClearPx: Int
+        get() = (if (preview) dp(4f).toInt() else if (navBarInsetPx > 0) navBarInsetPx else dp(38f).toInt()) + liftPx
+
+    private val density = resources.displayMetrics.density
+    private fun dp(v: Float): Float = v * density
+
+    private val stripH = dp(46f)
+    private val rowGap = dp(8.5f)
+
+    /** The chosen key height, reduced on short (sideways) screens so the text box stays visible. */
+    private val keyHeightDp: Float
+        get() {
+            val screenDp = resources.configuration.screenHeightDp
+            val rows = if (prefs.showNumberRow) 5 else 4
+            val roomDp = (screenDp * 0.7f) - (stripH + rows * rowGap + dp(12f) + bottomClearPx) / density
+            return minOf(prefs.keyHeightDp.toFloat(), maxOf(roomDp / rows, 28f))
+        }
+    private val keyGap = dp(5f)
+    private val padX = dp(5f)
+
+    private val keys = mutableListOf<KeyCell>()
+    private val stripKeys = mutableListOf<KeyCell>()
+
+    private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
+    private val textPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER }
+    private val iconPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeCap = Paint.Cap.ROUND
+        strokeJoin = Paint.Join.ROUND
+    }
+    private val iconFillPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val thumbPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+    private val scratch = RectF()
+
+    private val keyFont = KeyoraType.of(context, 500)
+    private val labelFont = KeyoraType.of(context, 600)
+
+    private var stripAlpha = 1f
+    private var stripAnimator: ValueAnimator? = null
+    private val releases = HashMap<RectF, Long>()
+    private val liveTouches = ArrayList<Touch>(4)
+    private val toFinish = ArrayList<Touch>(4)
+    private val popupRect = RectF()
+    private val shadowRect = RectF()
+    private val shiftPath = Path()
+    private val thumbMatrix = Matrix()
+    private var cachedThumbBitmap: Bitmap? = null
+    private var cachedThumbW = 0f
+    private var cachedThumbH = 0f
+    private var cachedThumbShader: BitmapShader? = null
+    private var lastFrameMs = 0L
+    private var lastBubbleCell: KeyCell? = null
+    private var lastBubbleAt = 0L
+
+    private var bgShader: Shader? = null
+    private var glassShader: Shader? = null
+    private val decor = KeyDecor(resources.displayMetrics.density)
+    private var gingham: Shader? = null
+    private var stripes: Shader? = null
+    private var photo: Bitmap? = null
+    private var photoStamp = 0L
+    private val photoDst = RectF()
+    private val photoSrc = android.graphics.Rect()
+    private val keyRects = ArrayList<RectF>()
+    private val glassMatrix = Matrix()
+
+    private class Touch(val cell: KeyCell, val downX: Float) {
+        val downAt = SystemClock.uptimeMillis()
+        var holdAt = 0L
+        /** Where the selection pill is drawn; glides towards holdIndex. */
+        var holdPos = 0f
+        var lastX = downX
+        var accum = 0f
+        var dragging = false
+        var hold: List<HoldOption>? = null
+        var holdIndex = 0
+        /** Already typed (or cancelled); ignore the rest of this finger's movement. */
+        var done = false
+        /** Finger positions while it might be a swipe across the letters. */
+        var path: ArrayList<GlideDecoder.Pt>? = null
+        /** Characters selected by dragging backspace. */
+        var selected = 0
+        var gliding = false
+    }
+
+    /** The last swipe's trail, kept briefly so it fades out after the finger lifts. */
+    private var fadingTrail: List<GlideDecoder.Pt>? = null
+    private var trailFadeAt = 0L
+    private val trailPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeCap = Paint.Cap.ROUND
+    }
+
+    /** Bangla letters on the keys (Probhat) rather than Latin ones. */
+    private val banglaKeys: Boolean get() = prefs.avro && prefs.probhat && !numeric
+
+    /** The letter rows on screen now, plain or shifted. */
+    private var letterRows: List<List<String>> = LETTERS
+
+    private fun canGlide(cell: KeyCell) = prefs.glideTyping && !prefs.avro && symPage == 0 && cell.action == KeyAction.CHAR &&
+        cell.value.length == 1 && cell.value[0].isLetter() && touches.isEmpty()
+
+    private val touches = LinkedHashMap<Int, Touch>()
+    private val handler = Handler(Looper.getMainLooper())
+    private var pendingHold: Runnable? = null
+    private var pendingRepeat: Runnable? = null
+    private var lastShiftTapMs = 0L
+    private val a11y = KeyAccessibility()
+
+    init {
+        if (preview) importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
+        else ViewCompat.setAccessibilityDelegate(this, a11y)
+        // Reserve room above the gesture bar and keyboard switcher
+        ViewCompat.setOnApplyWindowInsetsListener(this) { _, insets ->
+            val nav = insets.getInsets(WindowInsetsCompat.Type.navigationBars()).bottom
+            val next = maxOf(nav, dp(34f).toInt())
+            if (next != navBarInsetPx) {
+                navBarInsetPx = next
+                requestLayout()
+            }
+            insets
+        }
+    }
+
+    // ===== State from the service =====
+
+    fun activateCtrl() {
+        ctrlActive = true
+        invalidate()
+    }
+
+    fun refreshAppearance() {
+        theme = prefs.theme
+        restyle()
+        rebuild()
+        requestLayout()
+    }
+
+    /** Called when a new text field gets focus. */
+    fun startField(enterLabel: String, commaKey: String, numeric: Boolean) {
+        this.enterLabel = enterLabel
+        this.commaKey = commaKey
+        this.numeric = numeric
+        symPage = if (numeric) NUMPAD else 0
+        shiftState = 0
+        ctrlActive = false
+        adjusting = false
+        cancelTouches()
+        refreshAppearance()
+    }
+
+    /** Turns shift on or off for the next letter; caps lock always wins. */
+    fun setAutoShift(on: Boolean) {
+        val next = if (on) 1 else 0
+        if (shiftState == 2 || shiftState == next) return
+        shiftState = next
+        rebuild()
+    }
+
+    fun clearShift() {
+        if (shiftState == 0) return
+        shiftState = 0
+        rebuild()
+    }
+
+    fun startAdjust() {
+        adjusting = true
+        rebuild()
+    }
+
+    private fun adjust(step: String) {
+        when (step) {
+            "lower" -> prefs.bottomLiftDp -= 8f
+            "higher" -> prefs.bottomLiftDp += 8f
+            "smaller" -> prefs.keyHeightDp -= 2f
+            "bigger" -> prefs.keyHeightDp += 2f
+            "one_hand" -> prefs.oneHand = if (prefs.oneHand == 0) 2 else 0
+            "side" -> prefs.oneHand = if (prefs.oneHand == 1) 2 else 1
+            "full" -> prefs.oneHand = 0
+            else -> adjusting = false
+        }
+        listener.onAppearanceChanged()
+    }
+
+    fun setStrip(next: Strip) {
+        val cur = strip
+        if (next is Strip.Suggestions && cur is Strip.Suggestions &&
+            next.words == cur.words && next.replaceLength == cur.replaceLength && next.correction == cur.correction
+        ) return
+        val animate = next.javaClass != cur.javaClass
+        // The keys change only around search (enter reads "See all"); otherwise lay out just the strip
+        val keysChange = next is Strip.Search || cur is Strip.Search
+        strip = next
+        if (keysChange || keys.isEmpty()) rebuild() else {
+            stripKeys.clear()
+            layoutStrip(width.toFloat())
+            a11y.invalidateRoot()
+            invalidate()
+        }
+        if (animate) {
+            stripAnimator?.cancel()
+            stripAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
+                duration = 180
+                interpolator = EMPHASIZED
+                addUpdateListener {
+                    stripAlpha = it.animatedValue as Float
+                    invalidate()
+                }
+                start()
+            }
+        }
+    }
+
+    /** Your photo, decoded once at about the keyboard's size; reloaded only when the file changes. */
+    private fun loadPhoto() {
+        val file = java.io.File(context.filesDir, KeyoraPrefs.PHOTO_FILE)
+        if (!prefs.bgPhoto || !file.exists()) { photo = null; return }
+        if (photo != null && photoStamp == file.lastModified()) return
+        photoStamp = file.lastModified()
+        photo = runCatching { android.graphics.BitmapFactory.decodeFile(file.path) }.getOrNull()
+    }
+
+    /** Gradients, patterns and the photo: only when the theme or size changes, never per keystroke. */
+    private fun restyle() {
+        bgShader = when {
+            height <= 0 || (theme.bg2 == theme.bg && theme.bgMid == 0) -> null
+            // Three colours run corner to corner, which reads as light moving through glass
+            theme.bgMid != 0 -> LinearGradient(0f, 0f, width.toFloat(), height.toFloat(), theme.bgColors, null, Shader.TileMode.CLAMP)
+            else -> LinearGradient(0f, 0f, 0f, height.toFloat(), theme.bg, theme.bg2, Shader.TileMode.CLAMP)
+        }
+        // One shader for every glass key, moved to each key with a matrix: no allocation while drawing
+        glassShader = if (!theme.glass) null else LinearGradient(0f, 0f, 0f, dp(keyHeightDp),
+            ColorUtils.blendARGB(theme.keyBg, android.graphics.Color.WHITE, if (theme.isDark) 0.16f else 0.45f), theme.keyBg, Shader.TileMode.CLAMP)
+        if (theme.patterned) {
+            val ink = theme.accent
+            gingham = KeyDecor.pattern("gingham", theme.palette?.first() ?: theme.keyBg, ink, density)
+            stripes = KeyDecor.pattern("stripes", android.graphics.Color.WHITE, ink, density)
+        } else { gingham = null; stripes = null }
+        loadPhoto()
+    }
+
+    private fun rebuild() {
+        layoutKeys(width, height)
+        keyRects.clear()
+        keys.filter { it.action == KeyAction.CHAR && !it.isFn }.mapTo(keyRects) { it.rect }
+        a11y.invalidateRoot()
+        invalidate()
+    }
+
+    // ===== Layout =====
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val keyH = dp(keyHeightDp)
+        val numH = if (prefs.showNumberRow) dp(keyHeightDp - 8f) + rowGap else 0f
+        val total = stripH + numH + 4 * keyH + 3 * rowGap + dp(12f) + bottomClearPx
+        setMeasuredDimension(MeasureSpec.getSize(widthMeasureSpec), total.toInt())
+    }
+
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        restyle()
+        rebuild()
+    }
+
+    private fun layoutKeys(w: Int, h: Int) {
+        keys.clear()
+        stripKeys.clear()
+        if (w <= 0 || h <= 0) return
+        layoutStrip(w.toFloat())
+
+        // One-handed: the keys take 80% of the width on one side; the rest holds "other side" and "full width"
+        val fullW = w - padX * 2
+        // Wide screens (landscape, tablets, foldables) split the letters for two thumbs; one-handed makes no sense there
+        val split = symPage != NUMPAD && prefs.splitWide && resources.configuration.screenWidthDp >= SPLIT_MIN_DP
+        val hand = if (split) 0 else prefs.oneHand
+        val usableW = if (hand == 0) fullW else fullW * 0.8f
+        val sideW = fullW - usableW - keyGap
+        val kx = if (hand == 2) padX + sideW + keyGap else padX
+        val keyH = dp(keyHeightDp)
+        var y = stripH + dp(5f)
+        val keysTop = y
+        fun sideButtons() {
+            if (hand == 0) return
+            val sx = if (hand == 2) padX else kx + usableW + keyGap
+            val end = keys.maxOf { it.rect.bottom }
+            val mid = (keysTop + end) / 2
+            keys += KeyCell(RectF(sx, keysTop, sx + sideW, mid - rowGap / 2), if (hand == 1) "→" else "←", KeyAction.ADJUST, "side", isFn = true, spoken = "Move keyboard to the other side")
+            keys += KeyCell(RectF(sx, mid + rowGap / 2, sx + sideW, end), "↔", KeyAction.ADJUST, "full", isFn = true, spoken = "Full width keyboard")
+        }
+
+        fun row(chars: List<String>, left: Float, width: Float, height: Float, topDigits: Boolean = false) {
+            val kw = (width - keyGap * (chars.size - 1)) / chars.size
+            chars.forEachIndexed { i, ch ->
+                val x = left + i * (kw + keyGap)
+                val digitHint = if (topDigits && !prefs.showNumberRow && prefs.showShortcutHints && keyHeightDp >= 38f) NUMBERS.getOrNull(i) else null
+                keys += charCell(RectF(x, y, x + kw, y + height), ch, digitHint)
+            }
+        }
+
+        if (prefs.showNumberRow) {
+            val nh = dp(keyHeightDp - 8f)
+            row(NUMBERS, kx, usableW, nh)
+            y += nh + rowGap
+        }
+        if (symPage == NUMPAD) return layoutNumpad(kx, usableW, keyH, y).also { sideButtons() }
+        val rows = when (symPage) {
+            1 -> SYMBOLS_1
+            2 -> SYMBOLS_2
+            else -> when {
+                banglaKeys -> layout(context, "probhat").let { if (shiftState > 0) it.second else it.first }
+                prefs.latinLayout == "qwerty" -> LETTERS
+                else -> layout(context, prefs.latinLayout).first
+            }
+        }
+        if (symPage == 0) letterRows = rows
+        row(rows[0], kx, usableW, keyH, topDigits = symPage == 0)
+        y += keyH + rowGap
+        // Only a 9-key row is inset, like the letters' middle row
+        val inset = if (rows[1].size < rows[0].size) usableW * 0.05f else 0f
+        row(rows[1], kx + inset, usableW - inset * 2, keyH)
+        y += keyH + rowGap
+
+        val fnW = usableW * 0.132f
+        val shiftLabel = when (symPage) { 1 -> "=\\<"; 2 -> "?123"; else -> "" }
+        val shiftSpoken = when {
+            symPage == 1 -> "More symbols"
+            symPage == 2 -> "Numbers"
+            shiftState == 2 -> "Caps lock on"
+            shiftState == 1 -> "Shift on"
+            else -> "Shift"
+        }
+        keys += KeyCell(RectF(kx, y, kx + fnW, y + keyH), shiftLabel, KeyAction.SHIFT, isFn = true, spoken = shiftSpoken)
+        row(rows[2], kx + fnW + keyGap, usableW - fnW * 2 - keyGap * 2, keyH)
+        keys += KeyCell(RectF(kx + usableW - fnW, y, kx + usableW, y + keyH), "", KeyAction.BACKSPACE, isFn = true, spoken = "Delete")
+        y += keyH + rowGap
+
+        var x = kx
+        fun bottom(width: Float, make: (RectF) -> KeyCell) {
+            keys += make(RectF(x, y, x + width, y + keyH))
+            x += width + keyGap
+        }
+        val modeW = usableW * 0.125f
+        val smallW = usableW * 0.09f
+        val enterW = usableW * 0.2f
+        bottom(modeW) { KeyCell(it, if (symPage == 0) "123" else if (numeric) "123" else "ABC", KeyAction.MODE_SWITCH, isFn = true, spoken = if (symPage == 0) "Numbers and symbols" else "Letters") }
+        bottom(smallW) { KeyCell(it, commaKey, KeyAction.CHAR, commaKey, isFn = true) }
+        bottom(smallW) { KeyCell(it, "", KeyAction.EMOJI, isFn = true, spoken = "Emoji") }
+        bottom(usableW - modeW - smallW * 3 - enterW - keyGap * 5) { KeyCell(it, if (prefs.avro) "বাংলা" else "Keyora", KeyAction.SPACE, " ", spoken = if (prefs.avro) "Space, Bangla. Hold for English" else "Space") }
+        bottom(smallW) { KeyCell(it, ".", KeyAction.CHAR, ".", isFn = true) }
+        bottom(enterW) { KeyCell(it, if (strip is Strip.Search) "See all" else enterLabel, KeyAction.ENTER) }
+        if (split) splitApart(w.toFloat())
+        sideButtons()
+    }
+
+    /** Phone-style 3x4 pad for number, phone and date fields, with big keys. */
+    private fun layoutNumpad(kx: Float, usableW: Float, keyH: Float, top: Float) {
+        var y = top
+        val sideW = usableW * 0.22f
+        val digitW = (usableW - sideW - keyGap * 3) / 3
+        val grid = listOf(listOf("1", "2", "3"), listOf("4", "5", "6"), listOf("7", "8", "9"), listOf(",", "0", "."))
+        val side = listOf("-", "+", "", "")
+        grid.forEachIndexed { r, digits ->
+            digits.forEachIndexed { i, d ->
+                val x = kx + i * (digitW + keyGap)
+                keys += KeyCell(RectF(x, y, x + digitW, y + keyH), d, KeyAction.CHAR, d, isFn = d == "," || d == ".")
+            }
+            val sx = kx + usableW - sideW
+            val rect = RectF(sx, y, sx + sideW, y + keyH)
+            keys += when (r) {
+                2 -> KeyCell(rect, "", KeyAction.BACKSPACE, isFn = true, spoken = "Delete")
+                3 -> KeyCell(rect, enterLabel, KeyAction.ENTER)
+                else -> KeyCell(rect, side[r], KeyAction.CHAR, side[r], isFn = true)
+            }
+            y += keyH + rowGap
+        }
+        // Symbols stay one tap away for "*", "#" and "/" in phone and date fields
+        keys.first { it.label == "," }.let { keys[keys.indexOf(it)] = KeyCell(it.rect, "!#", KeyAction.MODE_SWITCH, isFn = true, spoken = "Symbols") }
+    }
+
+    /**
+     * Opens a gap down the middle: each half of the keyboard is squeezed towards its own edge.
+     * The space bar stretches across the gap and stays one key.
+     */
+    private fun splitApart(w: Float) {
+        val mid = w / 2
+        val gap = w * SPLIT_GAP
+        fun move(x: Float) = if (x <= mid) padX + (x - padX) * (mid - gap / 2 - padX) / (mid - padX)
+            else mid + gap / 2 + (x - mid) * (w - padX - mid - gap / 2) / (w - padX - mid)
+        val squeeze = (mid - gap / 2 - padX) / (mid - padX)
+        keys.forEach { cell ->
+            val r = cell.rect
+            if (cell.action == KeyAction.SPACE) {
+                r.left = move(r.left)
+                r.right = move(r.right)
+            } else {
+                // Keys keep their shape and follow their centre; a key centred on the middle joins the left half
+                val half = r.width() * squeeze / 2
+                val c = move(r.centerX())
+                r.left = c - half
+                r.right = c + half
+            }
+        }
+    }
+
+    private fun charCell(rect: RectF, ch: String, topHint: String? = null): KeyCell {
+        val label = if (symPage == 0 && shiftState > 0) ch.uppercase() else ch
+        val shortcut = if (symPage == 0) SHORTCUTS[ch] else null
+        return KeyCell(rect, label, KeyAction.CHAR, label, hint = shortcut?.badge?.takeIf { prefs.showShortcutHints && keyHeightDp >= 38f }, topHint = topHint, shortcut = shortcut?.id)
+    }
+
+    private fun layoutStrip(w: Float) {
+        val top = dp(5f)
+        val bottom = stripH - dp(3f)
+        val iconW = dp(42f)
+        fun tool(id: String, left: Float, width: Float) =
+            KeyCell(RectF(left, top, left + width, bottom), "", if (id == "tools") KeyAction.TOOLS else KeyAction.SMART_TOOL, id, spoken = TOOL_NAMES[id] ?: id)
+
+        if (adjusting) {
+            val steps = listOf("Lower", "Higher", "Smaller", "Bigger", "One_hand", "Done")
+            val each = (w - padX * 2) / steps.size
+            steps.forEachIndexed { i, step ->
+                val x = padX + i * each
+                stripKeys += KeyCell(RectF(x, top, x + each, bottom), step.replace("One_hand", if (prefs.oneHand == 0) "1 hand" else "2 hands"), KeyAction.ADJUST, step.lowercase(), spoken = ADJUST_NAMES[step] ?: step)
+            }
+            return
+        }
+        val s = strip
+        if (s is Strip.Tools) {
+            val ids = listOf("tools") + prefs.smartbarPinned
+            val each = (w - padX * 2) / ids.size
+            ids.forEachIndexed { i, id -> stripKeys += tool(id, padX + i * each, each) }
+            return
+        }
+        if (s is Strip.Search) {
+            stripKeys += KeyCell(RectF(padX, top, padX + iconW, bottom), "✕", KeyAction.SEARCH_CLOSE, spoken = "Close search")
+            val fieldW = if (s.query.isEmpty()) w - padX * 2 - iconW else dp(96f)
+            var x = padX + iconW
+            stripKeys += KeyCell(RectF(x, top, x + fieldW, bottom), s.query, KeyAction.SEARCH_FIELD, spoken = "Search: ${s.query}")
+            x += fieldW + dp(6f)
+            textPaint.typeface = labelFont
+            textPaint.textSize = dp(13f)
+            s.results.forEachIndexed { i, result ->
+                val isWord = result.any { it.isLetterOrDigit() && it.code < 0x2000 }
+                val cw = if (isWord) (textPaint.measureText(result) + dp(20f)).coerceAtMost(dp(120f)) else dp(40f)
+                if (x + cw > w - padX) return
+                stripKeys += KeyCell(RectF(x, top, x + cw, bottom), ellipsize(result, cw - dp(16f)), KeyAction.SEARCH_RESULT, i.toString(), spoken = result)
+                x += cw
+            }
+            return
+        }
+
+        stripKeys += tool("tools", padX, iconW)
+        stripKeys += tool("vault", w - padX - iconW, iconW)
+        val left = padX + iconW + dp(4f)
+        val right = w - padX - iconW - dp(4f)
+        when (s) {
+            is Strip.Calc -> stripKeys += KeyCell(RectF(left, top, right, bottom), "= ${s.result}", KeyAction.CALC, s.result, spoken = "Insert ${s.result}")
+            is Strip.Notice -> stripKeys += KeyCell(RectF(left, top, right, bottom), s.text, KeyAction.NOTICE)
+            is Strip.Clip -> {
+                val closeW = dp(34f)
+                stripKeys += KeyCell(RectF(left, top, right - closeW, bottom), s.label, KeyAction.CLIP, spoken = "Paste ${s.label}")
+                stripKeys += KeyCell(RectF(right - closeW, top, right, bottom), "✕", KeyAction.CLIP_DISMISS, spoken = "Dismiss")
+            }
+            is Strip.Suggestions -> {
+                val avail = (right - left).coerceAtLeast(1f)
+                textPaint.typeface = labelFont
+                textPaint.textSize = dp(15f)
+                val pad = dp(16f)
+                val minW = dp(52f)
+                val maxW = avail * 0.62f
+                val chosen = ArrayList<Pair<String, Float>>()
+                var used = 0f
+                for (word in s.words) {
+                    val natural = (textPaint.measureText(word) + pad).coerceIn(minW, maxW)
+                    if (chosen.isNotEmpty() && used + natural > avail) break
+                    chosen += word to natural
+                    used += natural
+                }
+                if (chosen.isEmpty() && s.words.isNotEmpty()) chosen += s.words.first() to avail
+                val extra = ((avail - used) / max(chosen.size, 1)).coerceAtLeast(0f)
+                var x = left
+                chosen.forEach { (word, width) ->
+                    val wSlot = width + extra
+                    stripKeys += KeyCell(RectF(x, top, x + wSlot, bottom), ellipsize(word, wSlot - dp(12f)), KeyAction.SUG, word, spoken = word)
+                    x += wSlot
+                }
+            }
+            else -> Unit
+        }
+    }
+
+    private fun ellipsize(text: String, width: Float) =
+        TextUtils.ellipsize(text.replace('\n', ' '), textPaint, width, TextUtils.TruncateAt.END).toString()
+
+    // ===== Drawing =====
+
+    override fun onDraw(canvas: Canvas) {
+        val shader = bgShader
+        val pic = photo
+        fill.alpha = 255
+        if (pic != null) {
+            // Centre-crop the photo, then a veil in the theme colour so the keys stay readable
+            val scale = maxOf(width / pic.width.toFloat(), height / pic.height.toFloat())
+            val sw = (width / scale).toInt()
+            val sh = (height / scale).toInt()
+            photoSrc.set((pic.width - sw) / 2, (pic.height - sh) / 2, (pic.width + sw) / 2, (pic.height + sh) / 2)
+            photoDst.set(0f, 0f, width.toFloat(), height.toFloat())
+            canvas.drawBitmap(pic, photoSrc, photoDst, fill)
+            canvas.drawColor(ColorUtils.setAlphaComponent(theme.bg, 90))
+        } else if (shader == null) canvas.drawColor(theme.bg) else {
+            fill.shader = shader
+            canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), fill)
+            fill.shader = null
+        }
+        if (pic == null) decor.backdrop(canvas, theme.decor, width.toFloat(), height.toFloat(), theme.keyBorder.takeIf { it != 0 } ?: theme.keyText)
+        liveTouches.clear()
+        for (t in touches.values) {
+            if (!t.done) liveTouches.add(t)
+        }
+
+        // New strip content slides up a few dp as it fades in
+        canvas.save()
+        canvas.translate(0f, (1f - stripAlpha) * dp(5f))
+        for (cell in stripKeys) {
+            var stripPressed = false
+            for (t in liveTouches) {
+                if (!t.gliding && t.cell.rect === cell.rect) { stripPressed = true; break }
+            }
+            drawStripCell(canvas, cell, stripPressed)
+        }
+        canvas.restore()
+
+        val now = SystemClock.uptimeMillis()
+        val dtSec = if (lastFrameMs == 0L) 1f / 60f else ((now - lastFrameMs) / 1000f).coerceIn(0.001f, 0.05f)
+        lastFrameMs = now
+        val fontScale = prefs.effectiveFontScale(context)
+        var animating = false
+        for (index in keys.indices) {
+            val cell = keys[index]
+            // Quick ease in on press; on release a damped spring that overshoots once, like a physical key
+            var down = -1L
+            for (t in liveTouches) {
+                if (!t.gliding && t.cell.rect === cell.rect) { down = t.downAt; break }
+            }
+            val press = if (down >= 0L) {
+                val t = ((now - down) / PRESS_MS).coerceIn(0f, 1f)
+                if (t < 1f) animating = true
+                1f - (1f - t) * (1f - t)
+            } else {
+                val rel = releases[cell.rect] ?: 0L
+                val t = (now - rel) / RELEASE_MS
+                if (rel > 0L && t < 1f) { animating = true; exp(-6.2f * t) * cos(2.6f * PI.toFloat() * t) } else 0f
+            }
+            drawKey(canvas, cell, press, fontScale, index)
+        }
+        decor.stickers(canvas, theme.decor, keyRects)
+        var glide: Touch? = null
+        var activeChar: Touch? = null
+        for (t in liveTouches) {
+            if (glide == null && t.gliding) glide = t
+            if (activeChar == null && t.cell.action == KeyAction.CHAR && !t.gliding) activeChar = t
+        }
+        if (glide != null) drawTrail(canvas, glide.path.orEmpty(), 1f)
+        else fadingTrail?.let {
+            val t = (now - trailFadeAt) / TRAIL_FADE_MS
+            if (t < 1f) { drawTrail(canvas, it, 1f - t); animating = true } else fadingTrail = null
+        }
+        if (activeChar != null) {
+            val hold = activeChar.hold
+            animating = (if (hold != null) drawHoldMenu(canvas, activeChar, hold, now, dtSec) else drawBubble(canvas, activeChar, now)) || animating
+        } else {
+            lastBubbleCell?.let { cell ->
+                val t = (now - lastBubbleAt) / BUBBLE_FADE_MS
+                if (t < 1f) {
+                    drawFadingBubble(canvas, cell, 1f - t)
+                    animating = true
+                } else {
+                    lastBubbleCell = null
+                }
+            }
+        }
+        if (animating) postInvalidateOnAnimation() else releases.clear()
+    }
+
+    /** [press] runs 0..1 while held and dips below 0 as the key springs back. */
+    private fun drawKey(canvas: Canvas, cell: KeyCell, press: Float, fontScale: Float, index: Int) {
+        val round = theme.roundFn && cell.isFn && cell.action != KeyAction.SPACE
+        var radius = minOf(dp(9.5f), cell.rect.height() * 0.24f)
+        val glow = press.coerceIn(0f, 1f)
+        val isEnter = cell.action == KeyAction.ENTER
+        val capsLock = cell.action == KeyAction.SHIFT && shiftState == 2 && symPage == 0
+        val shiftOn = cell.action == KeyAction.SHIFT && shiftState == 1 && symPage == 0
+        val shiftAccent = capsLock || (shiftOn && theme.accentShift)
+        val base = when {
+            isEnter || shiftAccent -> theme.accent
+            shiftOn -> theme.keyBg
+            theme.palette != null -> theme.palette!!.let { it[(index * 5) % it.size] }
+            cell.isFn -> theme.keyFnBg
+            else -> theme.keyBg
+        }
+        // Every few keys of a patterned theme wear gingham or stripes
+        val pattern = if (!theme.patterned || isEnter || shiftAccent || cell.action == KeyAction.SPACE || glow > 0.5f) null
+            else when (index % 5) { 1 -> gingham; 3 -> stripes; else -> null }
+        val down = if (isEnter || shiftAccent) ColorUtils.blendARGB(theme.accent, theme.keyText, 0.22f) else theme.keyActive
+
+        scratch.set(cell.rect)
+        if (round) {
+            val side = minOf(scratch.width(), scratch.height())
+            scratch.set(scratch.centerX() - side / 2, scratch.centerY() - side / 2, scratch.centerX() + side / 2, scratch.centerY() + side / 2)
+            radius = side / 2
+        }
+        val bevel = if (theme.bevelDp > 0f && !theme.glass) dp(theme.bevelDp) else 0f
+        val scale = if (bevel > 0f) 1f - 0.03f * press else 1f - 0.06f * press
+        // Tactile keycap press: the face sinks downward into its bottom lip
+        val pressDrop = bevel * 0.6f * glow
+        canvas.save()
+        canvas.scale(scale, scale, cell.rect.centerX(), cell.rect.centerY())
+        if (bevel > 0f) {
+            val lip = if (theme.bevelColor != 0 && !isEnter && !shiftAccent) theme.bevelColor
+                else ColorUtils.blendARGB(base, android.graphics.Color.BLACK, if (theme.isDark) 0.44f else 0.22f)
+            if (theme.keyShadow != 0 && glow < 1f) {
+                fill.color = theme.keyShadow
+                canvas.drawRoundRect(scratch.left, scratch.top + dp(1.2f), scratch.right, scratch.bottom + dp(1.2f), radius, radius, fill)
+            }
+            fill.color = lip
+            canvas.drawRoundRect(scratch, radius, radius, fill)
+            scratch.top += pressDrop - bevel * 0.3f * (1f - glow)
+            scratch.bottom -= bevel * (1f - 0.72f * glow)
+        } else if (theme.keyShadow != 0 && !cell.isFn && glow < 1f) {
+            fill.color = theme.keyShadow
+            canvas.drawRoundRect(scratch.left, scratch.top + dp(1f), scratch.right, scratch.bottom + dp(1f), radius, radius, fill)
+        }
+        fill.color = ColorUtils.blendARGB(base, down, glow)
+        val glassFace = glassShader?.takeIf { glow < 0.5f && !isEnter && !shiftAccent && base == theme.keyBg }
+        if (glassFace != null) {
+            glassMatrix.setTranslate(0f, scratch.top)
+            glassFace.setLocalMatrix(glassMatrix)
+            fill.shader = glassFace
+            // The shader carries its own transparency; a see-through paint would apply it twice
+            fill.alpha = 255
+        }
+        if (pattern != null) fill.shader = pattern
+        canvas.drawRoundRect(scratch, radius, radius, fill)
+        fill.shader = null
+        if (theme.sheen != 0 && !isEnter && !shiftAccent) {
+            // Rim light along the top edge only: reads as a lit, slightly domed key
+            canvas.save()
+            canvas.clipRect(scratch.left, scratch.top, scratch.right, scratch.top + radius)
+            stroke.color = theme.sheen
+            stroke.strokeWidth = dp(1f)
+            canvas.drawRoundRect(scratch.left + dp(0.5f), scratch.top + dp(0.5f), scratch.right - dp(0.5f), scratch.bottom - dp(0.5f), radius, radius, stroke)
+            canvas.restore()
+        }
+        if (shiftOn && !theme.accentShift) {
+            stroke.color = theme.accent
+            stroke.strokeWidth = dp(1.5f)
+            canvas.drawRoundRect(scratch, radius, radius, stroke)
+        } else if (theme.keyBorder != 0) {
+            stroke.color = theme.keyBorder
+            stroke.strokeWidth = dp(theme.borderDp)
+            canvas.drawRoundRect(scratch, radius, radius, stroke)
+        }
+        if (ctrlActive && cell.shortcut != null) {
+            stroke.color = theme.accent
+            stroke.strokeWidth = dp(1.8f)
+            canvas.drawRoundRect(scratch, radius, radius, stroke)
+        }
+
+        val cx = scratch.centerX()
+        val cy = scratch.centerY()
+        val fg = if (isEnter || shiftAccent) theme.accentFg else theme.keyText
+        when {
+            theme.face && cell.action == KeyAction.SPACE && !prefs.avro -> decor.face(canvas, scratch, theme.keyText)
+            cell.action == KeyAction.SHIFT && symPage == 0 -> drawShiftIcon(canvas, cx, cy, dp(8f), fg, shiftState > 0, shiftState == 2)
+            cell.action == KeyAction.BACKSPACE -> KeyoraIcons.drawToolIcon(canvas, "backspace", cx, cy, dp(8.5f), density, fg, iconPaint, iconFillPaint)
+            cell.action == KeyAction.EMOJI -> KeyoraIcons.drawToolIcon(canvas, "emoji", cx, cy, dp(8.5f), density, fg, iconPaint, iconFillPaint)
+            else -> {
+                val letter = cell.action == KeyAction.CHAR
+                textPaint.typeface = if (letter) keyFont else labelFont
+                textPaint.color = if (cell.action == KeyAction.SPACE) theme.keySub else fg
+                val size = dp(if (letter) 22.5f else 14f) * fontScale
+                // Anchor comma/period low near the baseline; optically centre other punctuation (_ ' ")
+                val optical = letter && cell.label.none { it.isLetterOrDigit() } && cell.label != "," && cell.label != "."
+                drawFitted(canvas, cell.label, cx, cy, size, cell.rect.width() - dp(6f), optical)
+            }
+        }
+        cell.topHint?.let {
+            textPaint.typeface = labelFont
+            textPaint.color = theme.keySub
+            textPaint.textSize = dp(8.5f)
+            textPaint.textAlign = Paint.Align.RIGHT
+            canvas.drawText(it, scratch.right - dp(4.5f), scratch.top + dp(10.5f), textPaint)
+            textPaint.textAlign = Paint.Align.CENTER
+        }
+        cell.hint?.let {
+            textPaint.typeface = labelFont
+            textPaint.color = if (ctrlActive) theme.accentText else theme.keySub
+            textPaint.textSize = dp(8f)
+            canvas.drawText(it, cx, scratch.bottom - dp(4f), textPaint)
+        }
+        canvas.restore()
+    }
+
+    /** The swipe trail: thin and faint at its tail, full at the finger. */
+    private fun drawTrail(canvas: Canvas, path: List<GlideDecoder.Pt>, opacity: Float) {
+        val from = maxOf(1, path.size - TRAIL_POINTS)
+        val n = (path.size - from).coerceAtLeast(1)
+        trailPaint.color = theme.accent
+        for (i in from until path.size) {
+            val f = (i - from + 1f) / n
+            trailPaint.alpha = (255 * f * opacity * 0.85f).toInt()
+            trailPaint.strokeWidth = dp(2f) + dp(4.5f) * f
+            canvas.drawLine(path[i - 1].x, path[i - 1].y, path[i].x, path[i].y, trailPaint)
+        }
+    }
+
+    /** Draws centred text, shrinking it when it would not fit in [maxW]. */
+    private fun drawFitted(canvas: Canvas, text: String, cx: Float, cy: Float, size: Float, maxW: Float, optical: Boolean = false) {
+        textPaint.textSize = size
+        val w = textPaint.measureText(text)
+        if (w > maxW) textPaint.textSize = size * maxW / w
+        val y = if (optical) {
+            textPaint.getTextBounds(text, 0, text.length, inkBounds)
+            cy - inkBounds.exactCenterY()
+        } else cy - (textPaint.descent() + textPaint.ascent()) / 2f
+        canvas.drawText(text, cx, y, textPaint)
+    }
+
+    private val inkBounds = Rect()
+
+    private fun drawStripCell(canvas: Canvas, cell: KeyCell, pressed: Boolean) {
+        val r = cell.rect
+        val cx = r.centerX()
+        val cy = r.centerY()
+        val alpha = (stripAlpha * 255).toInt()
+        val pill = dp(11f)
+
+        fun panel(color: Int, inset: Float = 0f) {
+            fill.color = color
+            fill.alpha = fill.alpha * alpha / 255
+            canvas.drawRoundRect(r.left + inset, r.top, r.right - inset, r.bottom, pill, pill, fill)
+        }
+        fun label(text: String, color: Int, size: Float, x: Float = cx, maxW: Float = r.width() - dp(10f), align: Paint.Align = Paint.Align.CENTER) {
+            textPaint.typeface = labelFont
+            textPaint.color = color
+            textPaint.alpha = textPaint.alpha * alpha / 255
+            textPaint.textAlign = align
+            drawFitted(canvas, text, x, cy, dp(size), maxW)
+            textPaint.textAlign = Paint.Align.CENTER
+        }
+
+        when (cell.action) {
+            KeyAction.TOOLS, KeyAction.SMART_TOOL -> {
+                val active = when (cell.value) {
+                    "ctrl" -> ctrlActive
+                    "num_row" -> prefs.showNumberRow
+                    "hints" -> prefs.showShortcutHints
+                    "incog" -> prefs.incognito
+                    "avro" -> prefs.avro
+                    else -> false
+                }
+                if (active || pressed) {
+                    fill.color = if (active) theme.accent else theme.keyFnBg
+                    canvas.drawRoundRect(cx - dp(18f), r.top + dp(2f), cx + dp(18f), r.bottom - dp(2f), pill, pill, fill)
+                }
+                KeyoraIcons.drawToolIcon(canvas, cell.value, cx, cy, dp(8.2f), density, if (active) theme.accentFg else theme.keyText, iconPaint, iconFillPaint)
+            }
+            KeyAction.SUG -> {
+                val s = strip as? Strip.Suggestions
+                val isFix = s?.correction != null && cell.value == s.correction
+                val isTop = s?.correction == null && s?.words?.firstOrNull() == cell.value
+                when {
+                    pressed -> panel(theme.keyActive, dp(3f))
+                    isFix || isTop -> {
+                        val tint = ColorUtils.setAlphaComponent(theme.accent, if (theme.isDark) 0x42 else 0x2E)
+                        panel(tint, dp(3f))
+                        if (isFix) {
+                            stroke.color = ColorUtils.setAlphaComponent(theme.accent, 0x80)
+                            stroke.alpha = (stroke.alpha * alpha / 255)
+                            stroke.strokeWidth = dp(1f)
+                            canvas.drawRoundRect(r.left + dp(3f), r.top, r.right - dp(3f), r.bottom, pill, pill, stroke)
+                            stroke.alpha = 255
+                        }
+                        fill.alpha = 255
+                    }
+                }
+                label(cell.label, theme.keyText, 15f)
+            }
+            KeyAction.CALC -> {
+                panel(theme.accent)
+                label(cell.label, theme.accentFg, 16f)
+            }
+            KeyAction.NOTICE -> {
+                panel(theme.keyBg)
+                label(cell.label, theme.keyText, 13f)
+            }
+            KeyAction.CLIP -> {
+                panel(if (pressed) theme.keyActive else theme.keyBg)
+                var x = r.left + dp(5f)
+                (strip as? Strip.Clip)?.thumb?.let {
+                    val side = r.height() - dp(8f)
+                    drawThumb(canvas, it, RectF(x, r.top + dp(4f), x + side, r.top + dp(4f) + side), alpha)
+                    x += side
+                }
+                val pasteW = dp(56f)
+                val textW = r.right - pasteW - x - dp(16f)
+                textPaint.typeface = labelFont
+                textPaint.textSize = dp(13.5f)
+                label(ellipsize(cell.label, textW), theme.keyText, 13.5f, x + dp(8f), textW + 1f, Paint.Align.LEFT)
+                fill.color = theme.accent
+                fill.alpha = alpha
+                canvas.drawRoundRect(r.right - pasteW - dp(4f), r.top + dp(5f), r.right - dp(4f), r.bottom - dp(5f), dp(8f), dp(8f), fill)
+                label("Paste", theme.accentFg, 13f, r.right - dp(4f) - pasteW / 2)
+            }
+            KeyAction.ADJUST -> {
+                val done = cell.value == "done"
+                val atLimit = when (cell.value) {
+                    "lower" -> prefs.bottomLiftDp <= 0f
+                    "higher" -> prefs.bottomLiftDp >= KeyoraPrefs.MAX_LIFT_DP
+                    "smaller" -> prefs.keyHeightDp <= 38f
+                    "bigger" -> prefs.keyHeightDp >= 54f
+                    else -> false
+                }
+                panel(if (done) theme.accent else if (pressed) theme.keyActive else theme.keyBg, dp(3f))
+                label(cell.label, if (done) theme.accentFg else if (atLimit) theme.keySub else theme.keyText, 14f)
+            }
+            KeyAction.SEARCH_FIELD -> {
+                val hint = (strip as? Strip.Search)?.hint.orEmpty()
+                panel(theme.keyBg)
+                if (cell.label.isEmpty()) label(hint, theme.keySub, 14f, r.left + dp(12f), align = Paint.Align.LEFT)
+                else label("${cell.label}|", theme.keyText, 14f)
+            }
+            KeyAction.SEARCH_RESULT -> {
+                if (pressed) panel(theme.keyActive)
+                label(cell.label, theme.keyText, if (cell.rect.width() <= dp(41f)) 24f else 13f, maxW = r.width())
+            }
+            else -> label(cell.label, theme.keyText, 14f)
+        }
+    }
+
+    private fun drawThumb(canvas: Canvas, bitmap: Bitmap, dst: RectF, alpha: Int) {
+        val shader = if (cachedThumbBitmap === bitmap && cachedThumbW == dst.width() && cachedThumbH == dst.height() && cachedThumbShader != null) {
+            cachedThumbShader!!
+        } else {
+            BitmapShader(bitmap, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP).also {
+                cachedThumbBitmap = bitmap
+                cachedThumbW = dst.width()
+                cachedThumbH = dst.height()
+                cachedThumbShader = it
+            }
+        }
+        val scale = max(dst.width() / bitmap.width, dst.height() / bitmap.height)
+        thumbMatrix.setScale(scale, scale)
+        thumbMatrix.postTranslate(dst.centerX() - bitmap.width * scale / 2, dst.centerY() - bitmap.height * scale / 2)
+        shader.setLocalMatrix(thumbMatrix)
+        thumbPaint.shader = shader
+        thumbPaint.alpha = alpha
+        canvas.drawRoundRect(dst, dp(7f), dp(7f), thumbPaint)
+    }
+
+    private fun popupPanel(canvas: Canvas, r: RectF, alpha: Float) {
+        val a = alpha.coerceIn(0f, 1f)
+        val radius = dp(14f)
+        // Two lightweight layered shadows avoid GPU blur stalls from setShadowLayer / saveLayerAlpha
+        val shadowBase = if (theme.isDark) 0x40000000 else 0x1A000000
+        fill.color = shadowBase
+        fill.alpha = (fill.alpha * a).toInt()
+        shadowRect.set(r.left - dp(1f), r.top + dp(2f), r.right + dp(1f), r.bottom + dp(5f))
+        canvas.drawRoundRect(shadowRect, radius + dp(1f), radius + dp(1f), fill)
+        shadowRect.set(r.left, r.top + dp(1f), r.right, r.bottom + dp(2.5f))
+        canvas.drawRoundRect(shadowRect, radius, radius, fill)
+
+        // See-through keys get a solid popup: the key colour laid over the background, so text stays readable
+        fill.color = ColorUtils.compositeColors(theme.keyBg, ColorUtils.setAlphaComponent(if (theme.bgMid != 0) theme.bgMid else theme.bg, 255))
+        fill.alpha = (255 * a).toInt()
+        canvas.drawRoundRect(r, radius, radius, fill)
+        stroke.color = theme.divider
+        stroke.alpha = (stroke.alpha * a).toInt()
+        stroke.strokeWidth = dp(0.7f)
+        canvas.drawRoundRect(r, radius, radius, stroke)
+        fill.alpha = 255
+        stroke.alpha = 255
+    }
+
+    /** Scales a popup out from its key without offscreen saveLayer allocation. */
+    private fun popIn(canvas: Canvas, since: Long, r: RectF, pivotX: Float): Float {
+        val t = (since / POP_MS).coerceIn(0f, 1f)
+        canvas.save()
+        if (t >= 1f) return 1f
+        val s = 0.84f + 0.16f * POP.getInterpolation(t)
+        canvas.scale(s, s, pivotX, r.bottom)
+        return minOf(1f, t * 2.4f)
+    }
+
+    private fun drawBubble(canvas: Canvas, touch: Touch, now: Long): Boolean {
+        val cell = touch.cell
+        val w = max(dp(46f), cell.rect.width() + dp(10f))
+        val h = dp(52f)
+        val left = (cell.rect.centerX() - w / 2f).coerceIn(dp(3f), width - w - dp(3f))
+        val top = (cell.rect.top - h - dp(5f)).coerceAtLeast(dp(1f))
+        popupRect.set(left, top, left + w, top + h)
+        val alpha = popIn(canvas, now - touch.downAt, popupRect, cell.rect.centerX())
+        popupPanel(canvas, popupRect, alpha)
+        textPaint.typeface = keyFont
+        textPaint.color = theme.keyText
+        textPaint.alpha = (textPaint.alpha * alpha).toInt()
+        drawFitted(canvas, cell.label, popupRect.centerX(), popupRect.centerY(), dp(29f), w)
+        textPaint.alpha = 255
+        canvas.restore()
+        return (now - touch.downAt) < POP_MS
+    }
+
+    private fun drawFadingBubble(canvas: Canvas, cell: KeyCell, alpha: Float) {
+        val w = max(dp(46f), cell.rect.width() + dp(10f))
+        val h = dp(52f)
+        val left = (cell.rect.centerX() - w / 2f).coerceIn(dp(3f), width - w - dp(3f))
+        val top = (cell.rect.top - h - dp(5f)).coerceAtLeast(dp(1f))
+        popupRect.set(left, top, left + w, top + h)
+        val s = 0.94f + 0.06f * alpha
+        canvas.save()
+        canvas.scale(s, s, cell.rect.centerX(), popupRect.bottom)
+        popupPanel(canvas, popupRect, alpha)
+        textPaint.typeface = keyFont
+        textPaint.color = theme.keyText
+        textPaint.alpha = (textPaint.alpha * alpha).toInt()
+        drawFitted(canvas, cell.label, popupRect.centerX(), popupRect.centerY(), dp(29f), w)
+        textPaint.alpha = 255
+        canvas.restore()
+    }
+
+    /** Menus open towards the middle of the screen so they always fit. */
+    private fun holdDirection(cell: KeyCell) = if (cell.rect.centerX() > width / 2f) -1 else 1
+
+    private fun drawHoldMenu(canvas: Canvas, touch: Touch, options: List<HoldOption>, now: Long, dtSec: Float): Boolean {
+        val cw = dp(HOLD_CELL_DP)
+        val h = dp(50f)
+        val total = cw * options.size + dp(8f)
+        val dir = holdDirection(touch.cell)
+        val start = touch.cell.rect.centerX() - dir * (cw / 2 + dp(4f))
+        val left = (if (dir > 0) start else start - total).coerceIn(dp(3f), width - total - dp(3f))
+        val top = (touch.cell.rect.top - h - dp(5f)).coerceAtLeast(dp(1f))
+        popupRect.set(left, top, left + total, top + h)
+        val alpha = popIn(canvas, now - touch.holdAt, popupRect, touch.cell.rect.centerX())
+        popupPanel(canvas, popupRect, alpha)
+        // Frame-rate-independent pill glide so 60Hz, 90Hz and 120Hz feel identical
+        val lerp = 1f - exp(-24f * dtSec)
+        touch.holdPos += (touch.holdIndex - touch.holdPos) * lerp
+        val gliding = abs(touch.holdIndex - touch.holdPos) > 0.01f
+        if (!gliding) touch.holdPos = touch.holdIndex.toFloat()
+        val pillSlot = if (dir > 0) touch.holdPos else options.size - 1 - touch.holdPos
+        val px = left + dp(4f) + pillSlot * cw
+        fill.color = theme.accent
+        fill.alpha = (fill.alpha * alpha).toInt()
+        canvas.drawRoundRect(px, top + dp(4f), px + cw, top + h - dp(4f), dp(10f), dp(10f), fill)
+        fill.alpha = 255
+        options.forEachIndexed { i, option ->
+            val slot = if (dir > 0) i else options.size - 1 - i
+            val x = left + dp(4f) + slot * cw
+            val selected = i == touch.holdIndex
+            textPaint.typeface = if (option.shortcut != null) labelFont else keyFont
+            textPaint.color = if (selected) theme.accentFg else theme.keyText
+            textPaint.alpha = (textPaint.alpha * alpha).toInt()
+            drawFitted(canvas, option.label, x + cw / 2, top + h / 2, dp(if (option.shortcut != null) 13f else 23f), cw - dp(5f))
+        }
+        textPaint.alpha = 255
+        canvas.restore()
+        return (now - touch.holdAt) < POP_MS || gliding
+    }
+
+    private fun drawShiftIcon(canvas: Canvas, cx: Float, cy: Float, r: Float, color: Int, filled: Boolean, caps: Boolean) {
+        val foot = cy + r * (if (caps) 0.5f else 0.85f)
+        shiftPath.reset()
+        shiftPath.moveTo(cx, cy - r)
+        shiftPath.lineTo(cx + r, cy + r * 0.08f)
+        shiftPath.lineTo(cx + r * 0.48f, cy + r * 0.08f)
+        shiftPath.lineTo(cx + r * 0.48f, foot)
+        shiftPath.lineTo(cx - r * 0.48f, foot)
+        shiftPath.lineTo(cx - r * 0.48f, cy + r * 0.08f)
+        shiftPath.lineTo(cx - r, cy + r * 0.08f)
+        shiftPath.close()
+        iconPaint.color = color
+        iconPaint.strokeWidth = dp(1.75f)
+        canvas.drawPath(shiftPath, iconPaint)
+        if (filled) {
+            iconFillPaint.color = color
+            canvas.drawPath(shiftPath, iconFillPaint)
+        }
+        if (caps) canvas.drawLine(cx - r * 0.5f, cy + r * 1.02f, cx + r * 0.5f, cy + r * 1.02f, iconPaint)
+    }
+
+    // ===== Touch =====
+
+    /** The key under the finger, or the closest one: gaps and edges never swallow a tap. */
+    private fun keyAt(x: Float, y: Float): KeyCell? {
+        if (y < stripH) return stripKeys.firstOrNull { x >= it.rect.left && x < it.rect.right }
+        // Below the last row is the system gesture area
+        if (y > height - bottomClearPx + dp(10f)) return null
+        return keys.minByOrNull {
+            val dx = max(0f, max(it.rect.left - x, x - it.rect.right))
+            val dy = max(0f, max(it.rect.top - y, y - it.rect.bottom))
+            dx * dx + dy * dy
+        }
+    }
+
+    override fun dispatchHoverEvent(event: MotionEvent): Boolean =
+        (!preview && a11y.dispatchHoverEvent(event)) || super.dispatchHoverEvent(event)
+
+    override fun onTouchEvent(event: MotionEvent): Boolean {
+        if (preview) return false
+        val index = event.actionIndex
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> {
+                if (event.actionMasked == MotionEvent.ACTION_DOWN) cancelTouches(redraw = false)
+                // Rolling from one key to the next: type the held key first
+                toFinish.clear()
+                toFinish.addAll(touches.values)
+                for (t in toFinish) finish(t)
+                toFinish.clear()
+                val cell = keyAt(event.getX(index), event.getY(index)) ?: return true
+                val touch = Touch(cell, event.getX(index))
+                if (canGlide(cell)) touch.path = arrayListOf(GlideDecoder.Pt(event.getX(index), event.getY(index)))
+                touches[event.getPointerId(index)] = touch
+                listener.onHaptic()
+                listener.onKeySound(cell.action)
+                if (cell.action == KeyAction.BACKSPACE) {
+                    listener.onBackspace()
+                    startRepeat()
+                } else {
+                    startHold(touch)
+                }
+            }
+            MotionEvent.ACTION_MOVE -> for (i in 0 until event.pointerCount) {
+                val touch = touches[event.getPointerId(i)]?.takeIf { !it.done } ?: continue
+                if (touch.path != null && touch.hold == null && touches.size == 1) {
+                    trackGlide(touch, event, i)
+                    if (touch.gliding) continue
+                }
+                move(touch, event.getX(i))
+            }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP ->
+                touches.remove(event.getPointerId(index))?.let(::finish)
+            MotionEvent.ACTION_CANCEL -> cancelTouches()
+        }
+        invalidate()
+        return true
+    }
+
+    private fun trackGlide(touch: Touch, event: MotionEvent, i: Int) {
+        val path = touch.path ?: return
+        // Historical points keep the trail smooth on fast swipes
+        for (h in 0 until event.historySize) path += GlideDecoder.Pt(event.getHistoricalX(i, h), event.getHistoricalY(i, h))
+        path += GlideDecoder.Pt(event.getX(i), event.getY(i))
+        if (!touch.gliding) {
+            val start = path.first()
+            val moved = kotlin.math.hypot(event.getX(i) - start.x, event.getY(i) - start.y)
+            // Further than a little over half a key: a swipe, not a sloppy tap
+            if (moved > touch.cell.rect.width() * 0.75f) {
+                touch.gliding = true
+                stopHold()
+            }
+        }
+    }
+
+    private fun move(touch: Touch, x: Float) {
+        val hold = touch.hold
+        when {
+            hold != null -> {
+                val moved = holdDirection(touch.cell) * (x - touch.downX) / dp(HOLD_CELL_DP)
+                val next = moved.roundToInt().coerceIn(0, hold.lastIndex)
+                if (next != touch.holdIndex) {
+                    touch.holdIndex = next
+                    listener.onHaptic()
+                }
+            }
+            touch.cell.action == KeyAction.SPACE -> {
+                if (!touch.dragging && abs(x - touch.downX) > dp(12f)) {
+                    touch.dragging = true
+                    touch.lastX = x
+                }
+                if (!touch.dragging) return
+                touch.accum += x - touch.lastX
+                touch.lastX = x
+                val step = dp(9f)
+                while (abs(touch.accum) >= step) {
+                    val dir = if (touch.accum > 0) 1 else -1
+                    touch.accum -= dir * step
+                    listener.onMoveCursor(dir)
+                }
+            }
+            touch.cell.action == KeyAction.BACKSPACE -> {
+                // Drag left to select letter by letter, back right to select less; lifting deletes the selection
+                if (!touch.dragging && abs(x - touch.downX) > dp(12f)) {
+                    touch.dragging = true
+                    stopRepeat()
+                }
+                if (!touch.dragging) return
+                val chars = ((touch.downX - dp(12f) - x) / dp(9f)).toInt().coerceAtLeast(0)
+                if (chars != touch.selected) {
+                    touch.selected = chars
+                    listener.onSelectBack(chars)
+                    listener.onHaptic()
+                }
+            }
+        }
+    }
+
+    /** Types the key under a finger that lifted, or that another finger overtook. */
+    private fun finish(touch: Touch) {
+        if (touch.done) return
+        touch.done = true
+        stopHold()
+        stopRepeat()
+        releases[touch.cell.rect] = SystemClock.uptimeMillis()
+        if (touch.cell.action == KeyAction.CHAR && !touch.gliding && touch.hold == null) {
+            lastBubbleCell = touch.cell
+            lastBubbleAt = SystemClock.uptimeMillis()
+        }
+        val hold = touch.hold
+        val path = touch.path
+        when {
+            touch.gliding && path != null -> {
+                fadingTrail = path
+                trailFadeAt = SystemClock.uptimeMillis()
+                val letters = keys.filter { it.action == KeyAction.CHAR && it.value.length == 1 && it.value[0].isLetter() }
+                val centres = letters.associate { it.value.lowercase()[0] to GlideDecoder.Pt(it.rect.centerX(), it.rect.centerY()) }
+                listener.onGlide(path, centres, letters.first().rect.width(), shiftState)
+                if (shiftState == 1) {
+                    shiftState = 0
+                    rebuild()
+                }
+            }
+            hold != null -> {
+                val option = hold[touch.holdIndex]
+                if (option.shortcut != null) listener.onShortcut(option.shortcut) else commitChar(option.text!!)
+                ctrlActive = false
+            }
+            touch.dragging && touch.cell.action == KeyAction.BACKSPACE -> listener.onSelectBackDone()
+            touch.dragging || touch.cell.action == KeyAction.BACKSPACE -> Unit
+            else -> tap(touch.cell)
+        }
+        invalidate()
+    }
+
+    private fun cancelTouches(redraw: Boolean = true) {
+        stopHold()
+        stopRepeat()
+        touches.clear()
+        if (redraw) invalidate()
+    }
+
+    override fun onDetachedFromWindow() {
+        cancelTouches()
+        stripAnimator?.cancel()
+        super.onDetachedFromWindow()
+    }
+
+    private fun startRepeat() {
+        var count = 0
+        val task = object : Runnable {
+            override fun run() {
+                count++
+                // Whole words once it is clear the user wants a lot gone
+                if (count > 22) listener.onDeleteWord() else listener.onBackspace()
+                if (count % 3 == 0) listener.onHaptic()
+                handler.postDelayed(this, if (count > 22) 140L else 55L)
+            }
+        }
+        pendingRepeat = task
+        handler.postDelayed(task, 360L)
+    }
+
+    private fun stopRepeat() {
+        pendingRepeat?.let(handler::removeCallbacks)
+        pendingRepeat = null
+    }
+
+    private fun startHold(touch: Touch) {
+        stopHold()
+        if (touch.cell.action == KeyAction.SPACE) {
+            // Holding space (without sliding the cursor) switches English and বাংলা
+            val task = Runnable {
+                if (touch.dragging || touch.done) return@Runnable
+                touch.done = true
+                listener.onHaptic()
+                listener.onToggleAvro()
+            }
+            pendingHold = task
+            handler.postDelayed(task, 600L)
+            return
+        }
+        val options = holdOptions(touch.cell)
+        if (options.isEmpty()) return
+        val task = Runnable {
+            touch.hold = options
+            touch.holdAt = SystemClock.uptimeMillis()
+            listener.onHaptic()
+            invalidate()
+        }
+        pendingHold = task
+        handler.postDelayed(task, 330L)
+    }
+
+    private fun stopHold() {
+        pendingHold?.let(handler::removeCallbacks)
+        pendingHold = null
+    }
+
+    private fun holdOptions(cell: KeyCell): List<HoldOption> {
+        if (cell.action != KeyAction.CHAR) return emptyList()
+        val key = cell.value.lowercase()
+        val upper = cell.value != key
+        val options = mutableListOf<HoldOption>()
+        SHORTCUTS[key]?.takeIf { cell.shortcut != null }?.let { options += HoldOption(it.badge, shortcut = it.id) }
+        val digit = letterRows[0].indexOfFirst { it.equals(key, ignoreCase = true) }.takeIf { symPage == 0 && it >= 0 } ?: -1
+        if (digit >= 0 && !prefs.showNumberRow) {
+            if (banglaKeys) ('০' + (digit + 1) % 10).toString().let { options += HoldOption(it, it) }
+            options += HoldOption(NUMBERS[digit], NUMBERS[digit])
+        }
+        HOLD_CHARS[key].orEmpty().split(' ').filter { it.isNotEmpty() }.forEach {
+            val ch = if (upper && it != "ß") it.uppercase() else it
+            options += HoldOption(ch, ch)
+        }
+        return options.take(7)
+    }
+
+    private fun commitChar(text: String) {
+        // Drop one-shot shift first without wiping release-spring rects on Latin letters
+        if (shiftState == 1) {
+            shiftState = 0
+            if (symPage == 0 && !banglaKeys) dropShiftInPlace() else rebuild()
+        }
+        listener.onCommitText(text)
+    }
+
+    /** Updates letter labels in place so release spring animations survive the first capitalized letter. */
+    private fun dropShiftInPlace() {
+        for (i in keys.indices) {
+            val c = keys[i]
+            if (c.action == KeyAction.CHAR && c.value.any { it.isUpperCase() }) {
+                val lower = c.value.lowercase()
+                keys[i] = KeyCell(c.rect, lower, c.action, lower, c.isFn, c.hint, c.topHint, c.shortcut, lower)
+            } else if (c.action == KeyAction.SHIFT && symPage == 0 && c.spoken != "Shift") {
+                keys[i] = KeyCell(c.rect, c.label, c.action, c.value, c.isFn, c.hint, c.topHint, c.shortcut, "Shift")
+            }
+        }
+        a11y.invalidateRoot()
+        invalidate()
+    }
+
+    private fun tap(cell: KeyCell) {
+        when (cell.action) {
+            KeyAction.CHAR ->
+                if (ctrlActive && cell.shortcut != null) {
+                    ctrlActive = false
+                    listener.onShortcut(cell.shortcut)
+                } else {
+                    commitChar(cell.value)
+                }
+            KeyAction.SPACE -> {
+                // Back to letters after a symbol and a space
+                if (symPage > 0 && !numeric) {
+                    symPage = 0
+                    rebuild()
+                }
+                listener.onCommitText(" ")
+            }
+            KeyAction.ENTER -> listener.onEnter()
+            KeyAction.BACKSPACE -> listener.onBackspace()
+            KeyAction.SHIFT -> {
+                if (symPage > 0) {
+                    symPage = if (symPage == 1) 2 else 1
+                } else {
+                    val now = SystemClock.uptimeMillis()
+                    shiftState = when {
+                        shiftState == 2 -> 0
+                        now - lastShiftTapMs < 300L -> 2
+                        else -> 1 - shiftState
+                    }
+                    lastShiftTapMs = now
+                }
+                rebuild()
+            }
+            KeyAction.MODE_SWITCH -> {
+                symPage = when {
+                    symPage == NUMPAD -> 1
+                    symPage == 0 -> 1
+                    numeric -> NUMPAD
+                    else -> 0
+                }
+                rebuild()
+            }
+            KeyAction.EMOJI -> listener.onOpenEmoji()
+            KeyAction.TOOLS -> listener.onOpenTools()
+            KeyAction.SMART_TOOL -> smartTool(cell.value)
+            KeyAction.CALC -> listener.onInsertCalc(cell.value)
+            KeyAction.SUG -> listener.onApplySuggestion(cell.value, (strip as? Strip.Suggestions)?.replaceLength ?: 0)
+            KeyAction.CLIP -> listener.onPasteFreshClip()
+            KeyAction.CLIP_DISMISS, KeyAction.NOTICE, KeyAction.SEARCH_CLOSE -> listener.onDismissStrip()
+            KeyAction.SEARCH_RESULT -> listener.onSearchResult(cell.value.toInt())
+            KeyAction.ADJUST -> adjust(cell.value)
+            KeyAction.SEARCH_FIELD -> Unit
+        }
+    }
+
+    private fun smartTool(id: String) {
+        when (id) {
+            "vault" -> listener.onOpenVault()
+            "voice" -> listener.onVoiceInput()
+            "avro" -> listener.onToggleAvro()
+            "ctrl" -> { ctrlActive = !ctrlActive; invalidate() }
+            "edit_pad" -> listener.onOpenEditPad()
+            "ai" -> listener.onOpenAiRewrite()
+            "emoji" -> listener.onOpenEmoji()
+            "adjust" -> startAdjust()
+            "num_row" -> { prefs.showNumberRow = !prefs.showNumberRow; listener.onAppearanceChanged() }
+            "theme" -> { prefs.themeId = KeyoraThemes.next(prefs.themeId); listener.onAppearanceChanged() }
+            "hints" -> { prefs.showShortcutHints = !prefs.showShortcutHints; listener.onAppearanceChanged() }
+            "undo" -> listener.onShortcut("undo")
+            "incog" -> { prefs.incognito = !prefs.incognito; invalidate() }
+            "settings" -> listener.onOpenSettings("home")
+        }
+    }
+
+    /** Gives TalkBack one node per key, since the Canvas has no child views. */
+    private inner class KeyAccessibility : ExploreByTouchHelper(this) {
+        private fun cells() = stripKeys + keys
+
+        override fun getVirtualViewAt(x: Float, y: Float): Int =
+            keyAt(x, y)?.let { cells().indexOf(it) }?.takeIf { it >= 0 } ?: HOST_ID
+
+        override fun getVisibleVirtualViews(ids: MutableList<Int>) {
+            ids += cells().indices
+        }
+
+        override fun onPopulateEventForVirtualView(id: Int, event: AccessibilityEvent) {
+            event.contentDescription = cells().getOrNull(id)?.spoken.orEmpty()
+        }
+
+        @Suppress("DEPRECATION") // ExploreByTouchHelper still needs parent bounds
+        override fun onPopulateNodeForVirtualView(id: Int, node: AccessibilityNodeInfoCompat) {
+            val cell = cells().getOrNull(id)
+            node.contentDescription = cell?.spoken?.ifEmpty { "Key" } ?: "Key"
+            node.className = "android.widget.Button"
+            node.addAction(AccessibilityNodeInfoCompat.ACTION_CLICK)
+            if (cell != null && holdOptions(cell).isNotEmpty()) {
+                node.addAction(AccessibilityNodeInfoCompat.ACTION_LONG_CLICK)
+            }
+            val toggleOn = when {
+                cell?.action == KeyAction.SHIFT && symPage == 0 -> shiftState > 0
+                cell?.action == KeyAction.SMART_TOOL -> when (cell.value) {
+                    "ctrl" -> ctrlActive
+                    "num_row" -> prefs.showNumberRow
+                    "hints" -> prefs.showShortcutHints
+                    "incog" -> prefs.incognito
+                    "avro" -> prefs.avro
+                    else -> null
+                }
+                else -> null
+            }
+            if (toggleOn != null) {
+                node.isCheckable = true
+                node.isChecked = toggleOn
+            }
+            node.setBoundsInParent(Rect().also { (cell?.rect ?: RectF(0f, 0f, 1f, 1f)).roundOut(it) })
+        }
+
+        override fun onPerformActionForVirtualView(id: Int, action: Int, arguments: Bundle?): Boolean {
+            if (action != AccessibilityNodeInfoCompat.ACTION_CLICK) return false
+            tap(cells().getOrNull(id) ?: return false)
+            return true
+        }
+    }
+
+    private class Shortcut(val badge: String, val id: String)
+
+    private companion object {
+        const val NUMPAD = 3
+        const val TRAIL_POINTS = 70
+        const val TRAIL_FADE_MS = 200f
+        const val PRESS_MS = 45f
+        const val RELEASE_MS = 220f
+        const val POP_MS = 95f
+        const val BUBBLE_FADE_MS = 110f
+        /** Fast start, long soft landing. */
+        val EMPHASIZED = PathInterpolator(0.2f, 0f, 0f, 1f)
+        /** Ease out with a slight overshoot for popups. */
+        val POP = PathInterpolator(0.34f, 1.56f, 0.64f, 1f)
+        const val HOLD_CELL_DP = 42f
+
+        val LETTERS = listOf("qwertyuiop", "asdfghjkl", "zxcvbnm").map { row -> row.map(Char::toString) }
+        // Gboard-style pages: the most used symbols on the first, maths, money and marks on the second
+        val SYMBOLS_1 = listOf("1234567890", "@#\$_&-+()/", "*\"':;!?").map { row -> row.map(Char::toString) }
+        val SYMBOLS_2 = listOf("~`|•√π÷×¶∆", "£€¥৳^°={}\\", "%©®™✓[]").map { row -> row.map(Char::toString) }
+        val NUMBERS = LETTERS[0].indices.map { ((it + 1) % 10).toString() }
+        /** Screens at least this wide (dp) split the keyboard. */
+        const val SPLIT_MIN_DP = 600
+        /** Share of the width left empty in the middle. */
+        const val SPLIT_GAP = 0.22f
+
+        private val layouts = HashMap<String, Pair<List<List<String>>, List<List<String>>>>()
+
+        /** Letter rows from assets/layouts/<name>.txt: plain keys and shifted keys per row. */
+        fun layout(context: Context, name: String) = layouts.getOrPut(name) {
+            val rows = context.assets.open("layouts/$name.txt").bufferedReader().readLines()
+                .filter { it.isNotBlank() && !it.startsWith("#") }
+                .map { line -> line.split('|').map { half -> half.trim().split(Regex("\\s+")) } }
+            rows.map { it[0] } to rows.map { it.getOrNull(1) ?: it[0] }
+        }
+
+        val SHORTCUTS = mapOf(
+            "x" to Shortcut("cut", "cut"), "c" to Shortcut("copy", "copy"), "v" to Shortcut("paste", "paste"),
+            "z" to Shortcut("undo", "undo"), "a" to Shortcut("all", "selectall")
+        )
+        val HOLD_CHARS = mapOf(
+            "a" to "à á â ä ã å", "e" to "é è ê ë ē", "i" to "í ì î ï", "o" to "ó ò ô ö õ ø", "u" to "ú ù û ü",
+            "y" to "ý ÿ", "n" to "ñ ń", "c" to "ç ć č", "s" to "ß ś š", "z" to "ž ź ż",
+            "." to "? ! , ' : ; …", "," to "; : ' \"", "@" to "# _ -", "/" to "\\ ÷ |",
+            "$" to "৳ € £ ¥ ₹ ¢", "-" to "– — · _", "?" to "¿", "!" to "¡", "\"" to "“ ” « »", "'" to "‘ ’ `",
+            "%" to "‰", "&" to "§ ¶", "*" to "★ † ‡", "+" to "± ×", "(" to "[ { <", ")" to "] } >",
+            "=" to "≠ ≈ ≤ ≥", "#" to "№",
+            // Probhat: the marks and letters that don't have a key of their own
+            "ু" to "ৃ ূ", "ি" to "ী", "ন" to "ণ ং ঁ", "ত" to "ৎ থ", "আ" to "ঁ", "্" to "ৃ ঁ ং ঃ",
+            "র" to "ড় ঋ", "য়" to "য ্য", "স" to "শ ষ", "া" to "ঁ", "1" to "¹ ½ ⅓ ¼", "2" to "² ⅔", "3" to "³ ¾", "0" to "° ∅"
+        )
+        val ADJUST_NAMES = mapOf("Lower" to "Move keyboard down", "Higher" to "Move keyboard up", "Smaller" to "Shorter keys", "Bigger" to "Taller keys", "One_hand" to "One-handed keyboard")
+        val TOOL_NAMES = mapOf(
+            "tools" to "All tools", "vault" to "Clipboard", "voice" to "Voice typing", "avro" to "Bangla, Avro phonetic", "ctrl" to "Shortcut keys", "edit_pad" to "Text editing",
+            "ai" to "Quiet AI", "emoji" to "Emoji", "num_row" to "Number row", "adjust" to "Adjust position and size", "theme" to "Change theme",
+            "hints" to "Shortcut hints", "undo" to "Undo", "incog" to "Pause clipboard", "settings" to "Settings"
+        )
+    }
+}
