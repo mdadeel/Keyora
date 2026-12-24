@@ -1,0 +1,398 @@
+# Common Banglish (Bangla in Latin letters). "word<TAB>weight" or "word next<TAB>weight".
+# Spelling varies between people; common variants are listed. What you type yourself always outranks this list.
+ami	100
+tumi	95
+apni	80
+amra	70
+tomra	60
+apnara	30
+se	60
+she	40
+o	50
+tara	40
+ora	40
+amar	95
+tomar	90
+apnar	75
+amader	55
+tomader	45
+or	30
+tar	45
+tader	30
+amake	60
+tomake	75
+apnake	50
+take	35
+oke	35
+ki	100
+kii	40
+keno	70
+kno	40
+kemon	90
+kmn	50
+kothay	60
+kothai	45
+koi	50
+kobe	50
+kokhon	45
+kivabe	45
+kibhabe	35
+koto	45
+kon	45
+konta	40
+ke	55
+kar	35
+kake	30
+ha	80
+haa	50
+hya	40
+na	100
+naa	40
+nah	30
+ji	45
+jii	20
+thik	60
+thikache	45
+thik ache	40
+accha	55
+acha	55
+achha	40
+acho	80
+aso	55
+achen	55
+asen	40
+achi	60
+asi	45
+ache	70
+ase	55
+nai	70
+nei	50
+chilo	45
+silo	35
+chilam	40
+silam	30
+hobe	75
+hbe	35
+hoy	50
+hoise	40
+hoyeche	45
+hoyse	35
+hocche	45
+hosse	35
+hoilo	35
+holo	45
+korbo	55
+korchi	50
+korsi	40
+korcho	55
+korso	40
+korchen	35
+koro	55
+kori	50
+kore	60
+korlam	35
+korse	35
+koreche	40
+korte	50
+korar	30
+jabo	55
+jai	45
+jao	45
+jaba	30
+jachi	40
+jassi	30
+jacchi	35
+gelam	40
+gesi	30
+gechi	35
+geche	35
+jete	35
+asbo	40
+ashbo	35
+aschi	35
+asho	40
+ashen	25
+eso	35
+esho	30
+dekhi	45
+dekho	40
+dekhbo	35
+dekhsi	25
+dekhechi	30
+bolo	50
+bolbo	40
+bolchi	35
+bolsi	30
+bolse	30
+boleche	30
+bolte	35
+bujhi	35
+bujhchi	30
+bujhsi	25
+bujhlam	30
+jani	55
+janina	40
+jano	40
+janen	30
+jante	30
+khabo	40
+khaiso	35
+khaicho	35
+kheyecho	35
+kheyechi	30
+khai	35
+khabar	40
+dao	45
+dibo	40
+dichi	30
+dite	35
+nao	35
+nibo	35
+nite	30
+pari	45
+parbo	40
+parchi	30
+parina	35
+parina	20
+lagbe	40
+lage	40
+lagche	35
+lagse	30
+chai	50
+chaile	30
+chaichi	25
+thako	30
+thakbo	30
+thaki	30
+ghumabo	25
+ghumacchi	25
+ghum	35
+shuno	30
+shono	35
+pore	50
+age	45
+aage	35
+ekhon	65
+akhon	50
+ekhn	30
+ajke	55
+aj	55
+kal	45
+kalke	45
+porshu	30
+raat	35
+rat	35
+shokal	35
+sokal	35
+bikal	30
+dupur	30
+shondha	25
+sondha	25
+din	35
+bhalo	80
+valo	85
+bhalobashi	45
+valobashi	45
+bhalobasha	30
+valobasa	30
+kharap	50
+sundor	45
+shundor	30
+onek	70
+onk	35
+khub	65
+kom	40
+beshi	50
+besi	40
+ektu	55
+aktu	40
+shob	50
+sob	50
+kichu	60
+kisu	45
+kono	45
+keu	35
+kew	25
+shudhu	35
+sudhu	30
+abar	45
+abr	30
+arekta	25
+ekta	50
+akta	40
+duita	25
+ar	75
+r	40
+kintu	60
+tobe	35
+tahole	45
+tahle	40
+jodi	45
+jdi	25
+tai	45
+karon	40
+mane	45
+moto	35
+moton	30
+jonno	50
+jonne	40
+theke	45
+diye	40
+sathe	45
+shathe	35
+niye	40
+kache	35
+upore	25
+niche	25
+bhitore	25
+baire	30
+baba	40
+ma	45
+ammu	40
+abbu	40
+bhai	65
+vai	60
+bro	40
+apu	50
+apa	30
+dada	30
+didi	30
+bondhu	40
+dost	30
+mama	30
+khala	25
+chacha	25
+nana	25
+nani	25
+dadi	25
+bari	40
+basa	40
+basay	35
+school	30
+college	30
+varsity	30
+office	30
+kaj	45
+kaaj	30
+taka	45
+dam	30
+khushi	35
+mon	40
+mood	25
+problem	30
+shomossha	25
+somossa	30
+oshukh	20
+osukh	25
+bhoy	20
+moja	35
+mojar	30
+pagol	35
+paglami	20
+haha	40
+hehe	30
+hmm	45
+hm	35
+uff	30
+oho	25
+ach	15
+are	30
+arey	30
+ore	25
+re	40
+to	40
+tto	15
+toh	30
+naki	40
+nki	20
+mone	35
+mone hoy	35
+hoyto	35
+hoito	30
+obossho	25
+oboshshoi	20
+oboshoi	25
+assalamualaikum	40
+salam	30
+dhonnobad	35
+thanks	30
+sorry	30
+kemon acho	60
+ami valo	50
+ami bhalo	45
+ami tomake	40
+ami ekhon	30
+ami jani	30
+ami jabo	25
+ami korbo	25
+ami ki	25
+tumi kemon	50
+tumi ki	45
+tumi kothay	40
+tumi koi	35
+tumi jano	25
+apni kemon	40
+apni ki	30
+kemon acho	60
+kemon aso	45
+kemon achen	40
+ki koro	50
+ki korcho	50
+ki korso	35
+ki khobor	40
+ki obostha	40
+ki holo	35
+ki hoise	30
+ki bolo	30
+ki bolbo	25
+keno na	30
+keno korcho	20
+kothay acho	40
+kothay jabo	25
+koi tumi	30
+koi aso	25
+valo achi	45
+bhalo achi	45
+valo asi	35
+valo lagche	30
+valo lage	30
+valo thako	25
+khub valo	35
+khub bhalo	30
+onek valo	30
+onek din	30
+onek kichu	20
+thik ache	55
+thik ase	40
+accha thik	25
+ha thik	20
+na thak	25
+na na	25
+amar kache	30
+amar mone	25
+amar jonno	25
+tomar jonno	35
+tomar sathe	30
+tomar kotha	25
+tomake bhalobashi	35
+tomake valobashi	35
+ajke ki	25
+ajke amar	20
+kal dekha	20
+pore kotha	30
+pore bolbo	25
+ektu pore	30
+ektu wait	25
+khabar khaiso	30
+khaiso ki	25
+bhai ki	25
+vai ki	25
+bhai kemon	25
+vai kemon	25
+ghumao na	15
+shuvo shokal	15
+shubho ratri	20
+good night	15
+inshallah	40
+alhamdulillah	40
+mashallah	30
