@@ -1,0 +1,12 @@
+# Keyora
+
+> Keyora is a free, offline Android keyboard for English, Banglish (Bangla written in English letters) and Bangla script. It learns the user's words on the phone, has swipe typing, Avro phonetic and Probhat Bangla input, a visual clipboard, emoji suggestions and 30 themes. No tracking, no analytics, no servers.
+
+- Platform: Android 8.0 (API 26) and newer. Written in Kotlin.
+- Download: https://github.com/mdadeel/Keyora/releases/latest
+- Languages: English (QWERTY, QWERTZ, AZERTY layouts), Banglish, Bangla (Avro phonetic or Probhat layout).
+- Privacy: suggestions, learning, swipe typing and autocorrect run fully on the device. The optional AI rewrite uses the user's own API key.
+
+## Docs
+- [README](https://github.com/mdadeel/Keyora/blob/main/README.md): features, FAQ, build steps
+- [Changelog](https://github.com/mdadeel/Keyora/blob/main/CHANGELOG.md)

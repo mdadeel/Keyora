@@ -1,0 +1,132 @@
+# Keyora: private Android keyboard for Bangla, Banglish and English
+
+**Keyora is a free, offline Android keyboard that types English, Banglish (Bangla written in English letters) and বাংলা (Bangla script).** It learns the words you use on your phone, offers swipe typing and Avro phonetic, and keeps a visual clipboard for text, links and photos. It has no tracking, no analytics and no Keyora servers.
+
+[![Latest release](https://img.shields.io/github/v/release/mdadeel/Keyora?label=download%20APK)](https://github.com/mdadeel/Keyora/releases/latest)
+![Android 8.0+](https://img.shields.io/badge/Android-8.0%2B-3DDC84)
+![Kotlin](https://img.shields.io/badge/Kotlin-100%25-7F52FF)
+![Offline](https://img.shields.io/badge/works-offline-0A84FF)
+
+<p align="center">
+  <img src="docs/screenshots/keyboard-candy-pastel.png" width="24%" alt="Keyora keyboard in the Candy Pastel theme, a colour per key with stickers">
+  <img src="docs/screenshots/keyboard-liquid-glass.png" width="24%" alt="Keyora keyboard in the Liquid Glass theme with see-through keys">
+  <img src="docs/screenshots/keyboard-crimson-web.png" width="24%" alt="Keyora keyboard in the Crimson Web theme, red and blue keys over a web">
+  <img src="docs/screenshots/themes.png" width="24%" alt="Keyora theme gallery with a theme builder">
+</p>
+
+## Download
+
+Get the APK from **[Releases](https://github.com/mdadeel/Keyora/releases/latest)**, install it, open **Keyora**, and follow the two setup steps (turn it on, then pick it as your keyboard).
+
+## Why Keyora
+
+| | What you get |
+|---|---|
+| **Banglish that isn't "corrected"** | Type `ami kal ashbo` and Keyora leaves it alone. It suggests the Banglish words you use and predicts the next one. |
+| **বাংলা two ways** | **Avro phonetic**: type `ami`, get আমি. **Probhat**: Bangla letters on the keys. Hold the space bar to switch languages. |
+| **Swipe typing** | Slide across letters for English, Banglish and your own words. One delete takes back the whole word. |
+| **Learns you, privately** | Your most used words and word pairs stay in one small file on your phone. You can see and delete them in settings. |
+| **Visual clipboard** | Text, links and photos you copy, with pins, search and filters. One-time codes are skipped. |
+| **30 themes + your own** | Liquid Glass, Candy Pastel, Bubblegum, Blue Ribbon, Crimson Web, Arc Armor, Shapla, Padma… or build one, or put your own photo behind the keys. |
+| **Emoji suggestions** | Type `love` and ❤️ waits on the strip; Banglish too (`hasi` 😂, `cha` ☕). All 1,914 Unicode 17 emojis, with skin tones. |
+| **Fits your hands** | One-handed mode, split keys in landscape and on tablets, adjustable height and position. |
+
+## Features
+
+**Typing**
+- Offline autocorrect. One backspace undoes a fix, and Keyora remembers the word.
+- Next-word prediction learned from your own typing, in any language.
+- Swipe (glide) typing with alternatives on the strip.
+- Text shortcuts: `addr` expands to your address.
+- Emoji suggestions while you type.
+- Drag the space bar to move the cursor. Drag backspace left to select letter by letter, then lift to delete.
+- Hold keys for accents, numbers and symbols, and a big number pad in number and phone fields.
+- Layouts: QWERTY, QWERTZ, AZERTY and Bangla Probhat. Each layout is a small text file in [`app/src/main/assets/layouts`](app/src/main/assets/layouts).
+
+**Bangla and Banglish**
+- Banglish word pack, plus the words you add by using them.
+- Avro phonetic with alternative spellings. Keyora remembers the spelling you pick.
+- Probhat keys. `.` becomes `।` in বাংলা.
+- Hold the space bar to switch languages.
+
+**Clipboard**
+- Text, links and photos. Tap to paste, hold to pin or delete.
+- Filter (Photos, Links, Text, Pinned) and search.
+- A freshly copied item shows on the strip for one-tap pasting.
+
+**Looks and comfort**
+- Themes with gradients, glass keys, a colour per key, stickers and patterns.
+- A theme builder: background, accent colour, and Solid, Glass or Outline keys.
+- Your own photo as the background.
+- Spring-back keys, popups that grow from their key, and panels that rise in.
+- Key sound, haptics, one-handed mode and split keys.
+
+**Backup**
+- One file with your settings, shortcuts and learned words. Clipboard text is included only if you choose.
+
+## Privacy
+
+- Keyora has **no internet use by default**: no analytics, no crash reporting, no accounts.
+- Learned words, the clipboard and your photo stay in Keyora's private storage on the phone.
+- It doesn't learn in password, email or web-address fields, in incognito mode, or when an app asks keyboards not to learn.
+- **Quiet AI** is optional and off until you add your own API key. It sends only the text you choose, straight to the provider you picked.
+
+## FAQ
+
+**Is Keyora free?**
+Yes. There are no ads, subscriptions or in-app purchases.
+
+**Does Keyora send what I type anywhere?**
+No. Suggestions, learning, swipe typing, autocorrect and emoji suggestions all run on the phone. The only network feature is the optional Quiet AI, which uses your own key.
+
+**How do I type Bangla with Keyora?**
+Turn on **বাংলা** in Settings → Typing. Then hold the space bar to switch between English and বাংলা. Choose **Avro phonetic** to type `ami` for আমি, or **Probhat keys** for Bangla letters on the keys.
+
+**What is Banglish, and why doesn't Keyora autocorrect it?**
+Banglish is Bangla written with English letters, like `kemon acho`. Most keyboards "fix" it into English words. Keyora recognises Banglish sentences and leaves them alone, and it learns the spellings you use.
+
+**Does Keyora have swipe typing?**
+Yes. It's on by default and works for English, Banglish and your own words. Turn it off in Settings → Typing → Swipe typing.
+
+**Can I use my own picture as the keyboard background?**
+Yes. Go to Settings → Theme → Your photo.
+
+**Which Android versions are supported?**
+Android 8.0 (API 26) and newer.
+
+**How do I move my words and settings to a new phone?**
+Go to Settings → Typing → Backup → Save a backup, then use Restore from a backup on the new phone.
+
+## Build from source
+
+You need JDK 17+ and Android SDK Platform 35 (Android Studio includes both).
+
+```bash
+./gradlew :app:testDebugUnitTest   # unit tests: suggestions, learning, Avro, swipe, speed
+./gradlew :app:assembleDebug       # APK in app/build/outputs/apk/debug
+```
+
+## Project map (`app/src/main/java/com/keyora/ime`)
+
+| Path | What it does |
+|---|---|
+| `KeyoraImeService.kt` | Typing, autocorrect, Avro, swipe commits, pasting, what the strip shows |
+| `ui/KeyoraKeyboardView.kt` | Keys and strip drawn on one Canvas, touch handling, motion |
+| `ui/KeyDecor.kt` | Theme stickers, backdrops, patterns |
+| `ui/KeyoraDrawerOverlay.kt`, `VaultPanel.kt`, `EmojiGrid.kt` | Panels |
+| `features/` | Dictionary, suggestions, the learning model, Avro, the swipe decoder, emoji data |
+| `data/` | Clipboard database, saved photos, backup |
+| `theme/KeyoraTheme.kt` | Themes, font, preferences |
+| `settings/KeyoraSettingsActivity.kt` | Settings and first-time setup |
+| `tools/build_assets.py` | Rebuilds the word and emoji lists in `assets/` |
+
+## Credits
+
+- Figtree font (SIL Open Font License).
+- The English word list comes from the Android Open Source Project's LatinIME (Apache 2.0).
+- Emoji data comes from Unicode `emoji-test.txt` 17.0 (Unicode License v3).
+- Full texts: [`assets/licenses.txt`](app/src/main/assets/licenses.txt).
+
+---
+
+*Keyora: an offline Android keyboard for Bangla, Banglish and English, with swipe typing, Avro phonetic, the Probhat layout, a clipboard manager, emoji suggestions and custom themes.*
