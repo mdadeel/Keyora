@@ -1,0 +1,39 @@
+package com.keyora.ime
+
+import com.keyora.ime.features.Avro
+import com.keyora.ime.features.UserModel
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class AvroTest {
+    @Test fun commonWords() {
+        val cases = mapOf(
+            "ami" to "আমি", "tumi" to "তুমি", "kemon" to "কেমন", "bangla" to "বাংলা", "ki" to "কি",
+            "bhalO" to "ভালো", "sundor" to "সুন্দর", "Dhaka" to "ঢাকা", "khub" to "খুব", "ghum" to "ঘুম",
+            "cha^d" to "চাঁদ", "bidyut" to "বিদ্যুত", "shOkal" to "শোকাল", "aj" to "আজ", "123" to "১২৩"
+        )
+        assertEquals(cases, cases.mapValues { Avro.convert(it.key) })
+    }
+
+    @Test fun capitalsOnlyMatterWhereAvroSaysSo() {
+        assertEquals("কেমন", Avro.convert("Kemon"))
+        assertEquals("টাকা", Avro.convert("Taka"))
+    }
+
+    @Test fun offersTheUnjoinedSpelling() {
+        assertEquals(listOf("আম্রা", "আমরা"), Avro.alternatives("amra"))
+        assertTrue(Avro.alternatives("kolkata").contains("কলকাতা"))
+    }
+
+    @Test fun remembersBanglaWordsAndPicks() {
+        val m = UserModel(null)
+        m.record(null, "আমরা")
+        m.record(null, "আমরা")
+        assertTrue(m.isKnown("আমরা"))
+        m.choose("amra", "আমরা")
+        assertEquals("আমরা", m.choiceFor("amra"))
+        m.record("আমি", "যাব")
+        assertEquals(listOf("যাব"), m.next("আমি", 3))
+    }
+}
