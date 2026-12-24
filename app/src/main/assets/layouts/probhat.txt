@@ -1,0 +1,6 @@
+# Probhat (প্রভাত) Bangla layout, adapted to a phone's three letter rows.
+# One line per row: plain keys | keys with shift. Keys are separated by spaces; both halves need the same count.
+# Keys that the desktop layout puts on [ ] ; and \ (ৃ, ্, ৎ) moved to the end of the bottom row and to held keys.
+দ ূ ী র ট এ ু ি ও প | ধ ঊ ঈ ড় ঠ ঐ উ ই ঔ ফ
+া স ড ত গ হ জ ক ল | অ ষ ঢ থ ঘ ঃ ঝ খ ং
+য় শ চ আ ব ন ম ্ | য ঢ় ছ ঋ ভ ণ ঙ ৎ
