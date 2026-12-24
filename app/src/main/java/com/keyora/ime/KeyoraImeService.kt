@@ -1,0 +1,864 @@
+package com.keyora.ime
+
+import android.content.ClipData
+import android.content.ClipDescription
+import android.content.ClipboardManager
+import android.content.Context
+import android.inputmethodservice.InputMethodService
+import android.os.Build
+import android.os.SystemClock
+import android.text.InputType
+import android.view.HapticFeedbackConstants
+import android.view.View
+import android.view.ViewGroup
+import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.ExtractedTextRequest
+import android.widget.FrameLayout
+import androidx.core.view.WindowCompat
+import androidx.core.view.inputmethod.EditorInfoCompat
+import androidx.core.view.inputmethod.InputConnectionCompat
+import androidx.core.view.inputmethod.InputContentInfoCompat
+import com.keyora.ime.ai.ByokAiClient
+import com.keyora.ime.data.ClipItem
+import com.keyora.ime.data.ClipboardVaultDb
+import com.keyora.ime.features.Avro
+import com.keyora.ime.features.Dictionary
+import com.keyora.ime.features.EmojiData
+import com.keyora.ime.features.GlideDecoder
+import com.keyora.ime.features.InlineCalc
+import com.keyora.ime.features.TextRules
+import com.keyora.ime.features.UserModel
+import com.keyora.ime.features.WordSuggestions
+import com.keyora.ime.settings.KeyoraSettingsActivity
+import com.keyora.ime.theme.KeyoraPrefs
+import com.keyora.ime.ui.DrawerActions
+import com.keyora.ime.ui.DrawerType
+import com.keyora.ime.ui.KeyoraDrawerOverlay
+import com.keyora.ime.ui.KeyoraKeyboardListener
+import com.keyora.ime.ui.KeyoraKeyboardView
+import com.keyora.ime.ui.Strip
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+class KeyoraImeService : InputMethodService(), KeyoraKeyboardListener, DrawerActions {
+
+    private lateinit var prefs: KeyoraPrefs
+    private lateinit var vault: ClipboardVaultDb
+    private lateinit var clipboard: ClipboardManager
+    // Opening the keystore is slow, so wait until Quiet AI is actually used
+    private val aiClient by lazy { ByokAiClient(this) }
+    private var keyboardView: KeyoraKeyboardView? = null
+    private var drawer: KeyoraDrawerOverlay? = null
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private var suggestJob: Job? = null
+    private var noticeJob: Job? = null
+    private var dictionary: Dictionary? = null
+    private var emoji: EmojiData? = null
+    private var model: UserModel? = null
+    /** Avro: the Latin letters of the word being composed, shown as বাংলা until it ends. */
+    private var avroBuf = ""
+
+    /** The word just typed by a swipe and the other words it could have been. */
+    private class Glided(val word: String, val alternatives: List<String>)
+    private var glided: Glided? = null
+
+    /** False in passwords, email, links and fields that ask for no suggestions. */
+    private var smartField = false
+    /**
+     * False when the app sets "no suggestions". Chat apps (Instagram and others) set it only to stop autocorrect,
+     * so it turns off automatic fixes, not the strip, বাংলা or learning.
+     */
+    private var correctable = false
+    private var notice: String? = null
+    private var search: Search? = null
+
+    private class Search(val type: DrawerType) {
+        var query = ""
+        var emoji: List<String> = emptyList()
+        var clips: List<ClipItem> = emptyList()
+    }
+
+    private class FreshClip(val item: ClipItem, val at: Long, val ephemeral: Boolean = false)
+
+    /** The thing just copied; offered on the strip until used, dismissed, typed over or stale. */
+    private var fresh: FreshClip? = null
+    /** When the last copy we handled was made, so opening the keyboard doesn't offer it twice. */
+    private var handledCopyAt = 0L
+
+    private class Fix(val typed: String, val inserted: String, val separator: String, val previous: String?)
+
+    /** The last autocorrect, while a backspace would still undo it. */
+    private var lastFix: Fix? = null
+    /** True when the space before the cursor was added by us, so punctuation can replace it. */
+    private var autoSpace = false
+
+    private val clipListener = ClipboardManager.OnPrimaryClipChangedListener { onClipCopied() }
+
+    override fun onCreate() {
+        super.onCreate()
+        prefs = KeyoraPrefs(this)
+        vault = ClipboardVaultDb(this)
+        clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        clipboard.addPrimaryClipChangedListener(clipListener)
+        scope.launch {
+            dictionary = withContext(Dispatchers.IO) {
+                Dictionary(assets.open("words.txt").bufferedReader(), prefs.learnedWords)
+            }
+            refresh()
+            model = withContext(Dispatchers.IO) { UserModel.applyPacks(this@KeyoraImeService, prefs.banglish) }
+            emoji = withContext(Dispatchers.IO) { EmojiData(this@KeyoraImeService) }
+        }
+    }
+
+    override fun onCreateInputView(): View {
+        val root = FrameLayout(this)
+        val keyboard = KeyoraKeyboardView(this, prefs, this).also { keyboardView = it }
+        val overlay = KeyoraDrawerOverlay(this, prefs, vault, { aiClient }, { emoji }, this).apply {
+            visibility = View.GONE
+        }.also { drawer = it }
+        root.addView(keyboard, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        root.addView(overlay, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        return root
+    }
+
+    override fun onStartInputView(info: EditorInfo, restarting: Boolean) {
+        super.onStartInputView(info, restarting)
+        val type = info.inputType
+        val cls = type and InputType.TYPE_MASK_CLASS
+        val variation = type and InputType.TYPE_MASK_VARIATION
+        val isText = cls == InputType.TYPE_CLASS_TEXT
+        smartField = isText && variation !in PLAIN_VARIATIONS
+        correctable = smartField && type and InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS == 0
+        val comma = when {
+            isText && variation in EMAIL_VARIATIONS -> "@"
+            isText && variation == InputType.TYPE_TEXT_VARIATION_URI -> "/"
+            else -> ","
+        }
+        lastFix = null
+        autoSpace = false
+        avroBuf = ""
+        glided = null
+        dictionary?.replaceLearned(prefs.learnedWords)
+        pruneExpiredClips()
+        // A restart is the same field changing; keep an open panel or search
+        if (!restarting) {
+            search = null
+            notice = null
+            drawer?.hide()
+            matchSystemBar()
+            keyboardView?.startField(enterLabel(info), comma, cls == InputType.TYPE_CLASS_NUMBER || cls == InputType.TYPE_CLASS_PHONE || cls == InputType.TYPE_CLASS_DATETIME)
+            catchUpOnCopy()
+        }
+        refresh()
+    }
+
+    /** Picks up something copied while the keyboard wasn't running, when no listener could hear it. */
+    private fun catchUpOnCopy() {
+        val copiedAt = runCatching { clipboard.primaryClipDescription?.timestamp }.getOrNull() ?: return
+        if (copiedAt > 0L && copiedAt != handledCopyAt) onClipCopied()
+    }
+
+    /** Keeps the system's hide and switch buttons visible against the theme. */
+    private fun matchSystemBar() {
+        val window = window?.window ?: return
+        WindowCompat.getInsetsController(window, window.decorView).isAppearanceLightNavigationBars = !prefs.theme.isDark
+    }
+
+    override fun onFinishInput() {
+        super.onFinishInput()
+        avroBuf = ""
+        model?.let { m -> scope.launch(Dispatchers.IO) { m.save() } }
+    }
+
+    /** Phonetic বাংলা: Latin letters composed into Bangla. Probhat keys type Bangla directly and skip this. */
+    private fun avroOn() = prefs.avro && !prefs.probhat && smartField
+
+    private fun avroBest(): String = model?.choiceFor(avroBuf) ?: Avro.convert(avroBuf)
+
+    /** Keeps the বাংলা word being composed as it is and learns it. */
+    private fun finishAvro() {
+        if (avroBuf.isEmpty()) return
+        val word = avroBest()
+        val before = before()
+        currentInputConnection?.finishComposingText()
+        if (mayLearn()) model?.record(previousWord(before.removeSuffix(word)), word)
+        avroBuf = ""
+    }
+
+    override fun onGlide(path: List<GlideDecoder.Pt>, keys: Map<Char, GlideDecoder.Pt>, keyWidth: Float, shift: Int) {
+        if (!prefs.glideTyping) return
+        finishAvro()
+        scope.launch {
+            val found = withContext(Dispatchers.Default) {
+                GlideDecoder.decode(path, keys, keyWidth, { c -> dictionary?.wordsStartingWith(c).orEmpty() + model?.glideWords(c).orEmpty() })
+            }
+            if (found.isEmpty()) return@launch showNotice("No word matched that swipe")
+            val words = found.map {
+                when (shift) {
+                    2 -> it.uppercase()
+                    1 -> it.replaceFirstChar(Char::uppercaseChar)
+                    else -> it
+                }
+            }.distinct()
+            val ic = currentInputConnection ?: return@launch
+            val before = before()
+            // A swipe right after a word gets its own space
+            val lead = if (before.isNotEmpty() && !before.last().isWhitespace() && before.last() !in OPENERS) " " else ""
+            ic.commitText(lead + words[0] + " ", 1)
+            lastFix = null
+            fresh = null
+            autoSpace = true
+            glided = Glided(words[0], words)
+            if (mayLearn()) model?.record(previousWord(before + lead), words[0])
+            refresh()
+        }
+    }
+
+    /** The swiped word still sits right before the cursor. */
+    private fun liveGlide(before: String = before()): Glided? = glided?.takeIf { before.endsWith(it.word + " ") }
+
+    /** Backspace dragged left: where the cursor was when the drag began. */
+    private var selectAnchor = -1
+
+    override fun onSelectBack(chars: Int) {
+        val ic = currentInputConnection ?: return
+        finishAvro()
+        val extracted = ic.getExtractedText(ExtractedTextRequest(), 0) ?: return
+        val text = extracted.text ?: return
+        if (selectAnchor < 0) selectAnchor = extracted.selectionEnd.coerceIn(0, text.length)
+        var start = (selectAnchor - chars).coerceAtLeast(0)
+        // Never split an emoji
+        if (start in 1 until text.length && Character.isLowSurrogate(text[start]) && Character.isHighSurrogate(text[start - 1])) start--
+        ic.setSelection(extracted.startOffset + start, extracted.startOffset + selectAnchor)
+    }
+
+    override fun onSelectBackDone() {
+        if (selectAnchor < 0) return
+        selectAnchor = -1
+        // Dragged back to the start: nothing selected, nothing deleted
+        if (hasSelection()) currentInputConnection?.commitText("", 1)
+        refresh()
+    }
+
+    override fun onToggleAvro() {
+        finishAvro()
+        prefs.avro = !prefs.avro
+        if (prefs.avro) keyboardView?.clearShift()
+        keyboardView?.refreshAppearance()
+        if (smartField) showNotice(if (prefs.avro) "বাংলা on: type ami for আমি. Hold space for English" else "English on. Hold space for বাংলা")
+        else refresh()
+    }
+
+    /** Learning is off in passwords and other plain fields, while paused, and where the app asks for none. */
+    private fun mayLearn(): Boolean {
+        val flags = currentInputEditorInfo?.imeOptions ?: 0
+        return smartField && !prefs.incognito && flags and EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING == 0
+    }
+
+    private fun previousWord(before: String): String? =
+        PREVIOUS_WORD.find(before.dropLast(TextRules.trailingWord(before).length))?.groupValues?.get(1)
+
+    override fun onDestroy() {
+        clipboard.removePrimaryClipChangedListener(clipListener)
+        scope.cancel()
+        vault.close()
+        super.onDestroy()
+    }
+
+    override fun onUpdateSelection(oldSelStart: Int, oldSelEnd: Int, newSelStart: Int, newSelEnd: Int, candidatesStart: Int, candidatesEnd: Int) {
+        super.onUpdateSelection(oldSelStart, oldSelEnd, newSelStart, newSelEnd, candidatesStart, candidatesEnd)
+        // A tap elsewhere or the app ended the word being composed. Judged by the text, because some apps
+        // (Instagram among them) report no composing region even while a word is being composed
+        if (avroBuf.isNotEmpty() && (newSelStart != newSelEnd || !before(avroBest().length + 1).endsWith(avroBest()))) {
+            currentInputConnection?.finishComposingText()
+            avroBuf = ""
+        }
+        refresh()
+    }
+
+    // ===== Return key =====
+
+    private fun editorAction(info: EditorInfo?): Int {
+        val options = info?.imeOptions ?: return EditorInfo.IME_ACTION_NONE
+        if (options and EditorInfo.IME_FLAG_NO_ENTER_ACTION != 0) return EditorInfo.IME_ACTION_NONE
+        return options and EditorInfo.IME_MASK_ACTION
+    }
+
+    private fun enterLabel(info: EditorInfo?): String = when (editorAction(info)) {
+        EditorInfo.IME_ACTION_GO -> "Go"
+        EditorInfo.IME_ACTION_SEARCH -> "Search"
+        EditorInfo.IME_ACTION_SEND -> "Send"
+        EditorInfo.IME_ACTION_NEXT -> "Next"
+        EditorInfo.IME_ACTION_DONE -> "Done"
+        EditorInfo.IME_ACTION_PREVIOUS -> "Back"
+        else -> "Return"
+    }
+
+    override fun onEnter() {
+        finishAvro()
+        search?.let {
+            search = null
+            showDrawer(it.type, it.query)
+            refresh()
+            return
+        }
+        val ic = currentInputConnection ?: return
+        val action = editorAction(currentInputEditorInfo)
+        when {
+            action != EditorInfo.IME_ACTION_NONE && action != EditorInfo.IME_ACTION_UNSPECIFIED -> {
+                applyFix("")
+                ic.performEditorAction(action)
+            }
+            currentInputEditorInfo?.inputType == InputType.TYPE_NULL -> sendKeyChar('\n')
+            else -> onCommitText("\n")
+        }
+    }
+
+    // ===== Typing =====
+
+    private fun before(n: Int = 64): String = currentInputConnection?.getTextBeforeCursor(n, 0)?.toString().orEmpty()
+
+    private fun hasSelection() = !currentInputConnection?.getSelectedText(0).isNullOrEmpty()
+
+    override fun onCommitText(text: String) {
+        search?.let {
+            it.query += text
+            updateSearch(it)
+            return
+        }
+        val ic = currentInputConnection ?: return
+        fresh = null
+        if (avroOn()) {
+            if (Avro.isWordKey(text)) {
+                lastFix = null
+                avroBuf += text
+                ic.setComposingText(avroBest(), 1)
+                return refresh()
+            }
+            finishAvro()
+        }
+        // বাংলা writes the full stop as দাঁড়ি, except between digits (1.5)
+        if (prefs.avro && smartField && text == "." && before(1).lastOrNull()?.isDigit() != true) return onCommitTextPlain("।")
+        onCommitTextPlain(text)
+    }
+
+    private fun onCommitTextPlain(text: String) {
+        val ic = currentInputConnection ?: return
+        lastFix = null
+        // The word this key ends, and the one before it, for learning
+        val ending = if (text in WORD_ENDS && mayLearn()) before() else ""
+        ic.beginBatchEdit()
+        try {
+            when {
+                text == " " && prefs.doubleSpacePeriod && smartField && TextRules.isDoubleSpace(before(3)) -> {
+                    ic.deleteSurroundingText(1, 0)
+                    ic.commitText(if (prefs.avro) "। " else ". ", 1)
+                }
+                autoSpace && text in CLOSING_PUNCTUATION && before(1) == " " -> {
+                    ic.deleteSurroundingText(1, 0)
+                    ic.commitText(text, 1)
+                }
+                text in WORD_ENDS && applyFix(text) -> Unit
+                else -> ic.commitText(text, 1)
+            }
+        } finally {
+            ic.endBatchEdit()
+        }
+        autoSpace = false
+        TextRules.trailingWord(ending).takeIf { it.isNotEmpty() }?.let { typed ->
+            model?.record(previousWord(ending), lastFix?.inserted ?: typed)
+        }
+        refresh()
+    }
+
+    /** Autocorrects the word before the cursor and types [separator] after it; false when nothing needed fixing. */
+    private fun applyFix(separator: String): Boolean {
+        if (!prefs.autoCorrect || !correctable || hasSelection()) return false
+        val ic = currentInputConnection ?: return false
+        val before = before()
+        if (!TextRules.isPlainWord(before)) return false
+        val typed = TextRules.trailingWord(before)
+        val fixed = WordSuggestions.correction(before, dictionary, model) ?: return false
+        ic.deleteSurroundingText(typed.length, 0)
+        ic.commitText(fixed + separator, 1)
+        lastFix = Fix(typed, fixed, separator, previousWord(before))
+        return true
+    }
+
+    private fun learn(word: String) {
+        val flags = currentInputEditorInfo?.imeOptions ?: 0
+        dictionary?.learn(word)
+        if (!prefs.incognito && flags and EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING == 0) {
+            prefs.learnedWords = prefs.learnedWords + word.lowercase()
+        }
+    }
+
+    override fun onBackspace() {
+        search?.let {
+            if (it.query.isEmpty()) return onDismissStrip()
+            it.query = it.query.dropLast(1)
+            updateSearch(it)
+            return
+        }
+        val ic = currentInputConnection ?: return
+        if (avroBuf.isNotEmpty()) {
+            avroBuf = avroBuf.dropLast(1)
+            if (avroBuf.isEmpty()) ic.commitText("", 1) else ic.setComposingText(avroBest(), 1)
+            return refresh()
+        }
+        val fix = lastFix
+        lastFix = null
+        autoSpace = false
+        val before = before()
+        // One delete takes back a whole swiped word
+        liveGlide(before)?.let {
+            glided = null
+            ic.deleteSurroundingText(it.word.length + 1, 0)
+            if (mayLearn()) model?.unrecord(previousWord(before.dropLast(it.word.length + 1)), it.word)
+            return refresh()
+        }
+        when {
+            hasSelection() -> ic.commitText("", 1)
+            // Undo the autocorrect and remember the word, so it is never "fixed" again
+            fix != null && before.endsWith(fix.inserted + fix.separator) -> {
+                ic.beginBatchEdit()
+                ic.deleteSurroundingText(fix.inserted.length + fix.separator.length, 0)
+                ic.commitText(fix.typed + fix.separator, 1)
+                ic.endBatchEdit()
+                learn(fix.typed)
+                if (mayLearn()) model?.let {
+                    it.unrecord(fix.previous, fix.inserted)
+                    it.record(fix.previous, fix.typed, UserModel.KNOWN_AFTER)
+                }
+            }
+            // Terminals and games expect a real key press
+            before.isEmpty() -> sendDownUpKeyEvents(android.view.KeyEvent.KEYCODE_DEL)
+            else -> ic.deleteSurroundingText(TextRules.lastGraphemeLength(before), 0)
+        }
+        refresh()
+    }
+
+    override fun onDeleteWord() {
+        search?.let {
+            it.query = ""
+            updateSearch(it)
+            return
+        }
+        lastFix = null
+        val ic = currentInputConnection ?: return
+        if (avroBuf.isNotEmpty()) {
+            avroBuf = ""
+            ic.commitText("", 1)
+            return refresh()
+        }
+        if (hasSelection()) return onBackspace()
+        val match = LAST_WORD.find(before()) ?: return
+        ic.deleteSurroundingText(match.value.length, 0)
+        refresh()
+    }
+
+    override fun onMoveCursor(delta: Int) {
+        finishAvro()
+        val ic = currentInputConnection ?: return
+        val extracted = ic.getExtractedText(ExtractedTextRequest(), 0) ?: return
+        val text = extracted.text ?: return
+        var next = (extracted.selectionStart + delta).coerceIn(0, text.length)
+        // Never stop in the middle of an emoji
+        if (next in 1 until text.length && Character.isLowSurrogate(text[next]) && Character.isHighSurrogate(text[next - 1])) next += delta
+        val at = extracted.startOffset + next.coerceIn(0, text.length)
+        ic.setSelection(at, at)
+    }
+
+    override fun onApplySuggestion(word: String, replaceLength: Int) {
+        val ic = currentInputConnection ?: return
+        if (avroBuf.isNotEmpty()) {
+            // Replaces the composed word; remember the pick for next time, as Avro does
+            val before = before().removeSuffix(avroBest())
+            ic.commitText("$word ", 1)
+            if (mayLearn()) model?.let {
+                it.choose(avroBuf, word)
+                it.record(previousWord(before), word)
+            }
+            avroBuf = ""
+            autoSpace = true
+            return refresh()
+        }
+        // Tapping the word exactly as typed means "leave it alone"
+        val before = before()
+        // Swapping a swiped word: take back the one that was typed
+        liveGlide(before)?.takeIf { replaceLength == it.word.length + 1 }?.let {
+            if (mayLearn()) model?.unrecord(previousWord(before.dropLast(replaceLength)), it.word)
+        }
+        glided = null
+        if (TextRules.trailingWord(before) == word && dictionary?.isKnown(word) == false) learn(word)
+        // A shortcut expansion is not a word to learn
+        if (mayLearn() && ' ' !in word) model?.record(previousWord(before.dropLast(replaceLength)), word)
+        ic.beginBatchEdit()
+        try {
+            if (replaceLength > 0) ic.deleteSurroundingText(replaceLength, 0)
+            ic.commitText("$word ", 1)
+        } finally {
+            ic.endBatchEdit()
+        }
+        lastFix = null
+        autoSpace = true
+        refresh()
+    }
+
+    override fun onInsertCalc(result: String) {
+        finishAvro()
+        currentInputConnection?.commitText("$result ", 1)
+        autoSpace = true
+        refresh()
+    }
+
+    override fun onShortcut(shortcut: String) {
+        finishAvro()
+        val ic = currentInputConnection ?: return
+        when (shortcut) {
+            "cut" -> ic.performContextMenuAction(android.R.id.cut)
+            "copy" -> ic.performContextMenuAction(android.R.id.copy)
+            "paste" -> pasteLatest()
+            "undo" -> ic.performContextMenuAction(android.R.id.undo)
+            "selectall" -> ic.performContextMenuAction(android.R.id.selectAll)
+        }
+        refresh()
+    }
+
+    // ===== Clipboard =====
+
+    private fun onClipCopied() {
+        val clip = runCatching { clipboard.primaryClip }.getOrNull() ?: return
+        val description = clip.description
+        val copiedAt = description.timestamp
+        val sensitive = description.extras?.getBoolean("android.content.extra.IS_SENSITIVE") == true
+        if (prefs.incognito || sensitive || description.label == OWN_LABEL) {
+            handledCopyAt = copiedAt
+            // Whatever the strip was offering is no longer the latest copy
+            if (description.label != OWN_LABEL) fresh = null
+            return refresh()
+        }
+        val items = (0 until clip.itemCount).map { clip.getItemAt(it) }
+        val uri = items.firstNotNullOfOrNull { it.uri }
+        val text = if (uri == null) items.firstOrNull()?.coerceToText(this)?.toString() else items.firstOrNull()?.text?.toString()
+        // Offer 4-8 digit OTP codes as a temporary strip pill without ever saving them to SQLite
+        if (uri == null && text != null && prefs.skipOtp && ClipboardVaultDb.isOtpCode(text)) {
+            handledCopyAt = copiedAt
+            val otp = ClipItem(-1L, text.trim(), "otp", false, System.currentTimeMillis())
+            fresh = FreshClip(otp, SystemClock.elapsedRealtime(), ephemeral = true)
+            return refresh()
+        }
+        val descImageMime = (0 until description.mimeTypeCount)
+            .map { description.getMimeType(it) }
+            .firstOrNull { it.startsWith("image/") }
+        scope.launch {
+            val saved = withContext(Dispatchers.IO) {
+                if (uri != null) {
+                    val resolvedMime = runCatching { contentResolver.getType(uri) }.getOrNull()
+                    val mimeHint = resolvedMime?.takeIf { it.startsWith("image/") && it != "image/*" }
+                        ?: descImageMime
+                    val maybeImage = mimeHint?.startsWith("image/") == true ||
+                        (uri.scheme == "content" && text.isNullOrBlank())
+                    if (maybeImage) {
+                        vault.images.import(uri, mimeHint)?.let { imported ->
+                            vault.images.thumbnail(imported.file.name)
+                            vault.saveImage(imported.file.name, imported.mime)
+                        }
+                    } else {
+                        text?.let { vault.save(it, prefs.skipOtp) }
+                    }
+                } else {
+                    text?.let { vault.save(it, prefs.skipOtp) }
+                }
+            }
+            if (saved != null || uri == null) handledCopyAt = copiedAt
+            fresh = saved?.let { FreshClip(it, SystemClock.elapsedRealtime()) }
+            refresh()
+            if (saved != null) drawer?.refreshIfVault()
+        }
+    }
+
+    private fun pasteLatest() {
+        val clip = clipboard.primaryClip?.takeIf { it.itemCount > 0 }
+        val item = clip?.getItemAt(0)
+        if (item?.uri != null && item.text == null) {
+            // An image: paste our saved copy, which is the newest one unless saving was paused
+            val latest = fresh?.item ?: vault.list(limit = 200).filter { it.isImage }.maxByOrNull { it.createdAt }
+            if (latest?.isImage == true) return onPasteClip(latest)
+            currentInputConnection?.performContextMenuAction(android.R.id.paste)
+        } else {
+            item?.coerceToText(this)?.let { currentInputConnection?.commitText(it, 1) }
+        }
+        fresh = null
+    }
+
+    override fun onPasteFreshClip() {
+        fresh?.item?.let(::onPasteClip)
+    }
+
+    override fun onPasteClip(clip: ClipItem) {
+        finishAvro()
+        fresh = null
+        lastFix = null
+        if (clip.isImage) pasteImage(clip) else currentInputConnection?.commitText(clip.text, 1)
+        refresh()
+    }
+
+    private fun pasteImage(clip: ClipItem) {
+        val name = clip.file ?: return
+        val mime = clip.mime ?: return
+        val info = currentInputEditorInfo
+        val accepted = info?.let { EditorInfoCompat.getContentMimeTypes(it) }.orEmpty()
+        fun takes(type: String) = accepted.any { ClipDescription.compareMimeTypes(type, it) }
+        scope.launch {
+            val convert = !takes(mime) && takes("image/png")
+            val file = withContext(Dispatchers.IO) {
+                if (convert) vault.images.asPng(name) else vault.images.file(name).takeIf { it.exists() }
+            }
+            if (file == null) return@launch showNotice("That photo is no longer available")
+            val uri = vault.images.shareUri(file)
+            val type = if (convert) "image/png" else mime
+            val ic = currentInputConnection
+            val sent = takes(type) && ic != null && info != null && InputConnectionCompat.commitContent(
+                ic, info,
+                InputContentInfoCompat(uri, ClipDescription("Photo", arrayOf(type)), null),
+                if (Build.VERSION.SDK_INT >= 25) InputConnectionCompat.INPUT_CONTENT_GRANT_READ_URI_PERMISSION else 0,
+                null
+            )
+            if (!sent) {
+                clipboard.setPrimaryClip(ClipData(OWN_LABEL, arrayOf(type), ClipData.Item(uri)))
+                showNotice("Photos can't go in this box. It's copied for elsewhere.")
+            }
+        }
+    }
+
+    private fun showNotice(text: String) {
+        notice = text
+        refresh()
+        noticeJob?.cancel()
+        noticeJob = scope.launch {
+            delay(4500)
+            notice = null
+            refresh()
+        }
+    }
+
+    // ===== Live strip =====
+
+    override fun onRefreshMeta() = refresh()
+
+    private fun refresh() {
+        val view = keyboardView ?: return
+        suggestJob?.cancel()
+        val ic = currentInputConnection
+        val info = currentInputEditorInfo
+        // Bangla has no capitals; on Probhat keys shift picks the other letters
+        view.setAutoShift(search == null && !(prefs.avro && smartField) && prefs.autoCapitals && ic != null && info != null && info.inputType != 0 && ic.getCursorCapsMode(info.inputType) != 0)
+
+        search?.let {
+            val hint = if (it.type == DrawerType.EMOJI) "Search emoji" else "Search clipboard"
+            return view.setStrip(Strip.Search(it.query, hint, if (it.type == DrawerType.EMOJI) it.emoji else it.clips.map(ClipItem::label)))
+        }
+        notice?.let { return view.setStrip(Strip.Notice(it)) }
+
+        if (avroBuf.isNotEmpty()) {
+            val picks = listOfNotNull(model?.choiceFor(avroBuf)) + Avro.alternatives(avroBuf) +
+                model?.complete(Avro.convert(avroBuf), 2).orEmpty() + avroBuf
+            return view.setStrip(Strip.Suggestions(picks.distinct(), 0, null))
+        }
+        val before = before()
+        liveGlide(before)?.let { return view.setStrip(Strip.Suggestions(it.alternatives, it.word.length + 1, null)) }
+        glided = null
+        InlineCalc.evaluateIfTriggered(before)?.let { return view.setStrip(Strip.Calc(it)) }
+        fresh?.takeIf { SystemClock.elapsedRealtime() - it.at < if (it.ephemeral) OTP_MS else FRESH_MS }?.item?.let {
+            val thumb = it.file?.let(vault.images::thumbnail)
+            val label = when {
+                it.isImage -> "Photo copied"
+                it.type == "otp" -> "Code: ${it.text}"
+                else -> it.text
+            }
+            return view.setStrip(Strip.Clip(label, thumb))
+        }
+        if (!smartField || before.isBlank()) return view.setStrip(Strip.Tools)
+        suggestJob = scope.launch {
+            val s = withContext(Dispatchers.Default) {
+                val words = WordSuggestions.suggest(before, dictionary, model, prefs.textShortcuts)
+                // The word with its emoji takes the third place: tapping it keeps the word and adds the emoji
+                val typed = TextRules.trailingWord(before)
+                val pick = typed.takeIf { prefs.emojiSuggestions && words.replaceLength > 0 }?.let { emoji?.forWord(it) }
+                if (pick == null) words else words.copy(words = words.words.take(2) + "$typed $pick" + words.words.drop(2))
+            }
+            if (s.words.isEmpty()) return@launch view.setStrip(Strip.Tools)
+            view.setStrip(Strip.Suggestions(s.words, s.replaceLength, s.correction.takeIf { prefs.autoCorrect && correctable && TextRules.isPlainWord(before) }))
+        }
+    }
+
+    override fun onDismissStrip() {
+        when {
+            search != null -> search = null
+            notice != null -> notice = null
+            else -> fresh = null
+        }
+        refresh()
+    }
+
+    // ===== Search on the strip =====
+
+    override fun onStartSearch(type: DrawerType) {
+        drawer?.hide()
+        val s = Search(type)
+        search = s
+        updateSearch(s)
+    }
+
+    private fun updateSearch(s: Search) {
+        if (s.type == DrawerType.EMOJI) {
+            s.emoji = emoji?.search(s.query, 12).orEmpty().map { it.withTone(prefs.skinTone) }
+        } else {
+            s.clips = if (s.query.isBlank()) emptyList() else vault.list(s.query, limit = 6)
+        }
+        refresh()
+    }
+
+    override fun onSearchResult(index: Int) {
+        val s = search ?: return
+        if (s.type == DrawerType.EMOJI) {
+            // Stay in search so several can be picked
+            s.emoji.getOrNull(index)?.let(::onPickEmoji)
+        } else {
+            search = null
+            s.clips.getOrNull(index)?.let(::onPasteClip)
+        }
+    }
+
+    override fun onPickEmoji(emoji: String) {
+        finishAvro()
+        currentInputConnection?.commitText(emoji, 1)
+        prefs.recentEmoji = listOf(emoji) + (prefs.recentEmoji - emoji)
+    }
+
+    // ===== Quiet AI =====
+
+    override fun getTargetText(): String {
+        val ic = currentInputConnection ?: return ""
+        val selected = ic.getSelectedText(0)?.toString().orEmpty()
+        return selected.ifBlank { before(300) }
+    }
+
+    override fun replaceTargetText(newText: String) {
+        val ic = currentInputConnection ?: return
+        ic.beginBatchEdit()
+        if (!hasSelection()) ic.deleteSurroundingText(before(300).length, 0)
+        ic.commitText(newText, 1)
+        ic.endBatchEdit()
+        refresh()
+    }
+
+    // ===== Panels =====
+
+    private fun showDrawer(type: DrawerType, query: String = "") {
+        val view = keyboardView ?: return
+        drawer?.show(type, view.bottomClearPx, query)
+    }
+
+    override fun onOpenTools() = showDrawer(DrawerType.TOOLS)
+    override fun onOpenVault() {
+        catchUpOnCopy()
+        showDrawer(DrawerType.VAULT)
+    }
+    override fun onOpenEmoji() = showDrawer(DrawerType.EMOJI)
+    override fun onOpenEditPad() = showDrawer(DrawerType.EDIT_PAD)
+    override fun onOpenAiRewrite() = showDrawer(DrawerType.AI)
+
+    override fun onAppearanceChanged() {
+        matchSystemBar()
+        keyboardView?.refreshAppearance()
+        refresh()
+    }
+
+    override fun onActivateCtrl() {
+        keyboardView?.activateCtrl()
+    }
+
+    override fun onAdjust() {
+        keyboardView?.startAdjust()
+    }
+
+    override fun onClose() {
+        drawer?.hide()
+        refresh()
+    }
+
+    override fun onOpenSettings(route: String?) {
+        startActivity(KeyoraSettingsActivity.createIntent(this, route))
+    }
+
+    /** Hands over to the phone's voice keyboard (e.g. Google voice typing); it returns here when done. */
+    override fun onVoiceInput() {
+        val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager
+        for (method in imm.enabledInputMethodList) {
+            val voice = imm.getEnabledInputMethodSubtypeList(method, true).firstOrNull { it.mode == "voice" } ?: continue
+            if (Build.VERSION.SDK_INT >= 28) switchInputMethod(method.id, voice)
+            else window?.window?.attributes?.token?.let { @Suppress("DEPRECATION") imm.setInputMethodAndSubtype(it, method.id, voice) }
+            return
+        }
+        showNotice("Turn on a voice keyboard, like Google voice typing, in your phone's settings")
+    }
+
+    override fun onKeySound(action: com.keyora.ime.ui.KeyAction) {
+        if (!prefs.keySound) return
+        val audio = getSystemService(Context.AUDIO_SERVICE) as android.media.AudioManager
+        audio.playSoundEffect(when (action) {
+            com.keyora.ime.ui.KeyAction.BACKSPACE -> android.media.AudioManager.FX_KEYPRESS_DELETE
+            com.keyora.ime.ui.KeyAction.SPACE -> android.media.AudioManager.FX_KEYPRESS_SPACEBAR
+            com.keyora.ime.ui.KeyAction.ENTER -> android.media.AudioManager.FX_KEYPRESS_RETURN
+            else -> android.media.AudioManager.FX_KEYPRESS_STANDARD
+        }, -1f)
+    }
+
+    private fun pruneExpiredClips() {
+        val hours = prefs.clipRetentionHours
+        if (hours <= 0) return
+        val cutoff = System.currentTimeMillis() - hours * 3_600_000L
+        scope.launch(Dispatchers.IO) { vault.pruneOlderThan(cutoff) }
+    }
+
+    override fun onHaptic() {
+        if (!prefs.hapticEnabled) return
+        val ms = prefs.hapticMs
+        if (ms > 0) {
+            val vibrator = if (Build.VERSION.SDK_INT >= 31) {
+                (getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as android.os.VibratorManager).defaultVibrator
+            } else {
+                @Suppress("DEPRECATION")
+                getSystemService(Context.VIBRATOR_SERVICE) as android.os.Vibrator
+            }
+            vibrator.vibrate(android.os.VibrationEffect.createOneShot(ms.toLong(), android.os.VibrationEffect.DEFAULT_AMPLITUDE))
+        } else {
+            keyboardView?.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+        }
+    }
+
+    private companion object {
+        private const val OWN_LABEL = "Keyora"
+        const val FRESH_MS = 3 * 60_000L
+        const val OTP_MS = 60_000L
+        const val WORD_ENDS = " .,!?;:)\n"
+        const val CLOSING_PUNCTUATION = ".,!?;:)।"
+        const val OPENERS = "([{\"'“‘"
+        val PREVIOUS_WORD = Regex("([\\p{L}\\p{M}']+)\\s+$")
+        val LAST_WORD = Regex("\\s*\\S+\\s*$")
+        val EMAIL_VARIATIONS = setOf(InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS, InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS)
+        val PLAIN_VARIATIONS = EMAIL_VARIATIONS + setOf(
+            InputType.TYPE_TEXT_VARIATION_PASSWORD, InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD,
+            InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD, InputType.TYPE_TEXT_VARIATION_URI
+        )
+    }
+}
