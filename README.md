@@ -6,6 +6,7 @@
 ![Android 8.0+](https://img.shields.io/badge/Android-8.0%2B-3DDC84)
 ![Kotlin](https://img.shields.io/badge/Kotlin-100%25-7F52FF)
 ![Offline](https://img.shields.io/badge/works-offline-0A84FF)
+[![License: GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-blue)](LICENSE)
 
 <p align="center">
   <img src="docs/screenshots/keyboard-candy-pastel.png" width="24%" alt="Keyora keyboard in the Candy Pastel theme, a colour per key with stickers">
@@ -120,12 +121,16 @@ You need JDK 17+ and Android SDK Platform 35 (Android Studio includes both).
 | `settings/KeyoraSettingsActivity.kt` | Settings and first-time setup |
 | `tools/build_assets.py` | Rebuilds the word and emoji lists in `assets/` |
 
+## License
+
+Keyora is free software under the [GNU General Public License v3.0](LICENSE). You may use, study, change and share it. If you share a changed version, it must stay under GPL-3.0 with its source available.
+
 ## Credits
 
 - Figtree font (SIL Open Font License).
 - The English word list comes from the Android Open Source Project's LatinIME (Apache 2.0).
 - Emoji data comes from Unicode `emoji-test.txt` 17.0 (Unicode License v3).
-- Full texts: [`assets/licenses.txt`](app/src/main/assets/licenses.txt).
+- These parts keep their own licenses. Full texts: [`assets/licenses.txt`](app/src/main/assets/licenses.txt).
 
 ---
 
