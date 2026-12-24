@@ -1,0 +1,6 @@
+# Keep Keyora IME service & settings entry points
+-keep public class com.keyora.ime.KeyoraImeService
+-keep public class com.keyora.ime.settings.KeyoraSettingsActivity
+# Compile-time annotations referenced by Tink (via security-crypto); not needed at runtime
+-dontwarn com.google.errorprone.annotations.**
+-dontwarn javax.annotation.**
