@@ -31,8 +31,6 @@ object KeyoraIcons {
         ToolMeta("settings", "Settings")
     )
 
-    val VALID_IDS: Set<String> = PINNABLE_TOOLS.map { it.id }.toSet()
-
     fun drawToolIcon(
         canvas: Canvas,
         id: String,

@@ -1,7 +1,9 @@
 package com.keyora.ime.settings
 
+import android.Manifest
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.content.res.ColorStateList
 import android.content.res.Configuration
 import android.graphics.Bitmap
@@ -9,6 +11,8 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import android.text.Editable
@@ -48,6 +52,13 @@ import com.keyora.ime.theme.KeyoraPrefs
 import com.keyora.ime.theme.KeyoraTheme
 import com.keyora.ime.theme.KeyoraThemes
 import com.keyora.ime.theme.KeyoraType
+import com.keyora.ime.updates.UpdateCheck
+import com.keyora.ime.updates.UpdateChecker
+import com.keyora.ime.updates.UpdateInfo
+import com.keyora.ime.updates.UpdateInstaller
+import com.keyora.ime.updates.UpdateNotifier
+import com.keyora.ime.updates.UpdateScheduler
+import com.keyora.ime.updates.notificationsAllowed
 import com.keyora.ime.ui.KeyoraIcons
 import com.keyora.ime.ui.KeyoraKeyboardListener
 import com.keyora.ime.ui.KeyoraKeyboardView
@@ -76,6 +87,10 @@ class KeyoraSettingsActivity : AppCompatActivity() {
 
     /** Whether the next saved backup carries the copied text. */
     private var backupClips = false
+
+    /** Update waiting for the "install unknown apps" permission before downloading. */
+    private var pendingUpdate: UpdateInfo? = null
+    private var downloadingUpdate = false
 
     private val saveBackup = registerForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         uri ?: return@registerForActivityResult
@@ -112,14 +127,42 @@ class KeyoraSettingsActivity : AppCompatActivity() {
             .onSuccess {
                 if (prefs.bgPhoto && !java.io.File(filesDir, KeyoraPrefs.PHOTO_FILE).exists()) prefs.bgPhoto = false
                 UserModel.applyPacks(this, prefs.banglish)
+                syncUpdateAlerts()
                 Toast.makeText(this, "Restored", Toast.LENGTH_SHORT).show()
                 recreate()
             }
             .onFailure { Toast.makeText(this, it.message ?: "Couldn't read that file", Toast.LENGTH_LONG).show() }
     }
 
+    private val requestNotifications = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) {
+            setUpdateAlerts(true)
+        } else {
+            setUpdateAlerts(false)
+            Toast.makeText(this, "Allow notifications to get update alerts", Toast.LENGTH_LONG).show()
+        }
+        if (currentRoute == SettingsRoute.ABOUT) renderRoute()
+    }
+
+    private val installPermission = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        val pending = pendingUpdate
+        if (pending == null) return@registerForActivityResult
+        if (UpdateInstaller.canInstall(this)) {
+            downloadUpdate(pending)
+        } else {
+            pendingUpdate = null
+            Toast.makeText(this, "Allow installs from Keyora to update", Toast.LENGTH_LONG).show()
+        }
+    }
+
     companion object {
         const val EXTRA_ROUTE = "keyora_route"
+        const val EXTRA_INSTALL_UPDATE = "keyora_install_update"
+        private const val STATE_UPDATE_TAG = "keyora_update_tag"
+        private const val STATE_UPDATE_VERSION = "keyora_update_version"
+        private const val STATE_UPDATE_NOTES = "keyora_update_notes"
+        private const val STATE_UPDATE_RELEASE_URL = "keyora_update_release_url"
+        private const val STATE_UPDATE_APK_URL = "keyora_update_apk_url"
 
         fun createIntent(context: Context, route: String? = null): Intent =
             Intent(context, KeyoraSettingsActivity::class.java).apply {
@@ -162,6 +205,8 @@ class KeyoraSettingsActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         prefs = KeyoraPrefs(this)
+        pendingUpdate = restorePendingUpdate(savedInstanceState)
+        if (prefs.updateAlerts) syncUpdateAlerts()
         ai = ByokAiClient(this)
         vault = ClipboardVaultDb(this)
 
@@ -210,6 +255,7 @@ class KeyoraSettingsActivity : AppCompatActivity() {
         }
         currentRoute = initialRoute
         renderRoute()
+        maybeHandleUpdateIntent()
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -223,6 +269,18 @@ class KeyoraSettingsActivity : AppCompatActivity() {
         }
         currentRoute = requested
         renderRoute()
+        maybeHandleUpdateIntent()
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        pendingUpdate?.let { info ->
+            outState.putString(STATE_UPDATE_TAG, info.tag)
+            outState.putString(STATE_UPDATE_VERSION, info.version)
+            outState.putString(STATE_UPDATE_NOTES, info.notes)
+            outState.putString(STATE_UPDATE_RELEASE_URL, info.releaseUrl)
+            outState.putString(STATE_UPDATE_APK_URL, info.apkUrl)
+        }
     }
 
     override fun onResume() {
@@ -259,9 +317,12 @@ class KeyoraSettingsActivity : AppCompatActivity() {
     private fun applyCurrentInsets() {
         val page = hostContainer.getChildAt(0) as? LinearLayout ?: return
         val topBar = page.getChildAt(0)
-        val scroll = page.getChildAt(1) as? ScrollView
         topBar?.setPadding(dp(16), insetTop + dp(10), dp(16), dp(10))
-        val content = scroll?.getChildAt(0)
+        // The Theme page inserts a pinned preview card between the top bar and the scroll view
+        val scroll = (0 until page.childCount)
+            .firstOrNull { page.getChildAt(it) is ScrollView }
+            ?.let { page.getChildAt(it) as ScrollView } ?: return
+        val content = scroll.getChildAt(0)
         content?.setPadding(dp(16), dp(6), dp(16), insetBottom + dp(24))
     }
 
@@ -302,19 +363,26 @@ class KeyoraSettingsActivity : AppCompatActivity() {
             orientation = LinearLayout.VERTICAL
         }
 
-        when (currentRoute) {
-            SettingsRoute.HOME -> buildHomeRoute(content)
+        // On the Theme page the preview stays pinned above the list: pick a theme without scrolling back to the top
+        val pinned: View? = when (currentRoute) {
             SettingsRoute.THEME -> buildThemeRoute(content)
-            SettingsRoute.PREFERENCES -> buildPreferencesRoute(content)
-            SettingsRoute.TYPING -> buildTypingRoute(content)
-            SettingsRoute.FEEDBACK -> buildFeedbackRoute(content)
-            SettingsRoute.VAULT -> buildVaultRoute(content)
-            SettingsRoute.AI -> buildAiRoute(content)
-            SettingsRoute.ABOUT -> buildAboutRoute(content)
+            else -> {
+                when (currentRoute) {
+                    SettingsRoute.HOME -> buildHomeRoute(content)
+                    SettingsRoute.PREFERENCES -> buildPreferencesRoute(content)
+                    SettingsRoute.TYPING -> buildTypingRoute(content)
+                    SettingsRoute.FEEDBACK -> buildFeedbackRoute(content)
+                    SettingsRoute.VAULT -> buildVaultRoute(content)
+                    SettingsRoute.AI -> buildAiRoute(content)
+                    else -> buildAboutRoute(content)
+                }
+                null
+            }
         }
 
         scroll.addView(content)
         page.addView(topBar)
+        if (pinned != null) page.addView(pinned)
         page.addView(scroll)
         applyFont(page)
         hostContainer.addView(page)
@@ -772,12 +840,17 @@ class KeyoraSettingsActivity : AppCompatActivity() {
 
     // ===== Route 2: THEME =====
 
-    private fun buildThemeRoute(root: LinearLayout) {
+    private fun buildThemeRoute(root: LinearLayout): View {
         val preview = keyboardPreview()
-        root.addView(card(10, 10).apply {
+        // Pinned above the scrolling theme list, so changing themes never means scrolling back to the top
+        val pinned = card(10, 10).apply {
             addView(sectionLabel("Preview"))
             addView(preview)
-        })
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { setMargins(dp(16), dp(2), dp(16), dp(12)) }
+        }
 
         // Two tiles a row, inside the page's and the tiles' own margins
         val thumbW = (resources.displayMetrics.run { minOf(widthPixels, heightPixels) } - dp(72)) / 2
@@ -959,6 +1032,7 @@ class KeyoraSettingsActivity : AppCompatActivity() {
         KeyoraThemes.GROUPS.forEach { (title, ids) -> addThemeGrid(title, ids.map(KeyoraThemes::byId)) }
         refreshSelection()
         root.post { fillThumbs(thumbViews, thumbW) }
+        return pinned
     }
 
     // ===== Route 3: PREFERENCES =====
@@ -1693,6 +1767,8 @@ class KeyoraSettingsActivity : AppCompatActivity() {
     // ===== Route 7: ABOUT & PRIVACY =====
 
     private fun buildAboutRoute(root: LinearLayout) {
+        val version = currentVersion()
+        fun wide() = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) }
         root.addView(card().apply {
             gravity = Gravity.CENTER_HORIZONTAL
             setPadding(dp(16), dp(20), dp(16), dp(20))
@@ -1710,11 +1786,60 @@ class KeyoraSettingsActivity : AppCompatActivity() {
                 setTextColor(textMain)
             })
             addView(TextView(context).apply {
-                text = "Version ${packageManager.getPackageInfo(packageName, 0).versionName}"
+                text = "Version $version"
                 textSize = 12.5f
                 setTextColor(textMuted)
                 setPadding(0, dp(2), 0, 0)
             })
+        })
+
+        root.addView(card().apply {
+            addView(sectionLabel("Updates"))
+            val status = TextView(context).apply {
+                text = "Keyora checks the public GitHub release page for new versions."
+                textSize = 13f
+                setTextColor(textMuted)
+                setPadding(dp(4), 0, dp(4), dp(8))
+            }
+            addView(status)
+            var checkButton: Button? = null
+            checkButton = pillButton("Check for updates", true) {
+                val button = checkButton ?: return@pillButton
+                button.isEnabled = false
+                button.text = "Checking…"
+                status.text = "Checking GitHub…"
+                lifecycleScope.launch {
+                    val result = withContext(Dispatchers.IO) { UpdateChecker.check(version) }
+                    if (isFinishing || isDestroyed) return@launch
+                    button.isEnabled = true
+                    button.text = "Check for updates"
+                    when (result) {
+                        is UpdateCheck.Available -> {
+                            status.text = "Keyora ${result.info.version} is available."
+                            AlertDialog.Builder(this@KeyoraSettingsActivity)
+                                .setTitle("Keyora ${result.info.version} is available")
+                                .setMessage(result.info.notes.ifBlank { "A newer version is ready on GitHub." })
+                                .setNegativeButton("Later", null)
+                                .setPositiveButton("Download & install") { _, _ -> beginUpdateInstall(result.info) }
+                                .show()
+                        }
+                        UpdateCheck.UpToDate -> {
+                            status.text = "You're up to date (version $version)."
+                            Toast.makeText(this@KeyoraSettingsActivity, "Keyora is up to date", Toast.LENGTH_SHORT).show()
+                        }
+                        UpdateCheck.Failed -> {
+                            status.text = "Couldn't check right now. Check your connection and try again."
+                            Toast.makeText(this@KeyoraSettingsActivity, "Couldn't check for updates", Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                }
+            }
+            addView(checkButton, wide())
+            addView(makeToggleRow(
+                "Notify me about updates",
+                "Checks GitHub about once a day and shows a notification when a new version is out.",
+                prefs.updateAlerts
+            ) { toggleUpdateAlerts(it) })
         })
 
         root.addView(card().apply {
@@ -1723,6 +1848,7 @@ class KeyoraSettingsActivity : AppCompatActivity() {
                 "No tracking, analytics or Keyora servers",
                 "Copied text and photos stay on this phone",
                 "Quiet AI shows you the text first, then sends it straight to your provider when you pick a style",
+                "GitHub is contacted only for update checks, downloads and alerts you ask for",
                 "Your API key is stored encrypted"
             ).forEach { bullet ->
                 addView(TextView(context).apply {
@@ -1734,7 +1860,6 @@ class KeyoraSettingsActivity : AppCompatActivity() {
             }
         })
 
-        fun wide() = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) }
         root.addView(pillButton("Open-source licences", false) {
             AlertDialog.Builder(this)
                 .setTitle("Open-source licences")
@@ -1793,5 +1918,129 @@ class KeyoraSettingsActivity : AppCompatActivity() {
                 ViewGroup.LayoutParams.WRAP_CONTENT
             )
         })
+    }
+
+    private fun currentVersion(): String =
+        runCatching { packageManager.getPackageInfo(packageName, 0).versionName }.getOrNull().orEmpty()
+
+    private fun restorePendingUpdate(state: Bundle?): UpdateInfo? {
+        val tag = state?.getString(STATE_UPDATE_TAG) ?: return null
+        return UpdateInfo(
+            tag = tag,
+            version = state.getString(STATE_UPDATE_VERSION).orEmpty(),
+            notes = state.getString(STATE_UPDATE_NOTES).orEmpty(),
+            releaseUrl = state.getString(STATE_UPDATE_RELEASE_URL).orEmpty(),
+            apkUrl = state.getString(STATE_UPDATE_APK_URL).orEmpty()
+        )
+    }
+
+    /** Notification taps open About with this extra and start the update right away. */
+    private fun maybeHandleUpdateIntent() {
+        val currentIntent = intent ?: return
+        if (!currentIntent.getBooleanExtra(EXTRA_INSTALL_UPDATE, false)) return
+        currentIntent.removeExtra(EXTRA_INSTALL_UPDATE)
+        lifecycleScope.launch {
+            val result = withContext(Dispatchers.IO) { UpdateChecker.check(currentVersion()) }
+            if (isFinishing || isDestroyed) return@launch
+            when (result) {
+                is UpdateCheck.Available -> beginUpdateInstall(result.info)
+                UpdateCheck.UpToDate ->
+                    Toast.makeText(this@KeyoraSettingsActivity, "Keyora is up to date", Toast.LENGTH_SHORT).show()
+                UpdateCheck.Failed ->
+                    Toast.makeText(this@KeyoraSettingsActivity, "Couldn't check for updates", Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+
+    private fun beginUpdateInstall(info: UpdateInfo) {
+        pendingUpdate = info
+        if (UpdateInstaller.canInstall(this)) {
+            downloadUpdate(info)
+        } else {
+            Toast.makeText(this, "Allow installs from Keyora, then come back", Toast.LENGTH_LONG).show()
+            runCatching { installPermission.launch(UpdateInstaller.installPermissionIntent(this)) }
+                .onFailure {
+                    pendingUpdate = null
+                    openRelease(info.releaseUrl)
+                }
+        }
+    }
+
+    private fun downloadUpdate(info: UpdateInfo) {
+        if (downloadingUpdate) return
+        downloadingUpdate = true
+        pendingUpdate = null
+        val progress = AlertDialog.Builder(this)
+            .setTitle("Downloading Keyora ${info.version}")
+            .setMessage("Fetching the update from GitHub…")
+            .setCancelable(false)
+            .create()
+        progress.show()
+        lifecycleScope.launch {
+            val result = withContext(Dispatchers.IO) { UpdateInstaller.download(this@KeyoraSettingsActivity, info) }
+            runCatching { if (progress.isShowing) progress.dismiss() }
+            downloadingUpdate = false
+            if (isFinishing || isDestroyed) return@launch
+            result.onSuccess { apk ->
+                runCatching { UpdateInstaller.install(this@KeyoraSettingsActivity, apk) }
+                    .onFailure {
+                        AlertDialog.Builder(this@KeyoraSettingsActivity)
+                            .setTitle("Couldn't open the installer")
+                            .setMessage("Open the release page to download the update?")
+                            .setPositiveButton("Open release page") { _, _ -> openRelease(info.releaseUrl) }
+                            .setNegativeButton("Close", null)
+                            .show()
+                    }
+            }.onFailure {
+                AlertDialog.Builder(this@KeyoraSettingsActivity)
+                    .setTitle("Couldn't download the update")
+                    .setMessage("Check your connection and try again.")
+                    .setPositiveButton("Open release page") { _, _ -> openRelease(info.releaseUrl) }
+                    .setNegativeButton("Close", null)
+                    .show()
+            }
+        }
+    }
+
+    private fun toggleUpdateAlerts(enabled: Boolean) {
+        if (!enabled) {
+            setUpdateAlerts(false)
+            return
+        }
+        if (Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            requestNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
+        } else {
+            setUpdateAlerts(true)
+        }
+    }
+
+    /** Keeps WorkManager and the saved setting in line with notification permission. */
+    private fun syncUpdateAlerts() {
+        val enabled = prefs.updateAlerts && notificationsAllowed(this)
+        if (prefs.updateAlerts && !enabled) {
+            prefs.updateAlerts = false
+            prefs.lastNotifiedUpdate = ""
+        }
+        UpdateScheduler.sync(this, enabled)
+        if (!enabled) UpdateNotifier.cancel(this)
+    }
+
+    private fun setUpdateAlerts(enabled: Boolean) {
+        prefs.updateAlerts = enabled
+        if (enabled) {
+            UpdateScheduler.sync(this, true)
+            UpdateScheduler.checkNow(this)
+        } else {
+            prefs.lastNotifiedUpdate = ""
+            UpdateScheduler.sync(this, false)
+            UpdateNotifier.cancel(this)
+        }
+    }
+
+    private fun openRelease(url: String) {
+        runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
+            .onFailure { Toast.makeText(this, "Couldn't open the release page", Toast.LENGTH_SHORT).show() }
     }
 }

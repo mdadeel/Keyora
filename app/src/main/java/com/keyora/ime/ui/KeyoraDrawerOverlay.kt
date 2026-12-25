@@ -1,7 +1,6 @@
 package com.keyora.ime.ui
 
 import android.content.Context
-import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
@@ -41,7 +40,6 @@ interface DrawerActions {
     fun onShortcut(shortcut: String)
     fun onOpenSettings(route: String? = null)
     fun onAppearanceChanged()
-    fun onRefreshMeta()
     fun getTargetText(): String
     fun replaceTargetText(newText: String)
     fun onActivateCtrl()

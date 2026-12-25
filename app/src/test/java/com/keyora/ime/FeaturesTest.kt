@@ -9,6 +9,8 @@ import com.keyora.ime.features.TextRules
 import com.keyora.ime.features.WordSuggestions
 import com.keyora.ime.theme.KeyoraThemes
 import com.keyora.ime.ui.KeyDecor
+import com.keyora.ime.updates.UpdateChecker
+import com.keyora.ime.updates.UpdateInstaller
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -124,11 +126,49 @@ class FeaturesTest {
         assertEquals("10", InlineCalc.evaluateIfTriggered("(2+3)*2="))
     }
 
+    @Test fun copiedClipIsOfferedOnlyOnce() {
+        val offer = ClipOffer<String>()
+        assertNull(offer.take(100, visible = true))
+        offer.offer("secret", now = 100, lifetimeMs = 50)
+        // A refresh while the keyboard is hidden must not use up the only display
+        assertNull(offer.take(110, visible = false))
+        assertEquals("secret", offer.take(110, visible = true))
+        // Still pasteable until the next refresh, then gone for good
+        assertEquals("secret", offer.pending)
+        assertNull(offer.take(120, visible = true))
+        assertNull(offer.pending)
+        assertNull(offer.take(130, visible = true))
+    }
+
+    @Test fun copiedClipStaysHiddenAfterOneDisplay() {
+        val offer = ClipOffer<String>()
+        offer.offer("secret", now = 0, lifetimeMs = 300_000)
+        assertEquals("secret", offer.take(10, visible = true))
+        // Hiding and reopening the keyboard must not show it again
+        assertNull(offer.take(20, visible = false))
+        assertNull(offer.take(30, visible = true))
+        // Expired offers drop themselves even while hidden
+        offer.offer("old", now = 100, lifetimeMs = 50)
+        assertNull(offer.take(150, visible = false))
+        assertNull(offer.pending)
+        // Dismiss or paste clears immediately
+        offer.offer("x", now = 200, lifetimeMs = 50)
+        offer.clear()
+        assertNull(offer.take(210, visible = true))
+        assertNull(offer.pending)
+    }
+
     @Test fun otpDetectionMatchesFourToEightDigits() {
         assertTrue(ClipboardVaultDb.isOtpCode("1234"))
         assertTrue(ClipboardVaultDb.isOtpCode(" 482910 "))
         assertTrue(ClipboardVaultDb.isOtpCode("12345678"))
-        for (nonOtp in listOf("123", "123456789", "code 1234", "abcd", "")) {
+        // Prefixed OTP formats
+        assertTrue(ClipboardVaultDb.isOtpCode("Code: 1234"))
+        assertTrue(ClipboardVaultDb.isOtpCode("OTP-5678"))
+        assertTrue(ClipboardVaultDb.isOtpCode("pin 1234"))
+        assertTrue(ClipboardVaultDb.isOtpCode("verification: 9999"))
+        // Non-otp strings
+        for (nonOtp in listOf("123", "123456789", "abcd", "")) {
             assertFalse(nonOtp, ClipboardVaultDb.isOtpCode(nonOtp))
         }
     }
@@ -147,5 +187,57 @@ class FeaturesTest {
         for (bad in listOf("", "http://openrouter.ai/api/v1", "https://", "file:///etc/passwd", "openrouter.ai/api/v1")) {
             assertFalse(bad, ByokAiClient.isHttpsUrl(bad))
         }
+    }
+
+    @Test fun newerReleaseVersionsAreDetected() {
+        assertTrue(UpdateChecker.isNewer("v1.1.1", "1.1.0"))
+        assertFalse(UpdateChecker.isNewer("v1.2.0", "1.10.0"))
+        assertTrue(UpdateChecker.isNewer("v1.10.0", "1.2.0"))
+        assertTrue(UpdateChecker.isNewer("v2.0", "1.9.9"))
+        for ((latest, current) in listOf(
+            "v1.1.0" to "1.1.0",
+            "v1.0.0" to "1.1.0",
+            "v1.1.0-beta" to "1.1.0",
+            "not-a-version" to "1.1.0",
+            "v1.2.0" to ""
+        )) assertFalse("$latest vs $current", UpdateChecker.isNewer(latest, current))
+    }
+
+    @Test fun releaseFeedIsParsedSafely() {
+        val info = UpdateChecker.parse(
+            """
+            <feed xmlns="http://www.w3.org/2005/Atom">
+              <entry>
+                <link rel="alternate" type="text/html" href="https://github.com/mdadeel/Keyora/releases/tag/v1.2.0"/>
+                <content type="html">&lt;p&gt;What's new &amp;amp; fixed&lt;/p&gt;</content>
+              </entry>
+            </feed>
+            """.trimIndent()
+        )!!
+        assertEquals("1.2.0", info.version)
+        assertEquals("What's new & fixed", info.notes)
+        assertEquals("https://github.com/mdadeel/Keyora/releases/tag/v1.2.0", info.releaseUrl)
+        assertEquals(
+            "https://github.com/mdadeel/Keyora/releases/download/v1.2.0/keyora-1.2.0.apk",
+            info.apkUrl
+        )
+        assertNull(UpdateChecker.parse("<feed></feed>"))
+        assertNull(UpdateChecker.parse("not xml"))
+        assertNull(UpdateChecker.parse(
+            """<feed xmlns="http://www.w3.org/2005/Atom"><entry><link href="https://example.com/evil"/></entry></feed>"""
+        ))
+    }
+
+    @Test fun onlyKeyoraReleaseApksAreTrusted() {
+        assertTrue(UpdateInstaller.isTrustedUrl("https://github.com/mdadeel/Keyora/releases/download/v1.2.0/keyora-1.2.0.apk"))
+        for (bad in listOf(
+            "",
+            "http://github.com/mdadeel/Keyora/releases/download/v1.2.0/keyora-1.2.0.apk",
+            "https://github.com/mdadeel/Keyora/releases/download/v1.2.0/keyora-1.2.0.apk.evil",
+            "https://github.com/mdadeel/Keyora/releases/download/v1.2.0/notes.txt",
+            "https://github.com/evil/Keyora/releases/download/v1.2.0/keyora-1.2.0.apk",
+            "https://example.com/mdadeel/Keyora/releases/download/v1.2.0/keyora-1.2.0.apk",
+            "file:///sdcard/keyora.apk"
+        )) assertFalse(bad, UpdateInstaller.isTrustedUrl(bad))
     }
 }

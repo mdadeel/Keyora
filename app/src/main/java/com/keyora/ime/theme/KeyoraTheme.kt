@@ -365,6 +365,21 @@ class KeyoraPrefs(private val context: Context) {
         get() = sp.getBoolean("clip_on_strip", true)
         set(v) = sp.edit().putBoolean("clip_on_strip", v).apply()
 
+    /** When the last clipboard change was handled, so restarts and field changes never offer it again. */
+    var lastClipCopyAt: Long
+        get() = sp.getLong("last_clip_copy_at", 0L)
+        set(v) = sp.edit().putLong("last_clip_copy_at", v).apply()
+
+    /** Opt-in: check GitHub about once a day and notify when a new release is out. */
+    var updateAlerts: Boolean
+        get() = sp.getBoolean("update_alerts", false)
+        set(v) = sp.edit().putBoolean("update_alerts", v).apply()
+
+    /** Last release version already announced, so one update notifies only once. */
+    var lastNotifiedUpdate: String
+        get() = sp.getString("last_notified_update", "").orEmpty()
+        set(v) = sp.edit().putString("last_notified_update", v).apply()
+
     /** Stickers on the keys and faces on the space bar, in themes that have them. */
     var themeCharms: Boolean
         get() = sp.getBoolean("theme_charms", true)
@@ -417,8 +432,6 @@ class KeyoraPrefs(private val context: Context) {
             val cleaned = v.filter { it in ALLOWED_SMARTBAR_IDS }.distinct().take(MAX_SMARTBAR_PINNED)
             sp.edit().putString("smartbar_pinned", cleaned.joinToString(",")).apply()
         }
-
-    fun isSmartbarPinned(id: String): Boolean = id in smartbarPinned
 
     /** Adds or removes a tool from the Smartbar Strip. Returns false only if max capacity is already reached. */
     fun toggleSmartbarItem(id: String): Boolean {

@@ -150,7 +150,10 @@ class ClipboardVaultDb(context: Context) : SQLiteOpenHelper(context, "keyora_vau
     }
 
     companion object {
-        private val OTP_REGEX = Regex("^\\d{4,8}$")
-        fun isOtpCode(text: String): Boolean = OTP_REGEX.matches(text.trim())
+        private val OTP_REGEX = Regex("""(?i)\b(?:code|otp|pin|passcode|verification)\s*[:#-]?\s*(\d{4,8})\b""")
+        fun isOtpCode(text: String): Boolean {
+            val trimmed = text.trim()
+            return OTP_REGEX.containsMatchIn(trimmed) || Regex("^\\d{4,8}$").matches(trimmed)
+        }
     }
 }

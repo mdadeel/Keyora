@@ -13,6 +13,7 @@ import android.graphics.Path
 import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Shader
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -124,6 +125,8 @@ class KeyoraKeyboardView(
     private var strip: Strip = Strip.Tools
     /** While true the strip holds the position and size buttons, above live keys. */
     private var adjusting = false
+    /** A finger moving or pinching the keyboard while adjusting; null otherwise. */
+    private var adjustDrag: AdjustDrag? = null
     private var enterLabel = "Return"
     private var commaKey = ","
     private var numeric = false
@@ -131,7 +134,7 @@ class KeyoraKeyboardView(
 
     // Sideways there is no height to spare, so the keyboard stays at the bottom
     private val liftPx: Int
-        get() = if (sample != null || resources.configuration.screenHeightDp < 480) 0 else dp(prefs.bottomLiftDp).toInt()
+        get() = if (preview || sample != null || resources.configuration.screenHeightDp < 480) 0 else dp(prefs.bottomLiftDp).toInt()
 
     /** Space kept free below the last row for the system gesture bar. */
     val bottomClearPx: Int
@@ -139,6 +142,14 @@ class KeyoraKeyboardView(
 
     private val density = resources.displayMetrics.density
     private fun dp(v: Float): Float = v * density
+
+    // Screen coordinates stay put while the keyboard window itself grows and shrinks under the finger
+    private fun rawX(event: MotionEvent, index: Int): Float =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) event.getRawX(index)
+        else event.getX(index) + (event.rawX - event.getX(0))
+    private fun rawY(event: MotionEvent, index: Int): Float =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) event.getRawY(index)
+        else event.getY(index) + (event.rawY - event.getY(0))
 
     private val stripH = dp(46f)
     private val rowGap = dp(8.5f)
@@ -223,6 +234,21 @@ class KeyoraKeyboardView(
         var gliding = false
     }
 
+    /** One-finger drag moves and docks the keyboard; a second finger in makes it a pinch that resizes it. */
+    private class AdjustDrag {
+        var startX = 0f
+        var startY = 0f
+        var startLift = 0f
+        var lastLift = 0f
+        var startHand = 0
+        var lastHand = 0
+        var lastHeight = 0f
+        var pinchDist = 0f
+        var pinchHeight = 0f
+        var moved = false
+        var tapCell: KeyCell? = null
+    }
+
     /** The last swipe's trail, kept briefly so it fades out after the finger lifts. */
     private var fadingTrail: List<GlideDecoder.Pt>? = null
     private var trailFadeAt = 0L
@@ -305,6 +331,7 @@ class KeyoraKeyboardView(
 
     fun startAdjust() {
         adjusting = true
+        adjustDrag = null
         rebuild()
     }
 
@@ -323,6 +350,8 @@ class KeyoraKeyboardView(
     }
 
     fun setStrip(next: Strip) {
+        // The position and size buttons stay put until "Done", so the toolbar never swaps out mid-drag
+        if (adjusting && next !is Strip.Search) return
         val cur = strip
         if (next is Strip.Suggestions && cur is Strip.Suggestions &&
             next.words == cur.words && next.replaceLength == cur.replaceLength && next.correction == cur.correction
@@ -484,9 +513,9 @@ class KeyoraKeyboardView(
             keys += make(RectF(x, y, x + width, y + keyH))
             x += width + keyGap
         }
-        val modeW = usableW * 0.125f
-        val smallW = usableW * 0.09f
-        val enterW = usableW * 0.2f
+        val modeW = usableW * 0.11f
+        val smallW = usableW * 0.085f
+        val enterW = usableW * 0.19f
         bottom(modeW) { KeyCell(it, if (symPage == 0) "123" else if (numeric) "123" else "ABC", KeyAction.MODE_SWITCH, isFn = true, spoken = if (symPage == 0) "Numbers and symbols" else "Letters") }
         bottom(smallW) { KeyCell(it, commaKey, KeyAction.CHAR, commaKey, isFn = true) }
         bottom(smallW) { KeyCell(it, "", KeyAction.EMOJI, isFn = true, spoken = "Emoji") }
@@ -699,6 +728,7 @@ class KeyoraKeyboardView(
             drawKey(canvas, cell, press, fontScale, index)
         }
         if (prefs.themeCharms) decor.stickers(canvas, theme.decor, keyRects, keyTopHints)
+        if (adjusting) drawAdjustGuide(canvas)
         var glide: Touch? = null
         var activeChar: Touch? = null
         for (t in liveTouches) {
@@ -725,6 +755,78 @@ class KeyoraKeyboardView(
             }
         }
         if (animating) postInvalidateOnAnimation() else releases.clear()
+    }
+
+    /**
+     * Adjust mode changes what the keys do, so dim them and show on-screen how to drag, pinch and finish.
+     * Drawn only; touches still pass through to the adjust handlers.
+     */
+    private fun drawAdjustGuide(canvas: Canvas) {
+        val letterKeys = keys.filter { !(it.action == KeyAction.ADJUST && (it.value == "side" || it.value == "full")) }
+        if (letterKeys.isEmpty()) return
+        val areaLeft = letterKeys.minOf { it.rect.left }
+        val areaRight = letterKeys.maxOf { it.rect.right }
+        val areaTop = stripH
+        val areaBottom = minOf(height.toFloat(), letterKeys.maxOf { it.rect.bottom } + dp(6f))
+        val areaH = areaBottom - areaTop
+        if (areaH <= dp(24f)) return
+
+        fill.shader = null
+        fill.color = theme.bg
+        fill.alpha = 150
+        canvas.drawRect(areaLeft, areaTop, areaRight, areaBottom, fill)
+        fill.alpha = 255
+
+        val lines = listOf(
+            "↕" to "Drag up / down to move",
+            "↔" to "Drag sideways to dock",
+            "↖↗" to "Pinch with two fingers to resize",
+            "Done" to "Tap Done on the top bar"
+        )
+        val margin = dp(8f)
+        val cardW = minOf(areaRight - areaLeft - margin * 2, dp(330f))
+        val maxCardH = areaH - dp(12f)
+        val rowH = ((maxCardH - dp(46f)) / lines.size).coerceIn(dp(22f), dp(34f))
+        val cardH = dp(40f) + rowH * lines.size + dp(10f)
+        val left = (areaLeft + areaRight - cardW) / 2f
+        val top = (areaTop + (areaH - cardH) / 2f).coerceIn(areaTop + dp(4f), maxOf(areaTop + dp(4f), areaBottom - cardH - dp(4f)))
+        val right = left + cardW
+        val bottom = top + cardH
+        val radius = dp(18f)
+
+        fill.color = ColorUtils.blendARGB(theme.bg, theme.keyBg, 0.94f)
+        fill.alpha = 248
+        canvas.drawRoundRect(left, top, right, bottom, radius, radius, fill)
+        fill.alpha = 255
+        stroke.color = theme.accent
+        stroke.alpha = 210
+        stroke.strokeWidth = dp(1.4f)
+        stroke.pathEffect = null
+        canvas.drawRoundRect(left, top, right, bottom, radius, radius, stroke)
+        stroke.alpha = 255
+
+        textPaint.typeface = labelFont
+        textPaint.color = theme.keyText
+        textPaint.textAlign = Paint.Align.CENTER
+        drawFitted(canvas, "Adjust keyboard", (areaLeft + areaRight) / 2f, top + dp(22f), dp(16f), cardW - dp(24f))
+
+        val badgeW = dp(44f)
+        val badgeLeft = left + dp(12f)
+        val textLeft = badgeLeft + badgeW + dp(10f)
+        val textMax = right - dp(12f) - textLeft
+        lines.forEachIndexed { i, (icon, text) ->
+            val cy = top + dp(42f) + rowH * i + rowH / 2f
+            fill.color = ColorUtils.setAlphaComponent(theme.accent, 0x26)
+            canvas.drawRoundRect(badgeLeft, cy - dp(11f), badgeLeft + badgeW, cy + dp(11f), dp(8f), dp(8f), fill)
+            textPaint.color = theme.accent
+            textPaint.textAlign = Paint.Align.CENTER
+            drawFitted(canvas, icon, badgeLeft + badgeW / 2f, cy, dp(13f), badgeW - dp(8f))
+            textPaint.color = theme.keyText
+            textPaint.textAlign = Paint.Align.LEFT
+            drawFitted(canvas, text, textLeft, cy, dp(13f), textMax)
+        }
+        textPaint.textAlign = Paint.Align.CENTER
+        textPaint.typeface = keyFont
     }
 
     /** [press] runs 0..1 while held and dips below 0 as the key springs back. */
@@ -1175,7 +1277,31 @@ class KeyoraKeyboardView(
                 toFinish.addAll(touches.values)
                 for (t in toFinish) finish(t)
                 toFinish.clear()
-                val cell = keyAt(event.getX(index), event.getY(index)) ?: return true
+                val cell = keyAt(event.getX(index), event.getY(index))
+                // Adjusting: over the keys a finger drags the keyboard; the strip's buttons still tap
+                val isSideButton = cell?.action == KeyAction.ADJUST && (cell.value == "side" || cell.value == "full")
+                if (adjusting && (cell == null || (cell.rect.top >= stripH && !isSideButton))) {
+                    if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+                        adjustDrag = AdjustDrag().apply {
+                            startX = rawX(event, index); startY = rawY(event, index)
+                            startLift = prefs.bottomLiftDp; lastLift = startLift
+                            startHand = prefs.oneHand; lastHand = startHand
+                            lastHeight = prefs.keyHeightDp
+                            tapCell = cell
+                        }
+                        listener.onHaptic()
+                    } else {
+                        // A second finger in: the distance between the two sets the key height
+                        val ad = adjustDrag
+                        if (ad != null && event.pointerCount >= 2) {
+                            val d = kotlin.math.hypot(rawX(event, 0) - rawX(event, 1), rawY(event, 0) - rawY(event, 1))
+                            if (ad.pinchDist == 0f) { ad.pinchDist = d; ad.pinchHeight = prefs.keyHeightDp }
+                        }
+                    }
+                    invalidate()
+                    return true
+                }
+                if (cell == null) return true
                 val touch = Touch(cell, event.getX(index))
                 if (canGlide(cell)) touch.path = arrayListOf(GlideDecoder.Pt(event.getX(index), event.getY(index)))
                 touches[event.getPointerId(index)] = touch
@@ -1188,16 +1314,82 @@ class KeyoraKeyboardView(
                     startHold(touch)
                 }
             }
-            MotionEvent.ACTION_MOVE -> for (i in 0 until event.pointerCount) {
-                val touch = touches[event.getPointerId(i)]?.takeIf { !it.done } ?: continue
-                if (touch.path != null && touch.hold == null && touches.size == 1) {
-                    trackGlide(touch, event, i)
-                    if (touch.gliding) continue
+            MotionEvent.ACTION_MOVE -> {
+                val ad = adjustDrag
+                if (adjusting && ad != null) {
+                    if (event.pointerCount >= 2) {
+                        // Two fingers: the pinch sets the key height
+                        if (ad.pinchDist > 0f) {
+                            val d = kotlin.math.hypot(rawX(event, 0) - rawX(event, 1), rawY(event, 0) - rawY(event, 1))
+                            val h = (ad.pinchHeight * d / ad.pinchDist).coerceIn(38f, 54f)
+                            if (abs(h - ad.lastHeight) >= 0.5f) {
+                                ad.lastHeight = h
+                                ad.moved = true
+                                prefs.keyHeightDp = h
+                                rebuild()
+                            }
+                        }
+                        invalidate()
+                        return true
+                    }
+                    val dx = rawX(event, 0) - ad.startX
+                    val dy = rawY(event, 0) - ad.startY
+                    if (!ad.moved && kotlin.math.hypot(dx, dy) > dp(8f)) ad.moved = true
+                    // Up and down: the keyboard follows the finger
+                    val lift = (ad.startLift - dy / density).coerceIn(0f, KeyoraPrefs.MAX_LIFT_DP)
+                    if (abs(lift - ad.lastLift) >= 0.5f) {
+                        ad.lastLift = lift
+                        prefs.bottomLiftDp = lift
+                        requestLayout()
+                    }
+                    // Side to side: dock to a hand; the "other side" and "full width" keys still tap
+                    val hand = when {
+                        dx > width * 0.15f -> 2
+                        dx < -width * 0.15f -> 1
+                        else -> ad.startHand
+                    }
+                    if (hand != ad.lastHand) {
+                        ad.lastHand = hand
+                        ad.moved = true
+                        prefs.oneHand = hand
+                        listener.onHaptic()
+                        rebuild()
+                    }
+                    invalidate()
+                    return true
                 }
-                move(touch, event.getX(i))
+                for (i in 0 until event.pointerCount) {
+                    val touch = touches[event.getPointerId(i)]?.takeIf { !it.done } ?: continue
+                    if (touch.path != null && touch.hold == null && touches.size == 1) {
+                        trackGlide(touch, event, i)
+                        if (touch.gliding) continue
+                    }
+                    move(touch, event.getX(i))
+                }
             }
-            MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP ->
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP -> {
+                val ad = adjustDrag
+                if (adjusting && ad != null) {
+                    if (event.actionMasked == MotionEvent.ACTION_POINTER_UP) {
+                        // One finger lifts while two are down: keep dragging with the one that stays
+                        val left = if (index == 0) 1 else 0
+                        ad.pinchDist = 0f
+                        ad.startX = rawX(event, left); ad.startY = rawY(event, left)
+                        ad.startLift = ad.lastLift; ad.startHand = ad.lastHand
+                        invalidate()
+                        return true
+                    }
+                    adjustDrag = null
+                    when {
+                        !ad.moved && (ad.tapCell?.value == "side" || ad.tapCell?.value == "full") ->
+                            tap(ad.tapCell!!)
+                        ad.moved -> listener.onAppearanceChanged()
+                    }
+                    invalidate()
+                    return true
+                }
                 touches.remove(event.getPointerId(index))?.let(::finish)
+            }
             MotionEvent.ACTION_CANCEL -> cancelTouches()
         }
         invalidate()
@@ -1304,6 +1496,7 @@ class KeyoraKeyboardView(
         stopHold()
         stopRepeat()
         touches.clear()
+        adjustDrag = null
         if (redraw) invalidate()
     }
 
@@ -1407,6 +1600,8 @@ class KeyoraKeyboardView(
     }
 
     private fun tap(cell: KeyCell) {
+        // While adjusting, only the adjust buttons answer; the keys wait for a drag
+        if (adjusting && cell.action != KeyAction.ADJUST) return
         when (cell.action) {
             KeyAction.CHAR ->
                 if (ctrlActive && cell.shortcut != null) {
@@ -1581,7 +1776,13 @@ class KeyoraKeyboardView(
             "ু" to "ৃ ূ", "ি" to "ী", "ন" to "ণ ং ঁ", "ত" to "ৎ থ", "আ" to "ঁ", "্" to "ৃ ঁ ং ঃ",
             "র" to "ড় ঋ", "য়" to "য ্য", "স" to "শ ষ", "া" to "ঁ", "1" to "¹ ½ ⅓ ¼", "2" to "² ⅔", "3" to "³ ¾", "0" to "° ∅"
         )
-        val ADJUST_NAMES = mapOf("Lower" to "Move keyboard down", "Higher" to "Move keyboard up", "Smaller" to "Shorter keys", "Bigger" to "Taller keys", "One_hand" to "One-handed keyboard")
+        val ADJUST_NAMES = mapOf(
+            "Lower" to "Move the keyboard down, or drag it down with a finger",
+            "Higher" to "Move the keyboard up, or drag it up with a finger",
+            "Smaller" to "Shorter keys, or pinch in to resize",
+            "Bigger" to "Taller keys, or pinch out to resize",
+            "One_hand" to "One-handed keyboard; drag sideways to dock it to a hand"
+        )
         val TOOL_NAMES = mapOf(
             "tools" to "All tools", "vault" to "Clipboard", "voice" to "Voice typing", "avro" to "Bangla, Avro phonetic", "ctrl" to "Shortcut keys", "edit_pad" to "Text editing",
             "ai" to "Quiet AI", "emoji" to "Emoji", "num_row" to "Number row", "adjust" to "Adjust position and size", "theme" to "Change theme",

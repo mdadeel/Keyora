@@ -3,6 +3,8 @@
 **Keyora is a free, offline Android keyboard that types English, Banglish (Bangla written in English letters) and বাংলা (Bangla script).** It learns the words you use on your phone, offers swipe typing and Avro phonetic, and keeps a visual clipboard for text, links and photos. It has no tracking, no analytics and no Keyora servers.
 
 [![Latest release](https://img.shields.io/github/v/release/mdadeel/Keyora?label=download%20APK)](https://github.com/mdadeel/Keyora/releases/latest)
+[![Downloads](https://img.shields.io/github/downloads/mdadeel/Keyora/total?label=downloads)](https://github.com/mdadeel/Keyora/releases)
+![Clones (last 14 days)](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Fmdadeel%2FKeyora%2Fmain%2F.github%2Fbadges%2Fclones.json)
 ![Android 8.0+](https://img.shields.io/badge/Android-8.0%2B-3DDC84)
 ![Kotlin](https://img.shields.io/badge/Kotlin-100%25-7F52FF)
 ![Offline](https://img.shields.io/badge/works-offline-0A84FF)
@@ -66,12 +68,17 @@ Get the APK from **[Releases](https://github.com/mdadeel/Keyora/releases/latest)
 **Backup**
 - One file with your settings, shortcuts and learned words. Clipboard text is included only if you choose.
 
+**Updates**
+- Check for a newer version in Settings → About, then download it and finish with Android's installer. Android asks you to allow installs from Keyora the first time and to confirm the install.
+- Or turn on update alerts to be notified about new GitHub releases; tapping the notification opens the same update flow.
+
 ## Privacy
 
 - Keyora has **no internet use by default**: no analytics, no crash reporting, no accounts.
 - Learned words, the clipboard and your photo stay in Keyora's private storage on the phone.
 - It doesn't learn in password, email or web-address fields, in incognito mode, or when an app asks keyboards not to learn.
 - **Quiet AI** is optional and off until you add your own API key. It works on the text you selected, or the last 300 characters you typed if nothing is selected. It shows you that text first and sends it only when you pick a style, straight to the provider you chose.
+- **Update checks** are off until you tap Check for updates or turn on update alerts. Both ask GitHub's public release feed for the latest version; downloading an update fetches the APK from GitHub's release assets. GitHub sees your IP address. Update alerts ask for notification permission and check about once a day.
 
 ## FAQ
 
@@ -79,7 +86,7 @@ Get the APK from **[Releases](https://github.com/mdadeel/Keyora/releases/latest)
 Yes. There are no ads, subscriptions or in-app purchases.
 
 **Does Keyora send what I type anywhere?**
-No. Suggestions, learning, swipe typing, autocorrect and emoji suggestions all run on the phone. The only network feature is the optional Quiet AI, which uses your own key.
+No. Suggestions, learning, swipe typing, autocorrect and emoji suggestions all run on the phone. Network features are optional: Quiet AI uses your own key, and update checks or downloads contact GitHub only when you ask for them or turn on update alerts.
 
 **How do I type Bangla with Keyora?**
 Turn on **বাংলা** in Settings → Typing. Then hold the space bar to switch between English and বাংলা. Choose **Avro phonetic** to type `ami` for আমি, or **Probhat keys** for Bangla letters on the keys.
@@ -118,6 +125,7 @@ You need JDK 17+ and Android SDK Platform 35 (Android Studio includes both).
 | `ui/KeyoraDrawerOverlay.kt`, `VaultPanel.kt`, `EmojiGrid.kt` | Panels |
 | `features/` | Dictionary, suggestions, the learning model, Avro, the swipe decoder, emoji data |
 | `data/` | Clipboard database, saved photos, backup |
+| `updates/` | GitHub release update check, APK download, optional daily alerts and notification |
 | `theme/KeyoraTheme.kt` | Themes, font, preferences |
 | `settings/KeyoraSettingsActivity.kt` | Settings and first-time setup |
 | `tools/build_assets.py` | Rebuilds the word and emoji lists in `assets/` |

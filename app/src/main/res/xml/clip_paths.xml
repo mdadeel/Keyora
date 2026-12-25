@@ -2,4 +2,5 @@
 <paths>
     <files-path name="clips" path="clips/" />
     <cache-path name="converted" path="clips/" />
+    <cache-path name="updates" path="updates/" />
 </paths>

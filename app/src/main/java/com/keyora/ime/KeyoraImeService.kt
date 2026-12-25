@@ -8,7 +8,6 @@ import android.inputmethodservice.InputMethodService
 import android.os.Build
 import android.os.SystemClock
 import android.text.InputType
-import android.view.HapticFeedbackConstants
 import android.view.View
 import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
@@ -87,12 +86,12 @@ class KeyoraImeService : InputMethodService(), KeyoraKeyboardListener, DrawerAct
         var clips: List<ClipItem> = emptyList()
     }
 
-    private class FreshClip(val item: ClipItem, val at: Long, val ephemeral: Boolean = false)
+    private class FreshClip(val item: ClipItem, val ephemeral: Boolean = false)
 
-    /** The thing just copied; offered on the strip until used, dismissed, typed over or stale. */
-    private var fresh: FreshClip? = null
-    /** When the last copy we handled was made, so opening the keyboard doesn't offer it twice. */
-    private var handledCopyAt = 0L
+    /** The thing just copied; shown on the strip one time only while the keyboard is visible. */
+    private val clipOffer = ClipOffer<FreshClip>()
+    /** True while the keyboard window is on screen, so hidden refreshes don't use up the clip offer. */
+    private var viewShowing = false
 
     private class Fix(val typed: String, val inserted: String, val separator: String, val previous: String?)
 
@@ -132,6 +131,7 @@ class KeyoraImeService : InputMethodService(), KeyoraKeyboardListener, DrawerAct
 
     override fun onStartInputView(info: EditorInfo, restarting: Boolean) {
         super.onStartInputView(info, restarting)
+        viewShowing = true
         val type = info.inputType
         val cls = type and InputType.TYPE_MASK_CLASS
         val variation = type and InputType.TYPE_MASK_VARIATION
@@ -162,10 +162,25 @@ class KeyoraImeService : InputMethodService(), KeyoraKeyboardListener, DrawerAct
         refresh()
     }
 
+    override fun onWindowShown() {
+        super.onWindowShown()
+        viewShowing = true
+    }
+
+    override fun onWindowHidden() {
+        super.onWindowHidden()
+        viewShowing = false
+    }
+
+    override fun onFinishInputView(finishingInput: Boolean) {
+        super.onFinishInputView(finishingInput)
+        viewShowing = false
+    }
+
     /** Picks up something copied while the keyboard wasn't running, when no listener could hear it. */
     private fun catchUpOnCopy() {
         val copiedAt = runCatching { clipboard.primaryClipDescription?.timestamp }.getOrNull() ?: return
-        if (copiedAt > 0L && copiedAt != handledCopyAt) onClipCopied()
+        if (copiedAt > 0L && copiedAt != prefs.lastClipCopyAt) onClipCopied()
     }
 
     /** Keeps the system's hide and switch buttons visible against the theme. */
@@ -216,7 +231,7 @@ class KeyoraImeService : InputMethodService(), KeyoraKeyboardListener, DrawerAct
             val lead = if (before.isNotEmpty() && !before.last().isWhitespace() && before.last() !in OPENERS) " " else ""
             ic.commitText(lead + words[0] + " ", 1)
             lastFix = null
-            fresh = null
+            clipOffer.clear()
             autoSpace = true
             glided = Glided(words[0], words)
             if (mayLearn()) model?.record(previousWord(before + lead), words[0])
@@ -338,7 +353,7 @@ class KeyoraImeService : InputMethodService(), KeyoraKeyboardListener, DrawerAct
             return
         }
         val ic = currentInputConnection ?: return
-        fresh = null
+        clipOffer.clear()
         if (avroOn()) {
             if (Avro.isWordKey(text)) {
                 lastFix = null
@@ -542,21 +557,19 @@ class KeyoraImeService : InputMethodService(), KeyoraKeyboardListener, DrawerAct
         val clip = runCatching { clipboard.primaryClip }.getOrNull() ?: return
         val description = clip.description
         val copiedAt = description.timestamp
+        // Remember every change, so a restart or field change never handles the same copy again
+        prefs.lastClipCopyAt = copiedAt
         val sensitive = description.extras?.getBoolean("android.content.extra.IS_SENSITIVE") == true
-        if (prefs.incognito || sensitive || description.label == OWN_LABEL) {
-            handledCopyAt = copiedAt
-            // Whatever the strip was offering is no longer the latest copy
-            if (description.label != OWN_LABEL) fresh = null
-            return refresh()
-        }
+        // Whatever the strip was offering is no longer the latest copy
+        if (description.label != OWN_LABEL) clipOffer.clear()
+        if (prefs.incognito || sensitive || description.label == OWN_LABEL) return refresh()
         val items = (0 until clip.itemCount).map { clip.getItemAt(it) }
         val uri = items.firstNotNullOfOrNull { it.uri }
         val text = if (uri == null) items.firstOrNull()?.coerceToText(this)?.toString() else items.firstOrNull()?.text?.toString()
         // Offer 4-8 digit OTP codes as a temporary strip pill without ever saving them to SQLite
         if (uri == null && text != null && prefs.skipOtp && ClipboardVaultDb.isOtpCode(text)) {
-            handledCopyAt = copiedAt
             val otp = ClipItem(-1L, text.trim(), "otp", false, System.currentTimeMillis())
-            fresh = FreshClip(otp, SystemClock.elapsedRealtime(), ephemeral = true)
+            clipOffer.offer(FreshClip(otp, ephemeral = true), SystemClock.elapsedRealtime(), OTP_MS)
             return refresh()
         }
         val descImageMime = (0 until description.mimeTypeCount)
@@ -582,10 +595,11 @@ class KeyoraImeService : InputMethodService(), KeyoraKeyboardListener, DrawerAct
                     text?.let { vault.save(it, prefs.skipOtp) }
                 }
             }
-            if (saved != null || uri == null) handledCopyAt = copiedAt
-            fresh = saved?.let { FreshClip(it, SystemClock.elapsedRealtime()) }
+            if (saved != null) {
+                clipOffer.offer(FreshClip(saved), SystemClock.elapsedRealtime(), FRESH_MS)
+                drawer?.refreshIfVault()
+            }
             refresh()
-            if (saved != null) drawer?.refreshIfVault()
         }
     }
 
@@ -594,22 +608,22 @@ class KeyoraImeService : InputMethodService(), KeyoraKeyboardListener, DrawerAct
         val item = clip?.getItemAt(0)
         if (item?.uri != null && item.text == null) {
             // An image: paste our saved copy, which is the newest one unless saving was paused
-            val latest = fresh?.item ?: vault.list(limit = 200).filter { it.isImage }.maxByOrNull { it.createdAt }
+            val latest = clipOffer.pending?.item ?: vault.list(limit = 200).filter { it.isImage }.maxByOrNull { it.createdAt }
             if (latest?.isImage == true) return onPasteClip(latest)
             currentInputConnection?.performContextMenuAction(android.R.id.paste)
         } else {
             item?.coerceToText(this)?.let { currentInputConnection?.commitText(it, 1) }
         }
-        fresh = null
+        clipOffer.clear()
     }
 
     override fun onPasteFreshClip() {
-        fresh?.item?.let(::onPasteClip)
+        clipOffer.pending?.item?.let(::onPasteClip)
     }
 
     override fun onPasteClip(clip: ClipItem) {
         finishAvro()
-        fresh = null
+        clipOffer.clear()
         lastFix = null
         if (clip.isImage) pasteImage(clip) else currentInputConnection?.commitText(clip.text, 1)
         refresh()
@@ -633,7 +647,7 @@ class KeyoraImeService : InputMethodService(), KeyoraKeyboardListener, DrawerAct
             val sent = takes(type) && ic != null && info != null && InputConnectionCompat.commitContent(
                 ic, info,
                 InputContentInfoCompat(uri, ClipDescription("Photo", arrayOf(type)), null),
-                if (Build.VERSION.SDK_INT >= 25) InputConnectionCompat.INPUT_CONTENT_GRANT_READ_URI_PERMISSION else 0,
+                InputConnectionCompat.INPUT_CONTENT_GRANT_READ_URI_PERMISSION,
                 null
             )
             if (!sent) {
@@ -655,8 +669,6 @@ class KeyoraImeService : InputMethodService(), KeyoraKeyboardListener, DrawerAct
     }
 
     // ===== Live strip =====
-
-    override fun onRefreshMeta() = refresh()
 
     private fun refresh() {
         val view = keyboardView ?: return
@@ -681,7 +693,7 @@ class KeyoraImeService : InputMethodService(), KeyoraKeyboardListener, DrawerAct
         liveGlide(before)?.let { return view.setStrip(Strip.Suggestions(it.alternatives, it.word.length + 1, null)) }
         glided = null
         if (prefs.inlineCalc) InlineCalc.evaluateIfTriggered(before)?.let { return view.setStrip(Strip.Calc(it)) }
-        fresh?.takeIf { prefs.clipOnStrip && SystemClock.elapsedRealtime() - it.at < if (it.ephemeral) OTP_MS else FRESH_MS }?.item?.let {
+        clipOffer.take(SystemClock.elapsedRealtime(), viewShowing && prefs.clipOnStrip)?.item?.let {
             val thumb = it.file?.let(vault.images::thumbnail)
             val label = when {
                 it.isImage -> "Photo copied"
@@ -708,7 +720,7 @@ class KeyoraImeService : InputMethodService(), KeyoraKeyboardListener, DrawerAct
         when {
             search != null -> search = null
             notice != null -> notice = null
-            else -> fresh = null
+            else -> clipOffer.clear()
         }
         refresh()
     }
@@ -841,5 +853,45 @@ class KeyoraImeService : InputMethodService(), KeyoraKeyboardListener, DrawerAct
             InputType.TYPE_TEXT_VARIATION_PASSWORD, InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD,
             InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD, InputType.TYPE_TEXT_VARIATION_URI
         )
+    }
+}
+
+/**
+ * One-time offer of a freshly copied clip. The strip shows it once while the keyboard is visible,
+ * drops it on the following refresh, and never brings it back on later refreshes or restarts.
+ * Refreshes while the keyboard is hidden leave it waiting so reopening the keyboard can't use it up unseen.
+ */
+internal class ClipOffer<T> {
+    private var item: T? = null
+    private var expiresAt = 0L
+    private var shown = false
+
+    /** The clip still waiting for a Paste tap, between its one display and the next refresh. */
+    val pending: T? get() = item
+
+    fun offer(value: T, now: Long, lifetimeMs: Long) {
+        item = value
+        expiresAt = now + lifetimeMs
+        shown = false
+    }
+
+    fun take(now: Long, visible: Boolean): T? {
+        val value = item ?: return null
+        if (now >= expiresAt) {
+            clear()
+            return null
+        }
+        if (!visible) return null
+        if (shown) {
+            clear()
+            return null
+        }
+        shown = true
+        return value
+    }
+
+    fun clear() {
+        item = null
+        shown = false
     }
 }
