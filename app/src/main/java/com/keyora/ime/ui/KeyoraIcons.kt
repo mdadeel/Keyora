@@ -200,6 +200,19 @@ object KeyoraIcons {
                 canvas.drawLine(cx, cy + r * 0.62f, cx, cy + r * 0.98f, strokePaint)
                 canvas.drawLine(cx - r * 0.38f, cy + r * 0.98f, cx + r * 0.38f, cy + r * 0.98f, strokePaint)
             }
+            "sound" -> {
+                // Speaker with two waves
+                canvas.drawPath(Path().apply {
+                    moveTo(cx - r * 0.95f, cy - r * 0.32f)
+                    lineTo(cx - r * 0.55f, cy - r * 0.32f)
+                    lineTo(cx - r * 0.05f, cy - r * 0.78f)
+                    lineTo(cx - r * 0.05f, cy + r * 0.78f)
+                    lineTo(cx - r * 0.55f, cy + r * 0.32f)
+                    lineTo(cx - r * 0.95f, cy + r * 0.32f)
+                    close()
+                }, strokePaint)
+                for (w in floatArrayOf(0.42f, 0.82f)) canvas.drawArc(RectF(cx - r * w, cy - r * w, cx + r * w, cy + r * w), -42f, 84f, false, strokePaint)
+            }
             "settings" -> {
                 canvas.drawCircle(cx, cy, r * 0.42f, strokePaint)
                 canvas.drawCircle(cx, cy, r * 0.82f, strokePaint)

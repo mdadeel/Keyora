@@ -695,7 +695,7 @@ class KeyoraKeyboardView(
             }
             drawKey(canvas, cell, press, fontScale, index)
         }
-        decor.stickers(canvas, theme.decor, keyRects, keyTopHints)
+        if (prefs.themeCharms) decor.stickers(canvas, theme.decor, keyRects, keyTopHints)
         var glide: Touch? = null
         var activeChar: Touch? = null
         for (t in liveTouches) {
@@ -709,7 +709,7 @@ class KeyoraKeyboardView(
         }
         if (activeChar != null) {
             val hold = activeChar.hold
-            animating = (if (hold != null) drawHoldMenu(canvas, activeChar, hold, now, dtSec) else drawBubble(canvas, activeChar, now)) || animating
+            animating = (if (hold != null) drawHoldMenu(canvas, activeChar, hold, now, dtSec) else prefs.keyPopup && drawBubble(canvas, activeChar, now)) || animating
         } else {
             lastBubbleCell?.let { cell ->
                 val t = (now - lastBubbleAt) / BUBBLE_FADE_MS
@@ -824,9 +824,9 @@ class KeyoraKeyboardView(
         val cy = scratch.centerY()
         val fg = if (isEnter || shiftAccent) theme.accentFg else theme.keyText
         when {
-            cell.action == KeyAction.SPACE && !prefs.avro && (theme.decor == "clover" || theme.decor == "doodle" || theme.decor == "plush" || theme.decor == "web") ->
+            prefs.themeCharms && cell.action == KeyAction.SPACE && !prefs.avro && (theme.decor == "clover" || theme.decor == "doodle" || theme.decor == "plush") ->
                 decor.mascotSpace(canvas, theme.decor, scratch, theme.keyText)
-            theme.face && cell.action == KeyAction.SPACE && !prefs.avro -> decor.face(canvas, scratch, theme.keyText)
+            prefs.themeCharms && theme.face && cell.action == KeyAction.SPACE && !prefs.avro -> decor.face(canvas, scratch, theme.keyText)
             cell.action == KeyAction.SHIFT && symPage == 0 -> drawShiftIcon(canvas, cx, cy, dp(8f), fg, shiftState > 0, shiftState == 2)
             cell.action == KeyAction.BACKSPACE -> KeyoraIcons.drawToolIcon(canvas, "backspace", cx, cy, dp(8.5f), density, fg, iconPaint, iconFillPaint)
             cell.action == KeyAction.EMOJI -> KeyoraIcons.drawToolIcon(canvas, "emoji", cx, cy, dp(8.5f), density, fg, iconPaint, iconFillPaint)
@@ -1267,7 +1267,7 @@ class KeyoraKeyboardView(
         stopHold()
         stopRepeat()
         releases[touch.cell.rect] = SystemClock.uptimeMillis()
-        if (touch.cell.action == KeyAction.CHAR && !touch.gliding && touch.hold == null) {
+        if (prefs.keyPopup && touch.cell.action == KeyAction.CHAR && !touch.gliding && touch.hold == null) {
             lastBubbleCell = touch.cell
             lastBubbleAt = SystemClock.uptimeMillis()
         }
@@ -1353,7 +1353,7 @@ class KeyoraKeyboardView(
             invalidate()
         }
         pendingHold = task
-        handler.postDelayed(task, 330L)
+        handler.postDelayed(task, prefs.holdDelayMs)
     }
 
     private fun stopHold() {

@@ -4,6 +4,10 @@
 
 - Three new themes: Clover Jelly, Comic Doodle and Plush Pink (33 in total).
 - Crimson Web and Bubblegum redesigned.
+- Sound & vibration page: four new key sounds, a volume, and light, medium or strong vibration.
+- New switches: word suggestions, learning, key popup, calculator, copied item on the strip, theme charms and hold time.
+- Quiet AI shows the exact text before sending it, and won't replace text that changed in the meantime.
+- Forgetting all learned words always asks first.
 
 ## 1.0.0
 

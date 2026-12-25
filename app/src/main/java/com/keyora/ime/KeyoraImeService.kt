@@ -26,6 +26,7 @@ import com.keyora.ime.features.Dictionary
 import com.keyora.ime.features.EmojiData
 import com.keyora.ime.features.GlideDecoder
 import com.keyora.ime.features.InlineCalc
+import com.keyora.ime.features.KeyFeedback
 import com.keyora.ime.features.TextRules
 import com.keyora.ime.features.UserModel
 import com.keyora.ime.features.WordSuggestions
@@ -57,6 +58,7 @@ class KeyoraImeService : InputMethodService(), KeyoraKeyboardListener, DrawerAct
     private var drawer: KeyoraDrawerOverlay? = null
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val feedback by lazy { KeyFeedback(this, prefs) }
     private var suggestJob: Job? = null
     private var noticeJob: Job? = null
     private var dictionary: Dictionary? = null
@@ -147,6 +149,7 @@ class KeyoraImeService : InputMethodService(), KeyoraKeyboardListener, DrawerAct
         glided = null
         dictionary?.replaceLearned(prefs.learnedWords)
         pruneExpiredClips()
+        feedback.prepare()
         // A restart is the same field changing; keep an open panel or search
         if (!restarting) {
             search = null
@@ -259,7 +262,7 @@ class KeyoraImeService : InputMethodService(), KeyoraKeyboardListener, DrawerAct
     /** Learning is off in passwords and other plain fields, while paused, and where the app asks for none. */
     private fun mayLearn(): Boolean {
         val flags = currentInputEditorInfo?.imeOptions ?: 0
-        return smartField && !prefs.incognito && flags and EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING == 0
+        return smartField && prefs.learnWords && !prefs.incognito && flags and EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING == 0
     }
 
     private fun previousWord(before: String): String? =
@@ -269,6 +272,7 @@ class KeyoraImeService : InputMethodService(), KeyoraKeyboardListener, DrawerAct
         clipboard.removePrimaryClipChangedListener(clipListener)
         scope.cancel()
         vault.close()
+        feedback.release()
         super.onDestroy()
     }
 
@@ -395,7 +399,7 @@ class KeyoraImeService : InputMethodService(), KeyoraKeyboardListener, DrawerAct
     private fun learn(word: String) {
         val flags = currentInputEditorInfo?.imeOptions ?: 0
         dictionary?.learn(word)
-        if (!prefs.incognito && flags and EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING == 0) {
+        if (prefs.learnWords && !prefs.incognito && flags and EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING == 0) {
             prefs.learnedWords = prefs.learnedWords + word.lowercase()
         }
     }
@@ -676,8 +680,8 @@ class KeyoraImeService : InputMethodService(), KeyoraKeyboardListener, DrawerAct
         val before = before()
         liveGlide(before)?.let { return view.setStrip(Strip.Suggestions(it.alternatives, it.word.length + 1, null)) }
         glided = null
-        InlineCalc.evaluateIfTriggered(before)?.let { return view.setStrip(Strip.Calc(it)) }
-        fresh?.takeIf { SystemClock.elapsedRealtime() - it.at < if (it.ephemeral) OTP_MS else FRESH_MS }?.item?.let {
+        if (prefs.inlineCalc) InlineCalc.evaluateIfTriggered(before)?.let { return view.setStrip(Strip.Calc(it)) }
+        fresh?.takeIf { prefs.clipOnStrip && SystemClock.elapsedRealtime() - it.at < if (it.ephemeral) OTP_MS else FRESH_MS }?.item?.let {
             val thumb = it.file?.let(vault.images::thumbnail)
             val label = when {
                 it.isImage -> "Photo copied"
@@ -686,7 +690,7 @@ class KeyoraImeService : InputMethodService(), KeyoraKeyboardListener, DrawerAct
             }
             return view.setStrip(Strip.Clip(label, thumb))
         }
-        if (!smartField || before.isBlank()) return view.setStrip(Strip.Tools)
+        if (!smartField || !prefs.wordSuggestions || before.isBlank()) return view.setStrip(Strip.Tools)
         suggestJob = scope.launch {
             val s = withContext(Dispatchers.Default) {
                 val words = WordSuggestions.suggest(before, dictionary, model, prefs.textShortcuts)
@@ -812,16 +816,7 @@ class KeyoraImeService : InputMethodService(), KeyoraKeyboardListener, DrawerAct
         showNotice("Turn on a voice keyboard, like Google voice typing, in your phone's settings")
     }
 
-    override fun onKeySound(action: com.keyora.ime.ui.KeyAction) {
-        if (!prefs.keySound) return
-        val audio = getSystemService(Context.AUDIO_SERVICE) as android.media.AudioManager
-        audio.playSoundEffect(when (action) {
-            com.keyora.ime.ui.KeyAction.BACKSPACE -> android.media.AudioManager.FX_KEYPRESS_DELETE
-            com.keyora.ime.ui.KeyAction.SPACE -> android.media.AudioManager.FX_KEYPRESS_SPACEBAR
-            com.keyora.ime.ui.KeyAction.ENTER -> android.media.AudioManager.FX_KEYPRESS_RETURN
-            else -> android.media.AudioManager.FX_KEYPRESS_STANDARD
-        }, -1f)
-    }
+    override fun onKeySound(action: com.keyora.ime.ui.KeyAction) = feedback.play(action)
 
     private fun pruneExpiredClips() {
         val hours = prefs.clipRetentionHours
@@ -830,21 +825,7 @@ class KeyoraImeService : InputMethodService(), KeyoraKeyboardListener, DrawerAct
         scope.launch(Dispatchers.IO) { vault.pruneOlderThan(cutoff) }
     }
 
-    override fun onHaptic() {
-        if (!prefs.hapticEnabled) return
-        val ms = prefs.hapticMs
-        if (ms > 0) {
-            val vibrator = if (Build.VERSION.SDK_INT >= 31) {
-                (getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as android.os.VibratorManager).defaultVibrator
-            } else {
-                @Suppress("DEPRECATION")
-                getSystemService(Context.VIBRATOR_SERVICE) as android.os.Vibrator
-            }
-            vibrator.vibrate(android.os.VibrationEffect.createOneShot(ms.toLong(), android.os.VibrationEffect.DEFAULT_AMPLITUDE))
-        } else {
-            keyboardView?.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-        }
-    }
+    override fun onHaptic() = feedback.buzz(keyboardView)
 
     private companion object {
         private const val OWN_LABEL = "Keyora"

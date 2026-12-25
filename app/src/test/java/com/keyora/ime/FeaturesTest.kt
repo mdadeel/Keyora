@@ -4,6 +4,7 @@ import com.keyora.ime.ai.ByokAiClient
 import com.keyora.ime.data.ClipboardVaultDb
 import com.keyora.ime.features.Dictionary
 import com.keyora.ime.features.InlineCalc
+import com.keyora.ime.features.KeyFeedback
 import com.keyora.ime.features.TextRules
 import com.keyora.ime.features.WordSuggestions
 import org.junit.Assert.assertEquals
@@ -16,6 +17,12 @@ import java.io.File
 class FeaturesTest {
     private fun dictionary() = Dictionary(File("src/main/assets/words.txt").bufferedReader())
     private val words = dictionary()
+
+    @Test fun oldVibrationLengthsBecomeLevels() =
+        assertEquals(listOf(0, 1, 1, 2, 2, 3, 3), listOf(0, 8, 14, 15, 24, 25, 35).map(KeyFeedback::levelFromMs))
+
+    @Test fun everyKeyoraSoundIsBundled() =
+        assertEquals(KeyFeedback.SOUNDS.keys - KeyFeedback.PHONE, File("src/main/assets/sounds").list()!!.map { it.removeSuffix(".wav") }.toSet())
 
     @Test fun fixesCommonSlips() {
         val cases = mapOf(

@@ -567,9 +567,19 @@ class KeyoraDrawerOverlay(
             actions.onOpenSettings("ai")
         }))
 
+        // Long text and long answers scroll instead of running off the panel
+        val body = LinearLayout(context).apply { orientation = VERTICAL }
+        addView(ScrollView(context).apply {
+            isVerticalScrollBarEnabled = false
+            addView(body)
+        }, LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f))
+
+        // Exactly what a rewrite would send, on screen before anything leaves the phone
+        var target = actions.getTargetText()
+        val host = runCatching { java.net.URI(aiClient.baseUrl).host }.getOrNull() ?: "your provider"
         val status = TextView(context).apply {
             text = if (aiClient.isConfigured) {
-                "Pick a style to rewrite the selected text, or what you just typed."
+                if (target.isBlank()) "Type or select some text first." else "Pick a style to send this text to $host:"
             } else {
                 "To use rewrites, add your own API key first."
             }
@@ -579,7 +589,18 @@ class KeyoraDrawerOverlay(
             setTextColor(theme.keyText)
             setPadding(dp(2), 0, dp(2), dp(8))
         }
-        addView(status)
+        body.addView(status)
+        val source = TextView(context).apply {
+            text = target
+            textSize = 13f
+            typeface = KeyoraType.of(context, 400)
+            setTextColor(theme.keyText)
+            background = rounded(theme.keyBg, 10f, theme.divider)
+            setPadding(dp(10), dp(8), dp(10), dp(8))
+            visibility = if (aiClient.isConfigured && target.isNotBlank()) View.VISIBLE else View.GONE
+            layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(6) }
+        }
+        body.addView(source)
 
         val previewBox = LinearLayout(context).apply {
             orientation = VERTICAL
@@ -593,6 +614,7 @@ class KeyoraDrawerOverlay(
             setTextColor(theme.keyText)
         }
         var latestResult = ""
+        var sentText = ""
         val replaceBtn = Button(context).apply {
             text = "Replace"
             typeface = KeyoraType.of(context, 600)
@@ -601,7 +623,13 @@ class KeyoraDrawerOverlay(
             background = rounded(theme.accent, 8f)
             stateListAnimator = null
             setOnClickListener {
-                if (latestResult.isNotBlank()) actions.replaceTargetText(latestResult)
+                if (latestResult.isBlank()) return@setOnClickListener
+                // Replacing works on what is there now, so never write over text this result wasn't made from
+                if (actions.getTargetText() != sentText) {
+                    status.text = "The text changed since this was written, so nothing was replaced. Pick a style again."
+                    return@setOnClickListener
+                }
+                actions.replaceTargetText(latestResult)
                 actions.onClose()
             }
         }
@@ -629,21 +657,30 @@ class KeyoraDrawerOverlay(
                 setMargins(dp(3), dp(3), dp(3), dp(3))
             }
             grid.addView(cardBtn(label, 11.5f) {
-                val target = actions.getTargetText()
-                if (target.isBlank()) {
-                    status.text = "Type or select some text first."
-                    return@cardBtn
-                }
                 if (!aiClient.isConfigured) {
                     status.text = "Add your API key first: tap API key above."
                     return@cardBtn
                 }
+                val current = actions.getTargetText()
+                if (current != target) {
+                    target = current
+                    source.text = current
+                    source.visibility = if (current.isBlank()) View.GONE else View.VISIBLE
+                    status.text = if (current.isBlank()) "Type or select some text first." else "Your text changed. This is what goes to $host now; pick a style to send it:"
+                    return@cardBtn
+                }
+                if (target.isBlank()) {
+                    status.text = "Type or select some text first."
+                    return@cardBtn
+                }
+                val sending = target
                 status.text = "Rewriting…"
                 previewBox.visibility = View.GONE
                 scope.launch {
-                    val res = withContext(Dispatchers.IO) { aiClient.rewrite(target, instruction) }
+                    val res = withContext(Dispatchers.IO) { aiClient.rewrite(sending, instruction) }
                     res.onSuccess { out ->
                         latestResult = out
+                        sentText = sending
                         status.text = "Here's the new version:"
                         previewText.text = out
                         previewBox.visibility = View.VISIBLE
@@ -653,8 +690,8 @@ class KeyoraDrawerOverlay(
                 }
             }.apply { layoutParams = lp })
         }
-        addView(grid)
-        addView(previewBox.apply {
+        body.addView(grid)
+        body.addView(previewBox.apply {
             layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply { topMargin = dp(8) }
         })
     }

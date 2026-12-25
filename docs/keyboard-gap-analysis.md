@@ -34,7 +34,7 @@
 | One-handed mode | Adjust → 1 hand |
 | Text shortcuts | Settings → Typing → Text shortcuts |
 | Custom themes | Theme builder and your own photo as the background |
-| Key-press sound | Optional, follows the system touch-sound volume |
+| Key-press sound | Four sounds of Keyora's own with a volume, or the phone's |
 | Split keyboard | In landscape and on tablets |
 | Backup and restore | Settings → Typing → Backup |
 | Number pad | Shown in number and phone fields |

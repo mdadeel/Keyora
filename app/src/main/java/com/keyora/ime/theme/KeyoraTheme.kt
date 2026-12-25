@@ -5,6 +5,7 @@ import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.Typeface
 import androidx.core.graphics.ColorUtils
+import com.keyora.ime.features.KeyFeedback
 
 data class KeyoraTheme(
     val id: String,
@@ -276,10 +277,10 @@ class KeyoraPrefs(private val context: Context) {
         get() = sp.getBoolean("haptic_enabled", true)
         set(v) = sp.edit().putBoolean("haptic_enabled", v).apply()
 
-    /** 0 = system tap feedback, 8..35 = custom duration in milliseconds. */
-    var hapticMs: Int
-        get() = sp.getInt("haptic_ms", 0).let { if (it == 0) 0 else it.coerceIn(8, 35) }
-        set(v) = sp.edit().putInt("haptic_ms", if (v <= 0) 0 else v.coerceIn(8, 35)).apply()
+    /** 0 = the phone's own keyboard tap, 1..3 = light, medium, strong. */
+    var hapticLevel: Int
+        get() = sp.getInt("haptic_level", KeyFeedback.levelFromMs(sp.getInt("haptic_ms", 0))).coerceIn(0, 3)
+        set(v) = sp.edit().putInt("haptic_level", v.coerceIn(0, 3)).apply()
 
     /** Hours to keep unpinned clipboard items; 0 = never auto-delete. */
     var clipRetentionHours: Int
@@ -317,6 +318,52 @@ class KeyoraPrefs(private val context: Context) {
     var keySound: Boolean
         get() = sp.getBoolean("key_sound", false)
         set(v) = sp.edit().putBoolean("key_sound", v).apply()
+
+    /** One of [KeyFeedback.SOUNDS]. */
+    var keySoundName: String
+        get() = sp.getString("key_sound_name", null)?.takeIf { it in KeyFeedback.SOUNDS } ?: "soft"
+        set(v) = sp.edit().putString("key_sound_name", v).apply()
+
+    var keySoundVolume: Int
+        get() = sp.getInt("key_sound_volume", 50).coerceIn(5, 100)
+        set(v) = sp.edit().putInt("key_sound_volume", v.coerceIn(5, 100)).apply()
+
+    /** Offer words on the strip while typing. */
+    var wordSuggestions: Boolean
+        get() = sp.getBoolean("word_suggestions", true)
+        set(v) = sp.edit().putBoolean("word_suggestions", v).apply()
+
+    /** Learn new words and what follows them; words already learned stay in use. */
+    var learnWords: Boolean
+        get() = sp.getBoolean("learn_words", true)
+        set(v) = sp.edit().putBoolean("learn_words", v).apply()
+
+    /** Show the letter above the finger while a key is down. */
+    var keyPopup: Boolean
+        get() = sp.getBoolean("key_popup", true)
+        set(v) = sp.edit().putBoolean("key_popup", v).apply()
+
+    /** Answer sums like 24*15= on the strip. */
+    var inlineCalc: Boolean
+        get() = sp.getBoolean("inline_calc", true)
+        set(v) = sp.edit().putBoolean("inline_calc", v).apply()
+
+    /** Offer what was just copied on the strip. */
+    var clipOnStrip: Boolean
+        get() = sp.getBoolean("clip_on_strip", true)
+        set(v) = sp.edit().putBoolean("clip_on_strip", v).apply()
+
+    /** Stickers on the keys and faces on the space bar, in themes that have them. */
+    var themeCharms: Boolean
+        get() = sp.getBoolean("theme_charms", true)
+        set(v) = sp.edit().putBoolean("theme_charms", v).apply()
+
+    /** How long to hold a key for its extra characters: 0 short, 1 medium, 2 long. */
+    var holdDelay: Int
+        get() = sp.getInt("hold_delay", 1).coerceIn(0, 2)
+        set(v) = sp.edit().putInt("hold_delay", v.coerceIn(0, 2)).apply()
+
+    val holdDelayMs: Long get() = longArrayOf(240L, 330L, 500L)[holdDelay]
 
     /** Typed shortcut (lowercase) to the text it stands for, e.g. "addr" to a home address. */
     var textShortcuts: Map<String, String>
@@ -389,6 +436,11 @@ class KeyoraPrefs(private val context: Context) {
             .putFloat("key_font_scale", 1.0f)
             .putBoolean("follow_dev_font", false)
             .putBoolean("show_num_row", false)
+            .putBoolean("show_hints", true)
+            .putBoolean("split_wide", true)
+            .putBoolean("key_popup", true)
+            .putBoolean("theme_charms", true)
+            .putInt("hold_delay", 1)
             .apply()
     }
 

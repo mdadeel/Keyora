@@ -60,7 +60,8 @@ Get the APK from **[Releases](https://github.com/mdadeel/Keyora/releases/latest)
 - A theme builder: background, accent colour, and Solid, Glass or Outline keys.
 - Your own photo as the background.
 - Spring-back keys, popups that grow from their key, and panels that rise in.
-- Key sound, haptics, one-handed mode and split keys.
+- Four key sounds of Keyora's own, with a volume, and light, medium or strong vibration.
+- One-handed mode and split keys.
 
 **Backup**
 - One file with your settings, shortcuts and learned words. Clipboard text is included only if you choose.
@@ -70,7 +71,7 @@ Get the APK from **[Releases](https://github.com/mdadeel/Keyora/releases/latest)
 - Keyora has **no internet use by default**: no analytics, no crash reporting, no accounts.
 - Learned words, the clipboard and your photo stay in Keyora's private storage on the phone.
 - It doesn't learn in password, email or web-address fields, in incognito mode, or when an app asks keyboards not to learn.
-- **Quiet AI** is optional and off until you add your own API key. It sends only the text you choose, straight to the provider you picked.
+- **Quiet AI** is optional and off until you add your own API key. It works on the text you selected, or the last 300 characters you typed if nothing is selected. It shows you that text first and sends it only when you pick a style, straight to the provider you chose.
 
 ## FAQ
 
@@ -120,6 +121,7 @@ You need JDK 17+ and Android SDK Platform 35 (Android Studio includes both).
 | `theme/KeyoraTheme.kt` | Themes, font, preferences |
 | `settings/KeyoraSettingsActivity.kt` | Settings and first-time setup |
 | `tools/build_assets.py` | Rebuilds the word and emoji lists in `assets/` |
+| `tools/build_sounds.py` | Makes the key sounds in `assets/sounds` |
 
 ## License
 

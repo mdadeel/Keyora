@@ -39,6 +39,7 @@ import com.keyora.ime.R
 import com.keyora.ime.ai.ByokAiClient
 import com.keyora.ime.data.ClipboardVaultDb
 import com.keyora.ime.data.Backup
+import com.keyora.ime.features.KeyFeedback
 import com.keyora.ime.features.UserModel
 import androidx.activity.result.contract.ActivityResultContracts
 import com.keyora.ime.theme.KeyoraPrefs
@@ -58,6 +59,7 @@ enum class SettingsRoute(val key: String) {
     THEME("theme"),
     PREFERENCES("preferences"),
     TYPING("typing"),
+    FEEDBACK("feedback"),
     VAULT("vault"),
     AI("ai"),
     ABOUT("about");
@@ -127,6 +129,7 @@ class KeyoraSettingsActivity : AppCompatActivity() {
     private lateinit var prefs: KeyoraPrefs
     private lateinit var ai: ByokAiClient
     private lateinit var vault: ClipboardVaultDb
+    private val feedback by lazy { KeyFeedback(this, prefs) }
     private lateinit var hostContainer: FrameLayout
 
     private val backStack = ArrayDeque<SettingsRoute>()
@@ -236,6 +239,7 @@ class KeyoraSettingsActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         vault.close()
+        feedback.release()
         super.onDestroy()
     }
 
@@ -301,6 +305,7 @@ class KeyoraSettingsActivity : AppCompatActivity() {
             SettingsRoute.THEME -> buildThemeRoute(content)
             SettingsRoute.PREFERENCES -> buildPreferencesRoute(content)
             SettingsRoute.TYPING -> buildTypingRoute(content)
+            SettingsRoute.FEEDBACK -> buildFeedbackRoute(content)
             SettingsRoute.VAULT -> buildVaultRoute(content)
             SettingsRoute.AI -> buildAiRoute(content)
             SettingsRoute.ABOUT -> buildAboutRoute(content)
@@ -319,6 +324,7 @@ class KeyoraSettingsActivity : AppCompatActivity() {
         SettingsRoute.THEME -> "Theme"
         SettingsRoute.PREFERENCES -> "Layout"
         SettingsRoute.TYPING -> "Typing"
+        SettingsRoute.FEEDBACK -> "Sound & vibration"
         SettingsRoute.VAULT -> "Clipboard"
         SettingsRoute.AI -> "Quiet AI"
         SettingsRoute.ABOUT -> "About"
@@ -669,6 +675,10 @@ class KeyoraSettingsActivity : AppCompatActivity() {
             Triple("theme", SettingsRoute.THEME, if (prefs.themeId == KeyoraThemes.AUTO) "Follows your phone" else prefs.theme.name),
             Triple("num_row", SettingsRoute.PREFERENCES, if (prefs.showNumberRow) "Number row on" else "Number row off"),
             Triple("edit_pad", SettingsRoute.TYPING, typingStatus),
+            Triple("sound", SettingsRoute.FEEDBACK, listOf(
+                if (prefs.keySound) KeyFeedback.SOUNDS.getValue(prefs.keySoundName) + " sound" else "Sound off",
+                if (prefs.hapticEnabled) "Vibration on" else "Vibration off"
+            ).joinToString(" · ")),
             Triple("vault", SettingsRoute.VAULT, if (prefs.incognito) "Paused, $clips saved" else "$clips saved"),
             Triple("ai", SettingsRoute.AI, if (ai.isConfigured) "Ready" else "Needs your API key"),
             Triple("keyboard", SettingsRoute.ABOUT, "Version, privacy and licences")
@@ -820,21 +830,7 @@ class KeyoraSettingsActivity : AppCompatActivity() {
                 GradientDrawable().apply { setColor(KeyoraThemes.ACCENTS[i]) }
             }, { "Accent ${it + 1}" }) { prefs.customAccent = KeyoraThemes.ACCENTS[it] })
             addView(TextView(context).apply { text = "Keys"; textSize = 12.5f; setTextColor(textMuted); setPadding(dp(4), 0, 0, dp(6)) })
-            addView(LinearLayout(context).apply {
-                KeyoraThemes.KEY_STYLES.forEachIndexed { i, label ->
-                    val on = mine && prefs.customKeyStyle == i
-                    addView(TextView(context).apply {
-                        text = label
-                        gravity = Gravity.CENTER
-                        textSize = 13f
-                        typeface = KeyoraType.of(context, 600)
-                        setTextColor(if (on) Color.WHITE else textMain)
-                        background = rounded(if (on) accent else cardBg, 10f, if (on) 0 else cardStroke, 1f)
-                        setPadding(0, dp(10), 0, dp(10))
-                        setOnClickListener { pick { prefs.customKeyStyle = i } }
-                    }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { if (i < 2) rightMargin = dp(8) })
-                }
-            })
+            addView(choiceRow(KeyoraThemes.KEY_STYLES, { if (mine) prefs.customKeyStyle else -1 }) { i -> pick { prefs.customKeyStyle = i } }.first)
         })
 
         fun addThemeGrid(title: String, items: List<KeyoraTheme>) {
@@ -958,6 +954,8 @@ class KeyoraSettingsActivity : AppCompatActivity() {
                 preview.refreshAppearance()
             })
             addView(fullDivider())
+            addView(makeToggleRow("Split on wide screens", "In landscape and on tablets the keys part in the middle, one half per thumb", prefs.splitWide) { prefs.splitWide = it })
+            addView(fullDivider())
             addView(makeSliderRow(
                 "Keyboard position",
                 "Move the keyboard up from the bottom edge",
@@ -1009,6 +1007,23 @@ class KeyoraSettingsActivity : AppCompatActivity() {
             })
         })
 
+        root.addView(card().apply {
+            addView(sectionLabel("Keys"))
+            addView(makeToggleRow("Popup on press", "Show the letter above your finger", prefs.keyPopup) { prefs.keyPopup = it })
+            addView(fullDivider())
+            addView(makeToggleRow("Shortcut hints", "Small undo, cut, copy, paste and all labels on the keys", prefs.showShortcutHints) { prefs.showShortcutHints = it; preview.refreshAppearance() })
+            addView(fullDivider())
+            addView(makeToggleRow("Theme charms", "Stickers and faces, in themes that have them", prefs.themeCharms) { prefs.themeCharms = it; preview.refreshAppearance() })
+            addView(fullDivider())
+            addView(TextView(context).apply {
+                text = "Hold a key for more characters"
+                textSize = 14.5f
+                setTextColor(textMain)
+                setPadding(dp(4), dp(10), dp(4), 0)
+            })
+            addView(choiceRow(listOf("Short", "Medium", "Long"), { prefs.holdDelay }) { prefs.holdDelay = it }.first)
+        })
+
         root.addView(pillButton("Reset layout defaults", false) {
             prefs.resetLayoutDefaults()
             renderRoute()
@@ -1028,9 +1043,9 @@ class KeyoraSettingsActivity : AppCompatActivity() {
             addView(sectionLabel("Writing help"))
             addView(makeToggleRow("Autocorrect", "Press delete right after a fix to undo it", prefs.autoCorrect) { prefs.autoCorrect = it })
             addView(fullDivider())
-            addView(makeToggleRow("Emoji suggestions", "Type love and ❤️ waits on the strip; tap it to add it after the word", prefs.emojiSuggestions) { prefs.emojiSuggestions = it })
+            addView(makeToggleRow("Word suggestions", "Offer words above the keys while you type. Swipe typing and Avro still show their choices", prefs.wordSuggestions) { prefs.wordSuggestions = it })
             addView(fullDivider())
-            addView(makeToggleRow("Split on wide screens", "In landscape and on tablets the keys part in the middle, one half per thumb", prefs.splitWide) { prefs.splitWide = it })
+            addView(makeToggleRow("Emoji suggestions", "Type love and ❤️ waits on the strip; tap it to add it after the word", prefs.emojiSuggestions) { prefs.emojiSuggestions = it })
             addView(fullDivider())
             addView(makeToggleRow("Swipe typing", "Slide across the letters to type a word; delete takes back the whole word", prefs.glideTyping) { prefs.glideTyping = it })
             addView(fullDivider())
@@ -1038,12 +1053,19 @@ class KeyoraSettingsActivity : AppCompatActivity() {
             addView(fullDivider())
             addView(makeToggleRow("Double-space full stop", "Tap space twice to end a sentence", prefs.doubleSpacePeriod) { prefs.doubleSpacePeriod = it })
             addView(fullDivider())
+            addView(makeToggleRow("Calculator", "Type a sum ending in =, like 24*15=, and the answer waits on the strip", prefs.inlineCalc) { prefs.inlineCalc = it })
+        })
+
+        root.addView(card().apply {
+            addView(sectionLabel("Languages"))
             addView(makeToggleRow("Banglish", "Suggest Banglish words and never “fix” them into English", prefs.banglish) {
                 prefs.banglish = it
                 UserModel.applyPacks(this@KeyoraSettingsActivity, it)
             })
             addView(fullDivider())
             addView(makeToggleRow("বাংলা", "Hold the space bar to switch between English and বাংলা at any time", prefs.avro) { prefs.avro = it })
+            addView(fullDivider())
+            addView(makeToggleRow("Probhat keys", "Bangla letters on the keys. Off: Avro phonetic, type ami for আমি", prefs.probhat) { prefs.probhat = it })
             addView(fullDivider())
             addView(actionRow("Letter layout: ${prefs.latinLayout.uppercase()}", true) {
                 val options = KeyoraPrefs.LATIN_LAYOUTS
@@ -1056,8 +1078,6 @@ class KeyoraSettingsActivity : AppCompatActivity() {
                     }
                     .show()
             })
-            addView(fullDivider())
-            addView(makeToggleRow("Probhat keys", "Bangla letters on the keys. Off: Avro phonetic, type ami for আমি", prefs.probhat) { prefs.probhat = it })
         })
 
         root.addView(card().apply {
@@ -1070,6 +1090,8 @@ class KeyoraSettingsActivity : AppCompatActivity() {
                 setTextColor(textMuted)
                 setPadding(dp(4), 0, dp(4), dp(8))
             })
+            addView(makeToggleRow("Learn new words", "Off: words already learned stay, nothing new is added", prefs.learnWords) { prefs.learnWords = it })
+            addView(fullDivider())
             addView(actionRow("See and remove words", learned.isNotEmpty()) {
                 val search = makeInput("Search learned words…", "")
                 val listHost = LinearLayout(this@KeyoraSettingsActivity).apply { orientation = LinearLayout.VERTICAL }
@@ -1125,19 +1147,7 @@ class KeyoraSettingsActivity : AppCompatActivity() {
                 dialog.show()
             })
             addView(fullDivider())
-            addView(actionRow("Forget everything learned", learned.isNotEmpty(), danger) {
-                AlertDialog.Builder(this@KeyoraSettingsActivity)
-                    .setTitle("Forget learned words?")
-                    .setMessage("Keyora forgets every word and phrase it learned from your typing. This can't be undone.")
-                    .setNegativeButton("Cancel", null)
-                    .setPositiveButton("Forget") { _, _ ->
-                        model.forgetAll()
-                        model.save()
-                        prefs.learnedWords = emptySet()
-                        renderRoute()
-                    }
-                    .show()
-            })
+            addView(actionRow("Forget everything learned", learned.isNotEmpty(), danger) { confirmForget() })
         })
 
         root.addView(card().apply {
@@ -1195,48 +1205,11 @@ class KeyoraSettingsActivity : AppCompatActivity() {
         })
 
         root.addView(card().apply {
-            addView(sectionLabel("Feedback"))
-            addView(makeToggleRow(
-                "Vibrate on keypress",
-                "A light tap for each key",
-                prefs.hapticEnabled
-            ) { prefs.hapticEnabled = it })
-            addView(fullDivider())
-            addView(makeSliderRow(
-                "Vibration strength",
-                "0 uses your phone's default keyboard tap",
-                if (prefs.hapticMs == 0) "System" else "${prefs.hapticMs}ms",
-                35,
-                prefs.hapticMs
-            ) { p, tv ->
-                val v = if (p < 8) 0 else p
-                prefs.hapticMs = v
-                tv.text = if (v == 0) "System" else "${v}ms"
-            })
-            addView(fullDivider())
-            addView(makeToggleRow(
-                "Sound on keypress",
-                "Uses your phone's touch sound volume",
-                prefs.keySound
-            ) { prefs.keySound = it })
-        })
-
-        root.addView(card().apply {
-            addView(sectionLabel("Shortcuts"))
-            addView(makeToggleRow(
-                "Show shortcut hints",
-                "Small undo, cut, copy, paste and all labels on the keys",
-                prefs.showShortcutHints
-            ) { prefs.showShortcutHints = it })
-        })
-
-        root.addView(card().apply {
             addView(sectionLabel("Gestures"))
             val rows = listOf(
                 "Hold a key" to "Accents, numbers and symbols. Z, X, C, V and A also offer undo, cut, copy, paste and select all",
                 "Spacebar drag" to "Slide left or right to move the cursor smoothly",
-                "Backspace drag" to "Slide left from backspace to select letter by letter, slide back to select less, lift to delete",
-                "Inline calculator" to "Type an expression ending with = (e.g. 24*15=)"
+                "Backspace drag" to "Slide left from backspace to select letter by letter, slide back to select less, lift to delete"
             )
             rows.forEachIndexed { idx, (key, desc) ->
                 if (idx > 0) addView(fullDivider())
@@ -1258,6 +1231,112 @@ class KeyoraSettingsActivity : AppCompatActivity() {
                 })
             }
         })
+    }
+
+    private fun confirmForget() {
+        AlertDialog.Builder(this)
+            .setTitle("Forget learned words?")
+            .setMessage("Keyora forgets every word and phrase it learned from your typing. This can't be undone.")
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Forget") { _, _ ->
+                UserModel.shared(this).apply { forgetAll(); save() }
+                prefs.learnedWords = emptySet()
+                renderRoute()
+            }
+            .show()
+    }
+
+    // ===== SOUND & VIBRATION =====
+
+    private fun buildFeedbackRoute(root: LinearLayout) {
+        // First, so the keyboard never covers it
+        root.addView(card().apply {
+            addView(sectionLabel("Try it"))
+            addView(makeInput("Type here to hear and feel it", ""))
+        })
+
+        root.addView(card().apply {
+            addView(sectionLabel("Sound"))
+            addView(makeToggleRow("Sound on keypress", "Stays quiet while your phone is on silent", prefs.keySound) {
+                prefs.keySound = it
+                if (it) feedback.preview()
+                renderRoute()
+            })
+            if (!prefs.keySound) return@apply
+            addView(fullDivider())
+            val names = KeyFeedback.SOUNDS.keys.toList()
+            // Two rows, so the names stay readable on narrow phones
+            val rows = names.chunked(3)
+            val refreshers = mutableListOf<() -> Unit>()
+            rows.forEach { row ->
+                val (view, refresh) = choiceRow(row.map { KeyFeedback.SOUNDS.getValue(it) }, { row.indexOf(prefs.keySoundName) }) {
+                    prefs.keySoundName = row[it]
+                    refreshers.forEach { r -> r() }
+                    feedback.preview()
+                }
+                refreshers += refresh
+                addView(view)
+            }
+            addView(fullDivider())
+            addView(makeSliderRow("Volume", null, "${prefs.keySoundVolume}%", 19, prefs.keySoundVolume / 5 - 1) { p, tv ->
+                val v = (p + 1) * 5
+                prefs.keySoundVolume = v
+                tv.text = "$v%"
+                feedback.preview()
+            })
+        })
+
+        root.addView(card().apply {
+            addView(sectionLabel("Vibration"))
+            addView(makeToggleRow("Vibrate on keypress", "A tap you can feel for each key", prefs.hapticEnabled) {
+                prefs.hapticEnabled = it
+                feedback.buzz(root)
+                renderRoute()
+            })
+            if (!prefs.hapticEnabled) return@apply
+            addView(fullDivider())
+            addView(choiceRow(listOf("Phone", "Light", "Medium", "Strong"), { prefs.hapticLevel }) {
+                prefs.hapticLevel = it
+                feedback.buzz(root)
+            }.first)
+            addView(TextView(context).apply {
+                text = "Phone uses the keyboard tap set in your phone's own settings."
+                textSize = 12f
+                setTextColor(textMuted)
+                setPadding(dp(4), 0, dp(4), dp(6))
+            })
+        })
+    }
+
+    /** Buttons side by side with one chosen. Returns the row and a function that redraws which one is chosen. */
+    private fun choiceRow(labels: List<String>, selected: () -> Int, onPick: (Int) -> Unit): Pair<LinearLayout, () -> Unit> {
+        val buttons = labels.map { label ->
+            TextView(this).apply {
+                text = label
+                gravity = Gravity.CENTER
+                textSize = 13f
+                maxLines = 1
+                typeface = KeyoraType.of(context, 600)
+                minHeight = dp(44)
+            }
+        }
+        val refresh = {
+            buttons.forEachIndexed { i, b ->
+                val on = i == selected()
+                b.setTextColor(if (on) KeyoraThemes.DAY.accentFg else textMain)
+                b.background = rounded(if (on) accent else cardBg, 10f, if (on) 0 else cardStroke, 1f)
+                b.contentDescription = if (on) "${b.text}, selected" else b.text
+            }
+        }
+        refresh()
+        val row = LinearLayout(this).apply {
+            setPadding(dp(4), dp(8), dp(4), dp(8))
+            buttons.forEachIndexed { i, b ->
+                b.setOnClickListener { onPick(i); refresh() }
+                addView(b, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { if (i < buttons.lastIndex) rightMargin = dp(8) })
+            }
+        }
+        return row to refresh
     }
 
     /** A tappable text row inside a card. */
@@ -1307,6 +1386,8 @@ class KeyoraSettingsActivity : AppCompatActivity() {
                 "Ignore 4–8 digit codes and anything that mentions a password",
                 prefs.skipOtp
             ) { prefs.skipOtp = it })
+            addView(fullDivider())
+            addView(makeToggleRow("Offer what I just copied", "Show it above the keys for one-tap pasting", prefs.clipOnStrip) { prefs.clipOnStrip = it })
             addView(fullDivider())
             addView(makeToggleRow(
                 "Pause clipboard",
@@ -1618,7 +1699,7 @@ class KeyoraSettingsActivity : AppCompatActivity() {
             listOf(
                 "No tracking, analytics or Keyora servers",
                 "Copied text and photos stay on this phone",
-                "Quiet AI sends only the text you choose, straight to your provider",
+                "Quiet AI shows you the text first, then sends it straight to your provider when you pick a style",
                 "Your API key is stored encrypted"
             ).forEach { bullet ->
                 addView(TextView(context).apply {
@@ -1641,11 +1722,7 @@ class KeyoraSettingsActivity : AppCompatActivity() {
         val modelCount = UserModel.shared(this).learned().size
         val totalLearned = maxOf(prefs.learnedWords.size, modelCount)
         if (totalLearned > 0) {
-            root.addView(pillButton("Forget all learned words ($totalLearned)", false) {
-                UserModel.shared(this).apply { forgetAll(); save() }
-                prefs.learnedWords = emptySet()
-                renderRoute()
-            }, wide())
+            root.addView(pillButton("Forget all learned words ($totalLearned)", false) { confirmForget() }, wide())
         }
         root.addView(pillButton("Open system keyboard settings", false) {
             startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS))
@@ -1667,7 +1744,6 @@ class KeyoraSettingsActivity : AppCompatActivity() {
                     prefs.autoCapitals = true
                     prefs.doubleSpacePeriod = true
                     prefs.emojiSuggestions = true
-                    prefs.splitWide = true
                     prefs.glideTyping = true
                     prefs.banglish = true
                     prefs.avro = false
@@ -1675,9 +1751,14 @@ class KeyoraSettingsActivity : AppCompatActivity() {
                     prefs.latinLayout = "qwerty"
                     prefs.keySound = false
                     prefs.resetLayoutDefaults()
-                    prefs.showShortcutHints = true
                     prefs.hapticEnabled = true
-                    prefs.hapticMs = 0
+                    prefs.hapticLevel = 0
+                    prefs.keySoundName = "soft"
+                    prefs.keySoundVolume = 50
+                    prefs.wordSuggestions = true
+                    prefs.learnWords = true
+                    prefs.inlineCalc = true
+                    prefs.clipOnStrip = true
                     prefs.clipRetentionHours = 0
                     UserModel.applyPacks(this, true)
                     Toast.makeText(this, "Preferences reset", Toast.LENGTH_SHORT).show()
