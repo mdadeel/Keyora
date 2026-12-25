@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Three new themes: Clover Jelly, Comic Doodle and Plush Pink (33 in total).
+- Crimson Web and Bubblegum redesigned.
+
 ## 1.0.0
 
 First public release.

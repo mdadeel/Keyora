@@ -16,23 +16,25 @@
 - **Ctrl layer** for cut, copy, paste, undo and select all, plus an edit pad.
 - **BYOK AI rewrite** that sends text straight to your own provider. Most others have none, and LeanType's is new.
 
-## What is missing (ranked by how much users notice it)
-| # | Gap | Who has it | Effort | Note |
-|---|---|---|---|---|
-| 1 | **Swipe / glide typing** | HeliBoard, FUTO, ASK | L | Needs a path decoder over the existing word list; the biggest switching blocker |
-| 2 | **Voice input** | FUTO (offline), others via the system | M | Quick version: a mic key that hands off to `RecognizerIntent` / the system voice IME |
-| 3 | **More languages and layouts** (AZERTY, QWERTZ, Bangla, Hindi …) | All | M per language | `LETTERS` is hard-coded; move layouts to data first |
-| 4 | **Next-word prediction that learns** | FUTO, HeliBoard (user history) | M | Today's suggestions are a static frequency list plus learned exceptions |
-| 5 | **One-handed and floating modes** | HeliBoard, FlorisBoard | S–M | Adjust already moves and resizes the keyboard; add side docking |
-| 6 | **Personal dictionary and text expansion** (`;addr` → address) | HeliBoard, Gboard-likes | S | Reuses the learned-words store |
-| 7 | **Custom themes**: your own photo background or accent colour | FlorisBoard, ASK | M | The theme model now has gradient and rim fields to build on |
-| 8 | **Key-press sound** | All | S | `AudioManager.playSoundEffect(FX_KEYPRESS_*)`; respect the system setting |
-| 9 | **Split keyboard for tablets and foldables** | HeliBoard | M | |
-| 10 | **Emoji kitchen / GIF and sticker search** | Gboard (closed source) | M | Optional; needs a network provider |
-| 11 | **Backup and restore of settings and the clipboard** | HeliBoard, FlorisBoard | S | |
-| 12 | **Number-pad layout for phone and number fields** | All | S | Keyora shows the symbol page for numeric fields |
+## Still missing (ranked by how much users notice it)
+| Gap | Who has it | Effort | Note |
+|---|---|---|---|
+| **Offline voice input** | FUTO | L | The mic key hands over to the phone's voice keyboard, so speech is handled by that app |
+| **More languages** (Hindi, French, German …) | All | M per language | Layouts are data files now, but QWERTZ and AZERTY still use the English word list, and Bangla script has no word list |
+| **Floating mode** | Gboard, Samsung | M | One-handed mode and Adjust already move and resize the keyboard |
+| **Emoji kitchen / GIF and sticker search** | Gboard (closed source) | M | Optional; needs a network provider |
 
-## Recommended next three
-1. Voice key (system hand-off): small, and closes a visible gap at once.
-2. Layouts as data, plus QWERTZ and AZERTY: unlocks every later language.
-3. Glide typing: the largest single feature, worth its own design pass.
+## Closed since the first comparison
+| Gap | What shipped |
+|---|---|
+| Swipe / glide typing | `features/GlideDecoder.kt`, for English, Banglish and your own words (not in Avro mode) |
+| Voice key | Hands over to the phone's voice keyboard |
+| Layouts as data | QWERTZ, AZERTY and Bangla Probhat in `assets/layouts` |
+| Next-word prediction that learns | `features/UserModel.kt` |
+| One-handed mode | Adjust → 1 hand |
+| Text shortcuts | Settings → Typing → Text shortcuts |
+| Custom themes | Theme builder and your own photo as the background |
+| Key-press sound | Optional, follows the system touch-sound volume |
+| Split keyboard | In landscape and on tablets |
+| Backup and restore | Settings → Typing → Backup |
+| Number pad | Shown in number and phone fields |

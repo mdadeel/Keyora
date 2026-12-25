@@ -12,8 +12,8 @@
 | 7 | No key sound | A must-have | **Fixed**: optional, follows the system touch-sound volume |
 | 8 | No text shortcuts | A must-have | **Fixed**: settings → Typing → Text shortcuts |
 | 9 | No way to see or delete what was learned | A privacy gap | **Fixed**: Your words → see and remove, or forget everything |
-| 10 | Only English QWERTY; no swipe typing | Still the largest gaps vs HeliBoard and FUTO | Open, see below |
-| 11 | Bangla script (অ আ) input | Many users mix Banglish and Bangla | Open |
+| 10 | Only English QWERTY; no swipe typing | The largest gaps vs HeliBoard and FUTO | **Fixed**: QWERTZ, AZERTY and Probhat layouts; swipe typing (`features/GlideDecoder.kt`) |
+| 11 | Bangla script (অ আ) input | Many users mix Banglish and Bangla | **Fixed**: Avro phonetic (`ami` → আমি) and Probhat keys |
 
 ## Learning: how it behaves
 - It learns only in normal text fields. It never learns in passwords, email or URL fields, apps that ask for no personalised learning, or while the clipboard is paused.
@@ -31,9 +31,5 @@ No other keyboard combines these:
 
 Tagline idea: *"The private keyboard that speaks Banglish."*
 
-## Next, in order
-1. **Bangla script layout** plus Banglish → Bangla transliteration on the strip (type `ami`, tap `আমি`). This deepens the unique angle more than anything else.
-2. **Glide (swipe) typing** over the merged English + Banglish + your-words list.
-3. **Layouts as data** (QWERTZ, AZERTY, Bangla Probhat), so adding a language means adding a file.
-4. **Backup and restore** of your words, shortcuts and settings to a file.
-5. **One-handed mode**: done (Adjust → 1 hand).
+## Next
+The first list (Bangla script, swipe typing, layouts as data, backup, one-handed mode) has all shipped. What is still open is in [keyboard-gap-analysis.md](keyboard-gap-analysis.md).
