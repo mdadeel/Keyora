@@ -35,7 +35,7 @@ data class KeyoraTheme(
     val borderDp: Float = 0.8f,
     /** Shift, delete, emoji and the like as circles. */
     val roundFn: Boolean = false,
-    /** Drawn decoration: clouds, web, hex, ribbon behind the keys; sweet = stickers on key corners. */
+    /** Drawn decoration by name: a backdrop, corner charms or both; see KeyDecor. */
     val decor: String? = null,
     /** Every few keys get gingham and stripes in the accent colour. */
     val patterned: Boolean = false,
@@ -52,7 +52,9 @@ data class KeyoraTheme(
     /** Extra-rounded capsule corners for soft, playful keycaps. */
     val pillKeys: Boolean = false,
     /** Procedural overlay drawn inside each keycap face: "plush" or "jelly". */
-    val keyTexture: String? = null
+    val keyTexture: String? = null,
+    /** The key sound that suits this theme; offered in the theme picker, never set by itself. */
+    val sound: String? = null
 ) {
     /** Background colours in order, for gradients drawn anywhere. */
     val bgColors: IntArray get() = if (bgMid != 0) intArrayOf(bg, bgMid, bg2) else intArrayOf(bg, bg2)
@@ -76,7 +78,8 @@ object KeyoraType {
 }
 
 object KeyoraThemes {
-    private fun c(hex: String): Int = Color.parseColor(hex)
+    // Plain Kotlin rather than Color.parseColor, so unit tests can read the themes
+    private fun c(hex: String): Int = hex.drop(1).toLong(16).let { if (hex.length == 7) it or 0xFF000000 else it }.toInt()
 
     const val AUTO = "auto"
 
@@ -106,11 +109,11 @@ object KeyoraThemes {
         KeyoraTheme("liquid-glass-2", "Liquid Glass", c("#E4E7ED"), c("#DCFFFFFF"), c("#94FFFFFF"), c("#111318"), c("#66111318"), c("#2010141E"), c("#F0FFFFFF"), c("#FFFFFFFF"), c("#007AFF"), c("#FFFFFF"), c("#16111318"), bg2 = c("#DDE1E8"), sheen = c("#FFFFFFFF"), glass = true, borderDp = 1f, accentShift = true),
         KeyoraTheme("liquid-glass-dark", "Liquid Glass Dark", c("#16171A"), c("#36FFFFFF"), c("#1EFFFFFF"), c("#F5F7FA"), c("#80F5F7FA"), c("#60000000"), c("#38FFFFFF"), c("#54FFFFFF"), c("#0A84FF"), c("#FFFFFF"), c("#1AFFFFFF"), bg2 = c("#111215"), sheen = c("#4DFFFFFF"), glass = true, borderDp = 1f, accentShift = true),
         KeyoraTheme("neon-tokyo", "Neon Tokyo", c("#0A0614"), c("#120B22"), c("#0C0718"), c("#F8E9FF"), c("#80F8E9FF"), Color.TRANSPARENT, c("#80FF2D95"), c("#2A1846"), c("#00F0FF"), c("#001417"), c("#1FFF2D95"), bg2 = c("#050310"), bgMid = c("#140A2A")),
-        KeyoraTheme("paper", "Paper", c("#F2EBD9"), c("#FCF8EF"), c("#E3D8C2"), c("#28221B"), c("#8028221B"), c("#2228221B"), c("#3028221B"), c("#EAE0CB"), c("#2B251D"), c("#FCF8EF"), c("#2028221B"), bg2 = c("#EAE1CC"), sheen = c("#A8FFFFFF"), borderDp = 0.9f, decor = "paper", bevelDp = 1.6f, bevelColor = c("#D5C8B0"), accentShift = true),
-        KeyoraTheme("terminal", "Terminal", c("#050805"), c("#0B140B"), c("#081008"), c("#39FF7A"), c("#6639FF7A"), Color.TRANSPARENT, c("#3339FF7A"), c("#143214"), c("#39FF7A"), c("#021006"), c("#1A39FF7A")),
+        KeyoraTheme("paper", "Paper", c("#F2EBD9"), c("#FCF8EF"), c("#E3D8C2"), c("#28221B"), c("#8028221B"), c("#2228221B"), c("#3028221B"), c("#EAE0CB"), c("#2B251D"), c("#FCF8EF"), c("#2028221B"), bg2 = c("#EAE1CC"), sheen = c("#A8FFFFFF"), borderDp = 0.9f, decor = "paper", bevelDp = 1.6f, bevelColor = c("#D5C8B0"), accentShift = true, sound = "typewriter"),
+        KeyoraTheme("terminal", "Terminal", c("#050805"), c("#0B140B"), c("#081008"), c("#39FF7A"), c("#6639FF7A"), Color.TRANSPARENT, c("#3339FF7A"), c("#143214"), c("#39FF7A"), c("#021006"), c("#1A39FF7A"), sound = "mechanical"),
         // From Bangladesh
         KeyoraTheme("shapla", "Shapla", c("#FBE9EF"), c("#FFFDFE"), c("#EBC4D1"), c("#3A1424"), c("#5A3A1424"), c("#2E3A1424"), Color.TRANSPARENT, c("#F5DCE5"), c("#2E7D4F"), c("#FFFFFF"), c("#183A1424"), bg2 = c("#F3D3DE"), sheen = c("#FFFFFFFF"), bevelDp = 1.5f, accentShift = true),
-        KeyoraTheme("padma", "Padma", c("#0E3B4A"), c("#1B5163"), c("#134352"), c("#E6F6F8"), c("#66E6F6F8"), c("#70000000"), Color.TRANSPARENT, c("#2A6A7E"), c("#F4C95D"), c("#2A1E00"), c("#18FFFFFF"), bg2 = c("#072530"), sheen = c("#1AFFFFFF"), bevelDp = 1.5f, accentShift = true),
+        KeyoraTheme("padma", "Padma", c("#0E3B4A"), c("#1B5163"), c("#134352"), c("#E6F6F8"), c("#66E6F6F8"), c("#70000000"), Color.TRANSPARENT, c("#2A6A7E"), c("#F4C95D"), c("#2A1E00"), c("#18FFFFFF"), bg2 = c("#072530"), sheen = c("#1AFFFFFF"), bevelDp = 1.5f, accentShift = true, sound = "drop"),
         KeyoraTheme("krishnachura", "Krishnachura", c("#3A0F0A"), c("#5A1E14"), c("#451710"), c("#FFEDE6"), c("#66FFEDE6"), c("#70000000"), Color.TRANSPARENT, c("#7A2C1E"), c("#FF5A36"), c("#FFFFFF"), c("#18FFFFFF"), bg2 = c("#1F0705"), sheen = c("#1FFFFFFF"), bevelDp = 1.5f, accentShift = true),
         // Playful: a colour per key, bold outlines, stickers
         KeyoraTheme("candy-pastel", "Candy Pastel", c("#FBF0F2"), c("#FFF1B0"), c("#FFD6DC"), c("#4A3838"), c("#994A3838"), Color.TRANSPARENT, c("#4A3838"), c("#F2E3C8"), c("#FF9FB6"), c("#3A1F27"), c("#1A4A3838"), bg2 = c("#FFF7F2"),
@@ -129,14 +132,23 @@ object KeyoraThemes {
         KeyoraTheme("plush-pink", "Plush Pink", c("#F7D8DE"), c("#FCEBEF"), c("#F4CDD6"), c("#3D272C"), c("#803D272C"), c("#298C4A58"), c("#26FFFFFF"), c("#F1D0D8"), c("#F0A3B6"), c("#3D272C"), c("#183D272C"), bg2 = c("#EBC4CC"),
             palette = intArrayOf(c("#FCE9EC"), c("#F9DCE2"), c("#FDF1EB"), c("#F8D5DD"), c("#FAECEF")),
             sheen = c("#CCFFFFFF"), borderDp = 0.8f, roundFn = true, pillKeys = true, decor = "plush", keyTexture = "plush", bevelDp = 1.4f, bevelColor = c("#DEB2BC"), accentShift = true),
-        // Hero colours, original art: a web, an armour mesh, a steel ruler's green cloak
-        KeyoraTheme("crimson-web", "Crimson Web", c("#171B20"), c("#2C343D"), c("#3A444F"), c("#F1F5F9"), c("#8AF1F5F9"), c("#70000000"), c("#1CFFFFFF"), c("#444F5C"), c("#D92638"), c("#FFFFFF"), c("#1AF1F5F9"), bg2 = c("#101317"),
-            borderDp = 0.8f, pillKeys = true, decor = "web", sheen = c("#24FFFFFF"), bevelDp = 1.3f, bevelColor = c("#1C2127"), accentShift = true),
-        KeyoraTheme("arc-armor", "Arc Armor", c("#1A0D0D"), c("#9E1B1B"), c("#B8862B"), c("#FFF4DE"), c("#B3FFF4DE"), c("#90000000"), c("#E3B341"), c("#C02A2A"), c("#7FE7FF"), c("#002A33"), c("#22FFF4DE"), bg2 = c("#0B0505"),
-            palette = intArrayOf(c("#9E1B1B"), c("#9E1B1B"), c("#B8862B")), borderDp = 1f, decor = "hex", sheen = c("#4DFFE3A0"), glass = true),
-        KeyoraTheme("steel-sovereign", "Steel Sovereign", c("#0F2A1A"), c("#5C636B"), c("#3B4249"), c("#E9EDF0"), c("#99E9EDF0"), c("#90000000"), c("#1C2126"), c("#757D86"), c("#6BCB77"), c("#08210E"), c("#22E9EDF0"), bg2 = c("#06140C"),
-            borderDp = 1.2f, decor = "hex", sheen = c("#59FFFFFF"), glass = true),
+        // Bangladeshi craft and nature. The ids are from the themes these replaced, so a saved choice keeps working
+        KeyoraTheme("crimson-web", "Jamdani", c("#1E1116"), c("#EB38222B"), c("#EB4C2833"), c("#F8EBDD"), c("#9EF8EBDD"), Color.TRANSPARENT, c("#40E9B66B"), c("#6B3442"), c("#C8324A"), c("#FFFFFF"), c("#1AF8EBDD"), bg2 = c("#140A0E"),
+            sheen = c("#1FFFFFFF"), decor = "jamdani", accentShift = true),
+        KeyoraTheme("arc-armor", "Rickshaw", c("#55C2B5"), c("#FFF3D6"), c("#F7BE3B"), c("#3A120C"), c("#A63A120C"), c("#333A120C"), c("#C93A22"), c("#FFDF9E"), c("#C93A22"), c("#FFFFFF"), c("#263A120C"), bg2 = c("#3FAFA4"),
+            borderDp = 1.3f, decor = "rickshaw", accentShift = true),
+        KeyoraTheme("steel-sovereign", "Sundarban", c("#12261D"), c("#EB234435"), c("#EB2F5742"), c("#EAF3E6"), c("#99EAF3E6"), Color.TRANSPARENT, c("#1FEAF3E6"), c("#3F7259"), c("#E6A93C"), c("#241803"), c("#1AEAF3E6"), bg2 = c("#0A1711"),
+            sheen = c("#24FFFFFF"), decor = "mangrove", accentShift = true),
         KeyoraTheme("matcha-night", "Aurora", c("#0D1F24"), c("#2A1E3A4A"), c("#1A0E2A33"), c("#E9FBF8"), c("#5CE9FBF8"), Color.TRANSPARENT, c("#1FFFFFFF"), c("#3A5E7A8A"), c("#5EEAD4"), c("#04201C"), c("#18FFFFFF"), bg2 = c("#17122F"), sheen = c("#26FFFFFF"))
+    )
+
+    /** The theme picker's sections, by theme id; every theme is in exactly one. */
+    val GROUPS: List<Pair<String, List<String>>> = listOf(
+        "Signature" to listOf("keyora-day", "keyora-night", "shapla", "padma", "krishnachura", "crimson-web", "arc-armor", "steel-sovereign", "paper", "terminal"),
+        "Light" to listOf("ios-light", "silk-white", "warm-linen", "sage-mist", "blush-cloud", "sky-frost"),
+        "Dark" to listOf("ios-dark", "oled-pure", "obsidian", "midnight-plum", "nord-slate", "espresso"),
+        "Glass and glow" to listOf("liquid-glass", "liquid-glass-2", "liquid-glass-dark", "neon-tokyo", "matcha-night"),
+        "Playful" to listOf("candy-pastel", "bubblegum", "blue-ribbon", "clover-jelly", "comic-doodle", "plush-pink")
     )
 
     /** The theme after [id] when cycling from the keyboard; ends back at "follow the phone". */

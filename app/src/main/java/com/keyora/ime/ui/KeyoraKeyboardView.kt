@@ -30,6 +30,7 @@ import androidx.core.view.accessibility.AccessibilityNodeInfoCompat
 import androidx.customview.widget.ExploreByTouchHelper
 import com.keyora.ime.features.GlideDecoder
 import com.keyora.ime.theme.KeyoraPrefs
+import com.keyora.ime.theme.KeyoraTheme
 import com.keyora.ime.theme.KeyoraThemes
 import com.keyora.ime.theme.KeyoraType
 import kotlin.math.PI
@@ -111,10 +112,12 @@ class KeyoraKeyboardView(
     private val prefs: KeyoraPrefs,
     private val listener: KeyoraKeyboardListener,
     /** Look-only copy for the settings screen: no touch, no gesture-bar space. */
-    private val preview: Boolean = false
+    private val preview: Boolean = false,
+    /** Draws this theme instead of the chosen one, for a small picture of it: no photo, hints or moved keys. */
+    private val sample: KeyoraTheme? = null
 ) : View(context) {
 
-    private var theme = prefs.theme
+    private var theme = sample ?: prefs.theme
     private var shiftState = 0 // 0=off, 1=one, 2=caps
     private var symPage = 0    // 0=alpha, 1=sym1, 2=sym2, 3=number pad
     private var ctrlActive = false
@@ -128,7 +131,7 @@ class KeyoraKeyboardView(
 
     // Sideways there is no height to spare, so the keyboard stays at the bottom
     private val liftPx: Int
-        get() = if (resources.configuration.screenHeightDp < 480) 0 else dp(prefs.bottomLiftDp).toInt()
+        get() = if (sample != null || resources.configuration.screenHeightDp < 480) 0 else dp(prefs.bottomLiftDp).toInt()
 
     /** Space kept free below the last row for the system gesture bar. */
     val bottomClearPx: Int
@@ -267,7 +270,7 @@ class KeyoraKeyboardView(
     }
 
     fun refreshAppearance() {
-        theme = prefs.theme
+        theme = sample ?: prefs.theme
         restyle()
         rebuild()
         requestLayout()
@@ -351,7 +354,7 @@ class KeyoraKeyboardView(
     /** Your photo, decoded once at about the keyboard's size; reloaded only when the file changes. */
     private fun loadPhoto() {
         val file = java.io.File(context.filesDir, KeyoraPrefs.PHOTO_FILE)
-        if (!prefs.bgPhoto || !file.exists()) { photo = null; return }
+        if (sample != null || !prefs.bgPhoto || !file.exists()) { photo = null; return }
         if (photo != null && photoStamp == file.lastModified()) return
         photoStamp = file.lastModified()
         photo = runCatching { android.graphics.BitmapFactory.decodeFile(file.path) }.getOrNull()
@@ -414,7 +417,7 @@ class KeyoraKeyboardView(
         val fullW = w - padX * 2
         // Wide screens (landscape, tablets, foldables) split the letters for two thumbs; one-handed makes no sense there
         val split = symPage != NUMPAD && prefs.splitWide && resources.configuration.screenWidthDp >= SPLIT_MIN_DP
-        val hand = if (split) 0 else prefs.oneHand
+        val hand = if (split || sample != null) 0 else prefs.oneHand
         val usableW = if (hand == 0) fullW else fullW * 0.8f
         val sideW = fullW - usableW - keyGap
         val kx = if (hand == 2) padX + sideW + keyGap else padX
@@ -840,7 +843,7 @@ class KeyoraKeyboardView(
                 drawFitted(canvas, cell.label, cx, cy, size, cell.rect.width() - dp(6f), optical)
             }
         }
-        cell.topHint?.let {
+        if (sample == null) cell.topHint?.let {
             textPaint.typeface = labelFont
             textPaint.color = theme.keySub
             textPaint.textSize = dp(8.5f)
@@ -848,7 +851,7 @@ class KeyoraKeyboardView(
             canvas.drawText(it, scratch.right - dp(4.5f), scratch.top + dp(10.5f), textPaint)
             textPaint.textAlign = Paint.Align.CENTER
         }
-        cell.hint?.let {
+        if (sample == null) cell.hint?.let {
             textPaint.typeface = labelFont
             textPaint.color = if (ctrlActive) theme.accentText else theme.keySub
             textPaint.textSize = dp(8f)

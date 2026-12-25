@@ -24,7 +24,7 @@ class KeyDecor(private val density: Float) {
     private var plushShader: Shader? = null
     private fun dp(v: Float) = v * density
 
-    /** Behind everything: clouds, a web, a hex mesh, a ribbon, cotton paper grain, polka dots, doodles, or plush puffs. */
+    /** Behind everything: clouds, jamdani weave, rickshaw paint, mangrove roots, a ribbon, cotton paper grain, polka dots, doodles, or plush puffs. */
     fun backdrop(canvas: Canvas, kind: String?, w: Float, h: Float, ink: Int) {
         paint.style = Paint.Style.FILL
         paint.shader = null
@@ -51,32 +51,58 @@ class KeyDecor(private val density: Float) {
                 paint.color = ColorUtils.setAlphaComponent(Color.WHITE, 150)
                 for (i in 0 until n - 1) cloud(canvas, w * (i + 1f) / n, h * 0.55f + (i % 2) * dp(40f), dp(11f))
             }
-            "web" -> {
-                // Stealthy crimson corner webs + faint vertical silk threads along the top edge
-                paint.style = Paint.Style.STROKE
-                paint.strokeWidth = dp(1f)
-                paint.color = ColorUtils.setAlphaComponent(Color.parseColor("#D92638"), 78)
-                web(canvas, 0f, 0f, min(w, h) * 0.95f)
-                web(canvas, w, h, min(w, h) * 0.85f)
-                paint.color = ColorUtils.setAlphaComponent(Color.WHITE, 36)
-                paint.strokeWidth = dp(0.8f)
-                canvas.drawLine(w * 0.22f, 0f, w * 0.22f, dp(36f), paint)
-                canvas.drawLine(w * 0.72f, 0f, w * 0.72f, dp(28f), paint)
-            }
-            "hex" -> {
-                paint.style = Paint.Style.STROKE
-                paint.strokeWidth = dp(1f)
-                paint.color = ColorUtils.setAlphaComponent(ink, 38)
-                val r = dp(14f)
-                val dx = r * 1.732f
+            "jamdani" -> {
+                // Woven buti: staggered stepped diamonds with a gold knot, fainter behind the toolbar icons
+                val stepX = dp(30f)
+                val stepY = dp(19f)
                 var row = 0
-                var y = 0f
-                while (y < h + r) {
-                    var x = if (row % 2 == 0) 0f else dx / 2
-                    while (x < w + r) { hexagon(canvas, x, y, r); x += dx }
-                    y += r * 1.5f
+                var y = dp(4f)
+                while (y < h + stepY) {
+                    var x = if (row % 2 == 0) 0f else stepX / 2
+                    while (x < w + stepX) { buti(canvas, x, y, dp(8f), if (y < dp(46f)) 70 else 150); x += stepX }
+                    y += stepY
                     row++
                 }
+            }
+            "rickshaw" -> {
+                // Painted corner flowers under a bunting of scallops, like the hood of a rickshaw
+                val red = Color.parseColor("#D8432B")
+                val marigold = Color.parseColor("#F7BE3B")
+                val pink = Color.parseColor("#F28AA5")
+                paintedFlower(canvas, 0f, h, dp(40f), red, marigold)
+                paintedFlower(canvas, w, h, dp(40f), pink, red)
+                paintedFlower(canvas, 0f, h * 0.45f, dp(22f), marigold, red)
+                paintedFlower(canvas, w, h * 0.45f, dp(22f), marigold, red)
+                val n = (w / dp(20f)).toInt().coerceAtLeast(1)
+                val each = w / n
+                for (i in 0 until n) {
+                    paint.color = when (i % 3) { 0 -> red; 1 -> marigold; else -> pink }
+                    canvas.drawCircle(each * (i + 0.5f), 0f, each * 0.36f, paint)
+                }
+            }
+            "mangrove" -> {
+                // Trunks between the toolbar icons, standing on arched prop roots, with fireflies near the mud
+                paint.style = Paint.Style.STROKE
+                paint.strokeCap = Paint.Cap.ROUND
+                paint.color = ColorUtils.setAlphaComponent(Color.parseColor("#6FAE84"), 105)
+                val gap = w / 6
+                for (k in 0..6) {
+                    val x = gap * k
+                    val fork = h - dp(if (k % 2 == 0) 84f else 72f)
+                    paint.strokeWidth = dp(3f)
+                    canvas.drawLine(x, 0f, x, fork + dp(14f), paint)
+                    paint.strokeWidth = dp(1.8f)
+                    for (side in intArrayOf(-1, 1)) for (n in 1..3) {
+                        val reach = side * gap * 0.24f * n
+                        path.reset()
+                        path.moveTo(x, fork + dp(14f) - dp(9f) * n)
+                        path.cubicTo(x + reach * 0.7f, fork + dp(4f), x + reach, fork + dp(26f), x + reach * 1.08f, h)
+                        canvas.drawPath(path, paint)
+                    }
+                }
+                paint.style = Paint.Style.FILL
+                paint.color = ColorUtils.setAlphaComponent(Color.parseColor("#F0B94A"), 200)
+                for (k in 0..5) canvas.drawCircle(gap * (k + 0.5f), h - dp(20f + (k * 17) % 34), dp(1.7f), paint)
             }
             "ribbon" -> {
                 paint.color = ColorUtils.setAlphaComponent(ink, 70)
@@ -192,98 +218,33 @@ class KeyDecor(private val density: Float) {
         }
     }
 
-    /** Small stickers sitting on a few key corners, clear of the labels and any top-right [hinted] digits. */
-    fun stickers(canvas: Canvas, kind: String?, keys: List<RectF>, hinted: List<Boolean>? = null) {
+    /** Up to three small charms on key corners, all one size, clear of the letters and any top-right [hinted] digits. */
+    fun stickers(canvas: Canvas, kind: String?, keys: List<RectF>, hinted: List<Boolean>) {
+        val charms = CHARMS[kind] ?: return
         if (keys.size < 20) return
-        paint.style = Paint.Style.FILL
-        paint.shader = null
-        when (kind) {
-            "sweet" -> {
-                val spots = listOf(2 to "heart", 11 to "star", 16 to "flower", 7 to "bow", 23 to "heart", 26 to "flower", 14 to "star")
-                for ((i, what) in spots) {
-                    val r = keys.getOrNull(i) ?: continue
-                    val x = r.right - dp(2f)
-                    val y = r.top + dp(2f)
-                    when (what) {
-                        "heart" -> { paint.color = Color.parseColor("#FF8FB1"); heart(canvas, x, y, dp(6f)) }
-                        "star" -> { paint.color = Color.parseColor("#FFD45C"); star(canvas, x, y, dp(7f)) }
-                        "flower" -> flower(canvas, x, y, dp(6f))
-                        "bow" -> { paint.color = Color.parseColor("#F7A8C8"); bow(canvas, x, y, dp(8f)) }
-                    }
-                }
-            }
-            "clover" -> {
-                val spots = listOf(0 to "clover", 3 to "sparkle", 8 to "star", 10 to "clover", 15 to "sparkle", 17 to "clover", 21 to "star", 25 to "sparkle")
-                for ((i, what) in spots) {
-                    val r = keys.getOrNull(i) ?: continue
-                    val x = if (hinted?.getOrNull(i) == true) r.left + dp(5.5f) else r.right - dp(3.5f)
-                    val y = r.top + dp(4.5f)
-                    when (what) {
-                        "clover" -> { paint.color = Color.parseColor("#7BC96F"); clover(canvas, x, y, dp(4.4f)) }
-                        "sparkle" -> { paint.color = Color.WHITE; sparkle(canvas, x, y, dp(4.2f)) }
-                        "star" -> { paint.color = Color.parseColor("#FFE27A"); star(canvas, x, y, dp(4.2f)) }
-                    }
-                }
-            }
-            "doodle" -> {
-                val ink = Color.parseColor("#1F1C24")
-                val spots = listOf(2 to "heart", 8 to "sparkle", 11 to "moon", 14 to "flower", 19 to "star", 23 to "sparkle", 26 to "heart")
-                for ((i, what) in spots) {
-                    val r = keys.getOrNull(i) ?: continue
-                    val x = if (hinted?.getOrNull(i) == true) r.left + dp(5.8f) else r.right - dp(3.5f)
-                    val y = r.top + dp(4.2f)
-                    when (what) {
-                        "heart" -> outlinedHeart(canvas, x, y, dp(4f), Color.parseColor("#F7A8BE"), ink)
-                        "sparkle" -> outlinedSparkle(canvas, x, y, dp(4.6f), Color.parseColor("#B5DCF7"), ink)
-                        "moon" -> outlinedCrescent(canvas, x, y, dp(4.2f), Color.parseColor("#FFE48F"), ink)
-                        "star" -> outlinedStar(canvas, x, y, dp(4.4f), Color.parseColor("#FFE082"), ink)
-                        "flower" -> {
-                            flower(canvas, x, y, dp(4f))
-                            paint.style = Paint.Style.STROKE
-                            paint.strokeWidth = dp(0.75f)
-                            paint.color = ink
-                            canvas.drawCircle(x, y, dp(1.5f), paint)
-                            paint.style = Paint.Style.FILL
-                        }
-                    }
-                }
-            }
-            "plush" -> {
-                val charms = listOf("berry", "paw", "bow", "flower", "cherry", "fish", "bow", "paw", "flower", "berry")
-                for (i in keys.indices) {
-                    if (i % 3 != 0) continue
-                    val r = keys[i]
-                    // Sit neatly above the letter when hints are hidden; tuck top-left when hints are shown
-                    val x = if (hinted?.getOrNull(i) == true) r.left + dp(6.5f) else r.centerX()
-                    val y = r.top + dp(6f)
-                    when (charms[(i / 3) % charms.size]) {
-                        "berry" -> berry(canvas, x, y, dp(3.9f))
-                        "cherry" -> cherry(canvas, x, y, dp(3.7f))
-                        "paw" -> paw(canvas, x, y, dp(3.7f))
-                        "bow" -> { paint.color = Color.parseColor("#F59CB9"); bow(canvas, x, y, dp(4.6f)) }
-                        "flower" -> flower(canvas, x, y, dp(3.7f))
-                        "fish" -> fish(canvas, x, y, dp(4f))
-                    }
-                }
-            }
-            "web" -> {
-                // Original crimson arachnid emblems & silver silk glints on outer corners, clear of labels
-                val spots = listOf(1 to "spider", 8 to "glint", 18 to "spider", 24 to "mask", 10 to "glint")
-                for ((i, what) in spots) {
-                    val r = keys.getOrNull(i) ?: continue
-                    val x = if (hinted?.getOrNull(i) == true) r.left + dp(5.5f) else r.right - dp(4.5f)
-                    val y = r.top + dp(5.5f)
-                    when (what) {
-                        "spider" -> spiderEmblem(canvas, x, y, dp(4.8f), Color.parseColor("#D92638"))
-                        "mask" -> miniMaskBadge(canvas, x, y, dp(4.4f))
-                        "glint" -> {
-                            paint.style = Paint.Style.FILL
-                            paint.color = ColorUtils.setAlphaComponent(Color.WHITE, 145)
-                            sparkle(canvas, x, y, dp(3.4f))
-                        }
-                    }
-                }
-            }
+        val r = dp(4.4f)
+        for ((i, what) in charms) {
+            val key = keys.getOrNull(i) ?: continue
+            paint.style = Paint.Style.FILL
+            paint.shader = null
+            val x = if (hinted[i]) key.left + dp(6f) else key.right - dp(6f)
+            charm(canvas, what, x, key.top + dp(6f), r)
+        }
+    }
+
+    private fun charm(canvas: Canvas, what: String, x: Float, y: Float, r: Float) {
+        val ink = Color.parseColor("#1F1C24")
+        when (what) {
+            "heart" -> { paint.color = Color.parseColor("#FF8FB1"); heart(canvas, x, y, r) }
+            "star" -> { paint.color = Color.parseColor("#FFD45C"); star(canvas, x, y, r) }
+            "flower" -> flower(canvas, x, y, r)
+            "clover" -> { paint.color = Color.parseColor("#5FAF55"); clover(canvas, x, y, r) }
+            "berry" -> berry(canvas, x, y, r)
+            "paw" -> paw(canvas, x, y, r)
+            "bow" -> { paint.color = Color.parseColor("#F59CB9"); bow(canvas, x, y, r) }
+            "ink heart" -> outlinedHeart(canvas, x, y, r, Color.parseColor("#F7A8BE"), ink)
+            "ink moon" -> outlinedCrescent(canvas, x, y, r, Color.parseColor("#FFE48F"), ink)
+            "ink star" -> outlinedStar(canvas, x, y, r, Color.parseColor("#B5DCF7"), ink)
         }
     }
 
@@ -404,27 +365,6 @@ class KeyDecor(private val density: Float) {
                 canvas.drawLine(cx + s * 0.96f, cy + s * 0.02f, cx + s * 1.28f, cy - s * 0.06f, paint)
                 canvas.drawLine(cx + s * 0.96f, cy + s * 0.2f, cx + s * 1.28f, cy + s * 0.26f, paint)
             }
-            "web" -> {
-                // Original crimson masked silhouette with subtle web crosshairs and angular white eyes
-                paint.style = Paint.Style.FILL
-                paint.color = Color.parseColor("#C41E30")
-                canvas.drawOval(cx - s * 0.86f, cy - s * 0.9f, cx + s * 0.86f, cy + s * 0.9f, paint)
-                paint.style = Paint.Style.STROKE
-                paint.strokeWidth = dp(0.75f)
-                paint.color = ColorUtils.setAlphaComponent(Color.BLACK, 115)
-                canvas.drawLine(cx, cy - s * 0.9f, cx, cy + s * 0.9f, paint)
-                canvas.drawArc(cx - s * 0.86f, cy - s * 0.9f, cx + s * 0.86f, cy + s * 0.9f, 200f, 140f, false, paint)
-                canvas.drawLine(cx - s * 0.78f, cy - s * 0.25f, cx + s * 0.78f, cy - s * 0.25f, paint)
-                canvas.drawLine(cx - s * 0.72f, cy + s * 0.35f, cx + s * 0.72f, cy + s * 0.35f, paint)
-                // Crisp angular white hero eyes with dark rim
-                maskEyes(canvas, cx, cy - s * 0.05f, s * 0.95f)
-                // Subtle dangling silk strands flanking the emblem
-                paint.style = Paint.Style.STROKE
-                paint.strokeWidth = dp(0.8f)
-                paint.color = ColorUtils.setAlphaComponent(Color.WHITE, 90)
-                canvas.drawLine(cx - s * 1.8f, cy - s * 0.2f, cx - s * 1.3f, cy - s * 0.2f, paint)
-                canvas.drawLine(cx + s * 1.3f, cy - s * 0.2f, cx + s * 1.8f, cy - s * 0.2f, paint)
-            }
         }
     }
 
@@ -452,41 +392,6 @@ class KeyDecor(private val density: Float) {
         canvas.drawCircle(cx, cy - r * 0.15f, r, paint)
         canvas.drawCircle(cx + r, cy + r * 0.2f, r * 0.75f, paint)
         canvas.drawRoundRect(cx - r * 1.6f, cy + r * 0.1f, cx + r * 1.6f, cy + r * 0.95f, r * 0.4f, r * 0.4f, paint)
-    }
-
-    private fun web(canvas: Canvas, ox: Float, oy: Float, reach: Float) {
-        val spokes = 9
-        for (i in 0..spokes) {
-            val a = Math.toRadians(i * 360.0 / spokes)
-            canvas.drawLine(ox, oy, ox + reach * cos(a).toFloat(), oy + reach * sin(a).toFloat(), paint)
-        }
-        // Rings sag between spokes, like real silk
-        var ring = reach / 6
-        while (ring < reach) {
-            path.reset()
-            for (i in 0..spokes) {
-                val a = Math.toRadians(i * 360.0 / spokes)
-                val x = ox + ring * cos(a).toFloat()
-                val y = oy + ring * sin(a).toFloat()
-                if (i == 0) path.moveTo(x, y) else {
-                    val m = Math.toRadians((i - 0.5) * 360.0 / spokes)
-                    path.quadTo(ox + ring * 0.86f * cos(m).toFloat(), oy + ring * 0.86f * sin(m).toFloat(), x, y)
-                }
-            }
-            canvas.drawPath(path, paint)
-            ring += reach / 6
-        }
-    }
-
-    private fun hexagon(canvas: Canvas, cx: Float, cy: Float, r: Float) {
-        path.reset()
-        for (i in 0..6) {
-            val a = Math.toRadians(60.0 * i + 30)
-            val x = cx + r * cos(a).toFloat()
-            val y = cy + r * sin(a).toFloat()
-            if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
-        }
-        canvas.drawPath(path, paint)
     }
 
     private fun heart(canvas: Canvas, cx: Float, cy: Float, s: Float) {
@@ -585,18 +490,6 @@ class KeyDecor(private val density: Float) {
         canvas.drawOval(cx - r * 0.65f, cy - r * 0.85f, cx + r * 0.65f, cy - r * 0.35f, paint)
     }
 
-    private fun cherry(canvas: Canvas, cx: Float, cy: Float, r: Float) {
-        paint.style = Paint.Style.STROKE
-        paint.strokeWidth = dp(0.9f)
-        paint.color = Color.parseColor("#8BC285")
-        canvas.drawLine(cx - r * 0.45f, cy + r * 0.25f, cx, cy - r * 0.9f, paint)
-        canvas.drawLine(cx + r * 0.45f, cy + r * 0.3f, cx, cy - r * 0.9f, paint)
-        paint.style = Paint.Style.FILL
-        paint.color = Color.parseColor("#EA758D")
-        canvas.drawCircle(cx - r * 0.45f, cy + r * 0.35f, r * 0.48f, paint)
-        canvas.drawCircle(cx + r * 0.45f, cy + r * 0.4f, r * 0.48f, paint)
-    }
-
     private fun paw(canvas: Canvas, cx: Float, cy: Float, r: Float) {
         paint.color = Color.parseColor("#F5C375")
         canvas.drawOval(cx - r * 0.65f, cy - r * 0.1f, cx + r * 0.65f, cy + r * 0.72f, paint)
@@ -604,17 +497,6 @@ class KeyDecor(private val density: Float) {
         canvas.drawCircle(cx - r * 0.18f, cy - r * 0.65f, r * 0.28f, paint)
         canvas.drawCircle(cx + r * 0.28f, cy - r * 0.62f, r * 0.28f, paint)
         canvas.drawCircle(cx + r * 0.66f, cy - r * 0.32f, r * 0.26f, paint)
-    }
-
-    private fun fish(canvas: Canvas, cx: Float, cy: Float, r: Float) {
-        paint.color = Color.parseColor("#9CC8E8")
-        canvas.drawOval(cx - r * 0.8f, cy - r * 0.48f, cx + r * 0.48f, cy + r * 0.48f, paint)
-        path.reset()
-        path.moveTo(cx + r * 0.35f, cy)
-        path.lineTo(cx + r * 0.95f, cy - r * 0.45f)
-        path.lineTo(cx + r * 0.95f, cy + r * 0.45f)
-        path.close()
-        canvas.drawPath(path, paint)
     }
 
     private fun kittyHead(canvas: Canvas, cx: Float, cy: Float, s: Float) {
@@ -644,56 +526,39 @@ class KeyDecor(private val density: Float) {
         canvas.drawPath(path, paint)
     }
 
-    private fun spiderEmblem(canvas: Canvas, cx: Float, cy: Float, r: Float, color: Int) {
-        paint.shader = null
-        paint.style = Paint.Style.FILL
-        paint.color = color
-        canvas.drawOval(cx - r * 0.26f, cy - r * 0.42f, cx + r * 0.26f, cy - r * 0.04f, paint)
-        canvas.drawOval(cx - r * 0.34f, cy - r * 0.08f, cx + r * 0.34f, cy + r * 0.56f, paint)
+    /** One jamdani motif: a diamond outline, a smaller one inside and a gold knot. */
+    private fun buti(canvas: Canvas, cx: Float, cy: Float, r: Float, alpha: Int) {
         paint.style = Paint.Style.STROKE
-        paint.strokeWidth = dp(0.9f)
-        paint.strokeCap = Paint.Cap.ROUND
-        paint.strokeJoin = Paint.Join.ROUND
-        val legY = floatArrayOf(-0.22f, -0.04f, 0.14f, 0.34f)
-        val kneeY = floatArrayOf(-0.62f, -0.34f, 0.02f, 0.42f)
-        val tipY = floatArrayOf(-0.92f, -0.58f, 0.46f, 0.88f)
-        val kneeX = floatArrayOf(0.58f, 0.72f, 0.72f, 0.58f)
-        val tipX = floatArrayOf(0.46f, 0.92f, 0.9f, 0.48f)
-        for (side in intArrayOf(-1, 1)) {
-            for (i in 0..3) {
-                path.reset()
-                path.moveTo(cx + side * r * 0.2f, cy + r * legY[i])
-                path.lineTo(cx + side * r * kneeX[i], cy + r * kneeY[i])
-                path.lineTo(cx + side * r * tipX[i], cy + r * tipY[i])
-                canvas.drawPath(path, paint)
+        paint.strokeWidth = dp(1.1f)
+        paint.color = ColorUtils.setAlphaComponent(Color.parseColor("#D13A52"), alpha)
+        for (s in 0..1) {
+            val d = r * (1f - s * 0.45f)
+            path.reset()
+            path.moveTo(cx, cy - d)
+            path.lineTo(cx + d, cy)
+            path.lineTo(cx, cy + d)
+            path.lineTo(cx - d, cy)
+            path.close()
+            canvas.drawPath(path, paint)
+        }
+        paint.style = Paint.Style.FILL
+        paint.color = ColorUtils.setAlphaComponent(Color.parseColor("#E9B66B"), alpha)
+        canvas.drawCircle(cx, cy, dp(1.4f), paint)
+    }
+
+    private fun paintedFlower(canvas: Canvas, cx: Float, cy: Float, r: Float, outer: Int, inner: Int) {
+        for (ring in 0..1) {
+            val reach = if (ring == 0) r else r * 0.62f
+            paint.color = if (ring == 0) outer else inner
+            for (i in 0 until 12) {
+                canvas.save()
+                canvas.rotate(i * 30f + ring * 15f, cx, cy)
+                canvas.drawOval(cx - reach * 0.17f, cy - reach, cx + reach * 0.17f, cy, paint)
+                canvas.restore()
             }
         }
-    }
-
-    private fun miniMaskBadge(canvas: Canvas, cx: Float, cy: Float, r: Float) {
-        paint.shader = null
-        paint.style = Paint.Style.FILL
-        paint.color = Color.parseColor("#C41E30")
-        canvas.drawCircle(cx, cy, r, paint)
-        maskEyes(canvas, cx, cy, r * 1.15f)
-    }
-
-    private fun maskEyes(canvas: Canvas, cx: Float, cy: Float, s: Float) {
-        for (side in intArrayOf(-1, 1)) {
-            path.reset()
-            path.moveTo(cx + side * s * 0.16f, cy + s * 0.12f)
-            path.quadTo(cx + side * s * 0.2f, cy - s * 0.28f, cx + side * s * 0.66f, cy - s * 0.24f)
-            path.quadTo(cx + side * s * 0.64f, cy + s * 0.16f, cx + side * s * 0.16f, cy + s * 0.12f)
-            path.close()
-            paint.style = Paint.Style.FILL
-            paint.color = Color.WHITE
-            canvas.drawPath(path, paint)
-            paint.style = Paint.Style.STROKE
-            paint.strokeWidth = (s * 0.1f).coerceAtLeast(dp(0.65f))
-            paint.strokeJoin = Paint.Join.ROUND
-            paint.color = Color.parseColor("#111417")
-            canvas.drawPath(path, paint)
-        }
+        paint.color = Color.parseColor("#FFF3D6")
+        canvas.drawCircle(cx, cy, r * 0.2f, paint)
     }
 
     private fun bow(canvas: Canvas, cx: Float, cy: Float, s: Float) {
@@ -711,6 +576,14 @@ class KeyDecor(private val density: Float) {
     }
 
     companion object {
+        /** Which letter key (0 = Q) wears what, by theme decoration. Three at most, so they read as accents. */
+        val CHARMS: Map<String, List<Pair<Int, String>>> = mapOf(
+            "sweet" to listOf(2 to "heart", 14 to "star", 23 to "flower"),
+            "clover" to listOf(3 to "clover", 17 to "clover", 21 to "clover"),
+            "doodle" to listOf(8 to "ink heart", 11 to "ink moon", 23 to "ink star"),
+            "plush" to listOf(1 to "berry", 15 to "bow", 22 to "paw")
+        )
+
         /** Repeating velvet/fluff tile for plush pastel keycaps. */
         private fun plushGrain(density: Float): Shader {
             val size = (56 * density).toInt().coerceIn(48, 128)

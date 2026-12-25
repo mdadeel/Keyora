@@ -4,6 +4,8 @@ import android.content.Context
 import android.content.Intent
 import android.content.res.ColorStateList
 import android.content.res.Configuration
+import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
@@ -727,13 +729,44 @@ class KeyoraSettingsActivity : AppCompatActivity() {
     }
 
     /** The real keyboard, drawn with the current settings but not touchable. */
-    private fun keyboardPreview(): KeyoraKeyboardView {
+    private fun keyboardPreview(sample: KeyoraTheme? = null): KeyoraKeyboardView {
         // Never called in preview mode, so a do-nothing stand-in is enough
         val unused = java.lang.reflect.Proxy.newProxyInstance(classLoader, arrayOf(KeyoraKeyboardListener::class.java)) { _, _, _ -> null }
-        return KeyoraKeyboardView(this, prefs, unused as KeyoraKeyboardListener, preview = true).apply {
+        return KeyoraKeyboardView(this, prefs, unused as KeyoraKeyboardListener, preview = true, sample = sample).apply {
             clipToOutline = true
             background = rounded(bg, 14f)
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        }
+    }
+
+    /** Theme pictures already drawn, and the settings they were drawn with. */
+    private val thumbs = HashMap<String, Bitmap>()
+    private var thumbLook = ""
+
+    /** The real keyboard in [theme], drawn small at [width] pixels. */
+    private fun themeThumb(theme: KeyoraTheme, width: Int): Bitmap {
+        val full = resources.displayMetrics.run { minOf(widthPixels, heightPixels) }
+        val view = keyboardPreview(theme).apply {
+            measure(View.MeasureSpec.makeMeasureSpec(full, View.MeasureSpec.EXACTLY), View.MeasureSpec.UNSPECIFIED)
+            layout(0, 0, measuredWidth, measuredHeight)
+        }
+        val scale = width / full.toFloat()
+        return Bitmap.createBitmap(width, (view.measuredHeight * scale).toInt(), Bitmap.Config.ARGB_8888).also {
+            view.draw(Canvas(it).apply { scale(scale, scale) })
+        }
+    }
+
+    /** Fills the theme tiles one picture at a time while the page is idle, so scrolling stays smooth. */
+    private fun fillThumbs(tiles: List<Pair<KeyoraTheme, ImageView>>, width: Int) {
+        val look = with(prefs) { "$width $showNumberRow $keyHeightDp $themeCharms $avro $probhat $splitWide ${effectiveFontScale(this@KeyoraSettingsActivity)}" }
+        if (look != thumbLook) { thumbs.clear(); thumbLook = look }
+        val left = ArrayDeque(tiles)
+        android.os.Looper.myQueue().addIdleHandler {
+            val (theme, image) = left.removeFirstOrNull() ?: return@addIdleHandler false
+            // The page was closed or redrawn; the new one fills its own tiles
+            if (!image.isAttachedToWindow) return@addIdleHandler false
+            image.setImageBitmap(thumbs.getOrPut(theme.id) { themeThumb(theme, width) })
+            left.isNotEmpty()
         }
     }
 
@@ -746,7 +779,9 @@ class KeyoraSettingsActivity : AppCompatActivity() {
             addView(preview)
         })
 
-        val (darkThemes, lightThemes) = KeyoraThemes.ALL.partition { it.isDark }
+        // Two tiles a row, inside the page's and the tiles' own margins
+        val thumbW = (resources.displayMetrics.run { minOf(widthPixels, heightPixels) } - dp(72)) / 2
+        val thumbViews = mutableListOf<Pair<KeyoraTheme, ImageView>>()
         var followRow: View? = null
         val swatchCards = mutableListOf<Pair<String, LinearLayout>>()
 
@@ -761,6 +796,10 @@ class KeyoraSettingsActivity : AppCompatActivity() {
                 )
                 val check = v.findViewWithTag<TextView>("check")
                 check?.visibility = if (selected) View.VISIBLE else View.INVISIBLE
+                v.isSelected = selected
+                val sound = KeyoraThemes.byId(id).sound
+                v.findViewWithTag<TextView>("sound")?.visibility =
+                    if (selected && !(prefs.keySound && prefs.keySoundName == sound)) View.VISIBLE else View.GONE
             }
             preview.refreshAppearance()
         }
@@ -776,7 +815,7 @@ class KeyoraSettingsActivity : AppCompatActivity() {
         root.addView(card().apply {
             addView(sectionLabel("Your photo"))
             addView(TextView(context).apply {
-                text = "Put a picture of your own behind the keys. It works with any theme above; the theme gives the keys their colour."
+                text = "Put a picture of your own behind the keys. It works with any theme; the theme gives the keys their colour."
                 textSize = 12.5f
                 setTextColor(textMuted)
                 setPadding(dp(4), 0, dp(4), dp(8))
@@ -833,6 +872,13 @@ class KeyoraSettingsActivity : AppCompatActivity() {
             addView(choiceRow(KeyoraThemes.KEY_STYLES, { if (mine) prefs.customKeyStyle else -1 }) { i -> pick { prefs.customKeyStyle = i } }.first)
         })
 
+        // Every picture has the same shape, so measure once and keep the page from jumping as they arrive
+        val thumbH = keyboardPreview(KeyoraThemes.DAY).run {
+            val full = resources.displayMetrics.run { minOf(widthPixels, heightPixels) }
+            measure(View.MeasureSpec.makeMeasureSpec(full, View.MeasureSpec.EXACTLY), View.MeasureSpec.UNSPECIFIED)
+            measuredHeight * thumbW / full
+        }
+
         fun addThemeGrid(title: String, items: List<KeyoraTheme>) {
             root.addView(sectionLabel(title).apply { setPadding(dp(6), dp(6), dp(4), dp(8)) })
             val grid = GridLayout(this).apply {
@@ -854,53 +900,13 @@ class KeyoraSettingsActivity : AppCompatActivity() {
                         columnSpec = GridLayout.spec(GridLayout.UNDEFINED, 1f)
                         setMargins(dp(4), dp(4), dp(4), dp(4))
                     }
-                    // Mini keyboard swatch block
-                    addView(LinearLayout(context).apply {
-                        orientation = LinearLayout.VERTICAL
-                        background = rounded(theme.bg, 10f, theme.divider, 1f).apply { colors = theme.bgColors }
-                        setPadding(dp(7), dp(8), dp(7), dp(7))
-                        layoutParams = LinearLayout.LayoutParams(
-                            ViewGroup.LayoutParams.MATCH_PARENT,
-                            dp(56)
-                        ).apply { bottomMargin = dp(8) }
-                        addView(LinearLayout(context).apply {
-                            orientation = LinearLayout.HORIZONTAL
-                            layoutParams = LinearLayout.LayoutParams(
-                                ViewGroup.LayoutParams.MATCH_PARENT,
-                                dp(16)
-                            ).apply { bottomMargin = dp(5) }
-                            repeat(5) {
-                                addView(View(context).apply {
-                                    background = rounded(theme.keyBg, 4f, theme.keyBorder, 0.7f)
-                                    layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f).apply {
-                                        if (it < 4) rightMargin = dp(3)
-                                    }
-                                })
-                            }
-                        })
-                        addView(LinearLayout(context).apply {
-                            orientation = LinearLayout.HORIZONTAL
-                            layoutParams = LinearLayout.LayoutParams(
-                                ViewGroup.LayoutParams.MATCH_PARENT,
-                                dp(16)
-                            )
-                            addView(View(context).apply {
-                                background = rounded(theme.keyFnBg, 4f)
-                                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1.2f).apply {
-                                    rightMargin = dp(3)
-                                }
-                            })
-                            addView(View(context).apply {
-                                background = rounded(theme.keyBg, 4f)
-                                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 3f).apply {
-                                    rightMargin = dp(3)
-                                }
-                            })
-                            addView(View(context).apply {
-                                background = rounded(theme.accent, 4f)
-                                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1.4f)
-                            })
-                        })
+                    addView(ImageView(context).apply {
+                        // The theme's own colour until its picture is drawn
+                        background = rounded(theme.bg, 10f)
+                        clipToOutline = true
+                        adjustViewBounds = true
+                        thumbViews += theme to this
+                        layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, thumbH).apply { bottomMargin = dp(8) }
                     })
                     // Label + checkmark row
                     addView(LinearLayout(context).apply {
@@ -921,6 +927,23 @@ class KeyoraSettingsActivity : AppCompatActivity() {
                             setTextColor(accentInk)
                         })
                     })
+                    theme.sound?.let { sound ->
+                        addView(TextView(context).apply {
+                            tag = "sound"
+                            text = "Use ${KeyFeedback.SOUNDS.getValue(sound)} sound"
+                            textSize = 12.5f
+                            typeface = KeyoraType.of(context, 600)
+                            setTextColor(accentInk)
+                            gravity = Gravity.CENTER_VERTICAL
+                            minHeight = dp(44)
+                            setOnClickListener {
+                                prefs.keySound = true
+                                prefs.keySoundName = sound
+                                feedback.preview()
+                                refreshSelection()
+                            }
+                        })
+                    }
                     setOnClickListener {
                         if (prefs.themeId == KeyoraThemes.AUTO) followRow?.performClick()
                         prefs.themeId = theme.id
@@ -933,9 +956,9 @@ class KeyoraSettingsActivity : AppCompatActivity() {
             root.addView(grid)
         }
 
-        addThemeGrid("Light", lightThemes)
-        addThemeGrid("Dark", darkThemes)
+        KeyoraThemes.GROUPS.forEach { (title, ids) -> addThemeGrid(title, ids.map(KeyoraThemes::byId)) }
         refreshSelection()
+        root.post { fillThumbs(thumbViews, thumbW) }
     }
 
     // ===== Route 3: PREFERENCES =====

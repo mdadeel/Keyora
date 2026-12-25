@@ -3,7 +3,11 @@
 ## Unreleased
 
 - Three new themes: Clover Jelly, Comic Doodle and Plush Pink (33 in total).
-- Crimson Web and Bubblegum redesigned.
+- Bubblegum redesigned.
+- Jamdani, Rickshaw and Sundarban replace Crimson Web, Arc Armor and Steel Sovereign. If you used one of those, you get its replacement.
+- The theme picker shows the real keyboard in each theme, sorted into five groups.
+- Calmer charms: three at most, all one size.
+- Paper, Terminal and Padma offer a key sound that suits them.
 - Sound & vibration page: four new key sounds, a volume, and light, medium or strong vibration.
 - New switches: word suggestions, learning, key popup, calculator, copied item on the strip, theme charms and hold time.
 - Quiet AI shows the exact text before sending it, and won't replace text that changed in the meantime.

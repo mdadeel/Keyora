@@ -28,7 +28,7 @@ Get the APK from **[Releases](https://github.com/mdadeel/Keyora/releases/latest)
 | **Swipe typing** | Slide across letters for English, Banglish and your own words. One delete takes back the whole word. |
 | **Learns you, privately** | Your most used words and word pairs stay in one small file on your phone. You can see and delete them in settings. |
 | **Visual clipboard** | Text, links and photos you copy, with pins, search and filters. One-time codes are skipped. |
-| **33 themes + your own** | Clover Jelly, Comic Doodle, Plush Pink, Bubblegum, Crimson Web, Liquid Glass, Candy Pastel, Shapla, Padma… or build one, or put your own photo behind the keys. |
+| **33 themes + your own** | Clover Jelly, Comic Doodle, Plush Pink, Bubblegum, Liquid Glass, Shapla, Padma, Jamdani, Rickshaw, Sundarban… or build one, or put your own photo behind the keys. |
 | **Emoji suggestions** | Type `love` and ❤️ waits on the strip; Banglish too (`hasi` 😂, `cha` ☕). All 1,914 Unicode 17 emojis, with skin tones. |
 | **Fits your hands** | One-handed mode, split keys in landscape and on tablets, adjustable height and position. |
 

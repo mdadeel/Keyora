@@ -7,6 +7,8 @@ import com.keyora.ime.features.InlineCalc
 import com.keyora.ime.features.KeyFeedback
 import com.keyora.ime.features.TextRules
 import com.keyora.ime.features.WordSuggestions
+import com.keyora.ime.theme.KeyoraThemes
+import com.keyora.ime.ui.KeyDecor
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -23,6 +25,31 @@ class FeaturesTest {
 
     @Test fun everyKeyoraSoundIsBundled() =
         assertEquals(KeyFeedback.SOUNDS.keys - KeyFeedback.PHONE, File("src/main/assets/sounds").list()!!.map { it.removeSuffix(".wav") }.toSet())
+
+    @Test fun everyThemeIsInOneGroup() =
+        assertEquals(KeyoraThemes.ALL.map { it.id }.sorted(), KeyoraThemes.GROUPS.flatMap { it.second }.sorted())
+
+    @Test fun suggestedSoundsExist() =
+        assertTrue(KeyoraThemes.ALL.mapNotNull { it.sound }.let { it.isNotEmpty() && KeyFeedback.SOUNDS.keys.containsAll(it) })
+
+    @Test fun charmsStayFew() = assertTrue(KeyDecor.CHARMS.values.all { it.size <= 3 })
+
+    @Test fun newThemesAreReadable() {
+        fun channels(c: Int) = listOf(c shr 16 and 255, c shr 8 and 255, c and 255).map { it / 255.0 }
+        /** [c] as seen on top of [under]. */
+        fun over(c: Int, under: List<Double>) = (c ushr 24).div(255.0).let { a -> channels(c).zip(under) { x, y -> x * a + y * (1 - a) } }
+        fun light(c: List<Double>) = c.map { if (it <= 0.04045) it / 12.92 else Math.pow((it + 0.055) / 1.055, 2.4) }.let { (r, g, b) -> 0.2126 * r + 0.7152 * g + 0.0722 * b }
+        fun contrast(a: List<Double>, b: List<Double>) = listOf(light(a), light(b)).sorted().let { (lo, hi) -> (hi + 0.05) / (lo + 0.05) }
+        for (id in listOf("crimson-web", "arc-armor", "steel-sovereign")) {
+            val t = KeyoraThemes.byId(id)
+            assertEquals(id, t.id)
+            for (bg in listOf(t.bg, t.bg2).map(::channels)) {
+                // Letters on every kind of key, and toolbar icons straight on the background
+                for (face in listOf(over(t.keyBg, bg), over(t.keyFnBg, bg), bg)) assertTrue("$id letters", contrast(over(t.keyText, face), face) >= 4.5)
+                assertTrue("$id accent", contrast(channels(t.accentFg), channels(t.accent)) >= 4.5)
+            }
+        }
+    }
 
     @Test fun fixesCommonSlips() {
         val cases = mapOf(
