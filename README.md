@@ -11,10 +11,10 @@
 [![License: GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-blue)](LICENSE)
 
 <p align="center">
-  <img src="docs/screenshots/keyboard-clover-jelly.png" width="24%" alt="Keyora keyboard in the Clover Jelly theme, translucent mint glass keys with clover charms">
-  <img src="docs/screenshots/keyboard-comic-doodle.png" width="24%" alt="Keyora keyboard in the Comic Doodle theme, hand-inked dashed outlines on dot-grid paper">
-  <img src="docs/screenshots/keyboard-plush-pink.png" width="24%" alt="Keyora keyboard in the Plush Pink theme, soft velvety pastel keys with tiny charms and a kitty spacebar">
-  <img src="docs/screenshots/keyboard-bubblegum.png" width="24%" alt="Keyora keyboard in the Bubblegum theme, glossy candy-pink jelly keys with a smiling spacebar">
+  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/1.png" width="24%" alt="Typing Kemon ach in the Rickshaw theme, with acho suggested above the keys">
+  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/2.png" width="24%" alt="Typing আমি বাংলায় লিখি with Avro phonetic in the Jamdani theme">
+  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/3.png" width="24%" alt="Keys from five of the 33 themes: Neon Tokyo, Shapla, Sundarban, Bubblegum and Comic Doodle">
+  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/5.png" width="24%" alt="The clipboard panel in the Clover Jelly theme, with saved text, a link and a photo">
 </p>
 
 ## Download
