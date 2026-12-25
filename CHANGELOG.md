@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.1.0
 
 - Three new themes: Clover Jelly, Comic Doodle and Plush Pink (33 in total).
 - Bubblegum redesigned.
