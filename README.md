@@ -21,6 +21,8 @@
 
 Get the APK from **[Releases](https://github.com/mdadeel/Keyora/releases/latest)**, install it, open **Keyora**, and follow the two setup steps (turn it on, then pick it as your keyboard).
 
+Already installed? Go to **Settings → About → Check for updates** to download the newest version inside Keyora and open Android's installer.
+
 ## Why Keyora
 
 | | What you get |
@@ -29,7 +31,7 @@ Get the APK from **[Releases](https://github.com/mdadeel/Keyora/releases/latest)
 | **বাংলা two ways** | **Avro phonetic**: type `ami`, get আমি. **Probhat**: Bangla letters on the keys. Hold the space bar to switch languages. |
 | **Swipe typing** | Slide across letters for English, Banglish and your own words. One delete takes back the whole word. |
 | **Learns you, privately** | Your most used words and word pairs stay in one small file on your phone. You can see and delete them in settings. |
-| **Visual clipboard** | Text, links and photos you copy, with pins, search and filters. One-time codes are skipped. |
+| **Visual clipboard** | Text, links and photos you copy, with pins, search and filters. One-time codes aren't saved. |
 | **33 themes + your own** | Clover Jelly, Comic Doodle, Plush Pink, Bubblegum, Liquid Glass, Shapla, Padma, Jamdani, Rickshaw, Sundarban… or build one, or put your own photo behind the keys. |
 | **Emoji suggestions** | Type `love` and ❤️ waits on the strip; Banglish too (`hasi` 😂, `cha` ☕). All 1,914 Unicode 17 emojis, with skin tones. |
 | **Fits your hands** | One-handed mode, split keys in landscape and on tablets, adjustable height and position. |
@@ -55,7 +57,8 @@ Get the APK from **[Releases](https://github.com/mdadeel/Keyora/releases/latest)
 **Clipboard**
 - Text, links and photos. Tap to paste, hold to pin or delete.
 - Filter (Photos, Links, Text, Pinned) and search.
-- A freshly copied item shows on the strip for one-tap pasting.
+- A freshly copied item shows on the strip once for one-tap pasting, and doesn't come back after a refresh, field switch or keyboard restart.
+- One-time codes — bare 4–8 digit codes or ones labelled Code, OTP, PIN, passcode or verification — are offered on the strip but never saved.
 
 **Looks and comfort**
 - Themes with gradients, glass keys, a colour per key, stickers and patterns.
@@ -64,6 +67,8 @@ Get the APK from **[Releases](https://github.com/mdadeel/Keyora/releases/latest)
 - Spring-back keys, popups that grow from their key, and panels that rise in.
 - Four key sounds of Keyora's own, with a volume, and light, medium or strong vibration.
 - One-handed mode and split keys.
+- Adjust mode shows a guide: drag the keyboard up or down to move it, sideways to dock it, and pinch with two fingers to resize it.
+- The live theme preview stays pinned above the theme list while you browse.
 
 **Backup**
 - One file with your settings, shortcuts and learned words. Clipboard text is included only if you choose.
@@ -99,6 +104,9 @@ Yes. It's on by default and works for English, Banglish and your own words. Turn
 
 **Can I use my own picture as the keyboard background?**
 Yes. Go to Settings → Theme → Your photo.
+
+**How do I update Keyora?**
+Go to **Settings → About → Check for updates**. If a newer version is out, tap **Download & install**. Android asks you to allow installs from Keyora the first time, then shows its installer for you to confirm. You can also turn on **Notify me about updates** to hear about new releases once a day.
 
 **Which Android versions are supported?**
 Android 8.0 (API 26) and newer.
