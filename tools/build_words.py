@@ -111,6 +111,12 @@ def swaps(word):
     return {word[:i] + word[i + 1] + word[i] + word[i + 2:] for i in range(len(word) - 1)}
 
 
+def is_stuck(latin, english):
+    """An English word with a Bangla ending, like "companyir": fine to type, but clutter when offered."""
+    return latin not in NOT_STUCK and english.get(latin, ("", 0))[1] < 100 and any(
+        len(latin) - len(end) >= 5 and latin.endswith(end) and english.get(latin[:-len(end)], ("", 0))[1] >= 100 for end in ENDINGS)
+
+
 def sentences(path):
     for line in bz2.open(path, "rt", encoding="utf-8"):
         yield line.rstrip("\n").split("\t")[2]
@@ -186,7 +192,7 @@ def main(src, assets):
             else:
                 weight = max(1, round(30 * scale[word]))
             best[s] = (value, weight, word)
-    romanized = [f"{s}\t{w}\t{b}" for s, (_, w, b) in sorted(best.items())]
+    romanized = [f"{s}\t{0 if w > 0 and is_stuck(s, english) else w}\t{b}" for s, (_, w, b) in sorted(best.items())]
 
     # How each Bangla word is best written in Latin letters: the hand-kept list first
     by_hand = {w: int(n) for w, n in re.findall(r"^([a-z]+)\t(\d+)", open(f"{assets}/banglish.txt", encoding="utf-8").read(), re.M)}
@@ -219,6 +225,10 @@ def main(src, assets):
             f.write("\n".join(lines))
         print(name, len(lines))
 
+
+ENDINGS = "er der ke te ir ta ti r e gulo guli ra re tar tir ter y o".split()
+# Real Bangla that only looks like one
+NOT_STUCK = set("benche bertho charte marche nicher porche ranger shaper shorto singher singho".split())
 
 # Real words, so they are left alone, but never offered
 BLOCKED = set(map(norm, """চোদ চুদ চোদা চুদি মাগি মাগী খানকি খানকির বেশ্যা মাদারচোদ বাইনচোদ বানচোদ বোকাচোদা গুদ ভোদা ধোন বাড়া

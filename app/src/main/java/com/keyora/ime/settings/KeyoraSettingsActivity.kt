@@ -19,6 +19,7 @@ import android.text.Editable
 import android.text.InputType
 import android.text.TextUtils
 import android.text.TextWatcher
+import android.util.Log
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -45,7 +46,9 @@ import com.keyora.ime.R
 import com.keyora.ime.ai.ByokAiClient
 import com.keyora.ime.data.ClipboardVaultDb
 import com.keyora.ime.data.Backup
+import com.keyora.ime.data.WordLists
 import com.keyora.ime.features.KeyFeedback
+import com.keyora.ime.features.Languages
 import com.keyora.ime.features.UserModel
 import androidx.activity.result.contract.ActivityResultContracts
 import com.keyora.ime.theme.KeyoraPrefs
@@ -74,6 +77,7 @@ enum class SettingsRoute(val key: String) {
     THEME("theme"),
     PREFERENCES("preferences"),
     TYPING("typing"),
+    LANGUAGES("languages"),
     WORDS("words"),
     FEEDBACK("feedback"),
     VAULT("vault"),
@@ -379,6 +383,7 @@ class KeyoraSettingsActivity : AppCompatActivity() {
                     SettingsRoute.HOME -> buildHomeRoute(content)
                     SettingsRoute.PREFERENCES -> buildPreferencesRoute(content)
                     SettingsRoute.TYPING -> buildTypingRoute(content)
+                    SettingsRoute.LANGUAGES -> buildLanguagesRoute(content)
                     SettingsRoute.WORDS -> buildWordsRoute(content)
                     SettingsRoute.FEEDBACK -> buildFeedbackRoute(content)
                     SettingsRoute.VAULT -> buildVaultRoute(content)
@@ -403,6 +408,7 @@ class KeyoraSettingsActivity : AppCompatActivity() {
         SettingsRoute.THEME -> "Theme"
         SettingsRoute.PREFERENCES -> "Layout"
         SettingsRoute.TYPING -> "Typing"
+        SettingsRoute.LANGUAGES -> "Languages"
         SettingsRoute.WORDS -> "Your words"
         SettingsRoute.FEEDBACK -> "Sound & vibration"
         SettingsRoute.VAULT -> "Clipboard"
@@ -749,12 +755,12 @@ class KeyoraSettingsActivity : AppCompatActivity() {
         val typingStatus = buildList {
             add(if (prefs.autoCorrect) "Autocorrect on" else "Autocorrect off")
             add(if (prefs.glideTyping) "Swipe on" else "Swipe off")
-            add(prefs.latinLayout.uppercase())
         }.joinToString(" · ")
         val rows = listOf(
             Triple("theme", SettingsRoute.THEME, if (prefs.themeId == KeyoraThemes.AUTO) "Follows your phone" else prefs.theme.name),
             Triple("num_row", SettingsRoute.PREFERENCES, if (prefs.showNumberRow) "Number row on" else "Number row off"),
             Triple("edit_pad", SettingsRoute.TYPING, typingStatus),
+            Triple("avro", SettingsRoute.LANGUAGES, prefs.languages.joinToString(" · ") { Languages.name(this, it) }),
             Triple("words", SettingsRoute.WORDS, UserModel.shared(this).learned().size.let { if (prefs.learnWords) "$it learned" else "Learning off, $it kept" }),
             Triple("sound", SettingsRoute.FEEDBACK, listOf(
                 if (prefs.keySound) KeyFeedback.SOUNDS.getValue(prefs.keySoundName) + " sound" else "Sound off",
@@ -838,7 +844,7 @@ class KeyoraSettingsActivity : AppCompatActivity() {
 
     /** Fills the theme tiles one picture at a time while the page is idle, so scrolling stays smooth. */
     private fun fillThumbs(tiles: List<Pair<KeyoraTheme, ImageView>>, width: Int) {
-        val look = with(prefs) { "$width $showNumberRow $keyHeightDp $themeCharms $avro $probhat $splitWide ${effectiveFontScale(this@KeyoraSettingsActivity)}" }
+        val look = with(prefs) { "$width $showNumberRow $keyHeightDp $themeCharms $language $languages $probhat $splitWide ${effectiveFontScale(this@KeyoraSettingsActivity)}" }
         if (look != thumbLook) { thumbs.clear(); thumbLook = look }
         val left = ArrayDeque(tiles)
         android.os.Looper.myQueue().addIdleHandler {
@@ -1166,30 +1172,6 @@ class KeyoraSettingsActivity : AppCompatActivity() {
         })
 
         root.addView(card().apply {
-            addView(sectionLabel("Languages"))
-            addView(makeToggleRow("Banglish", "Suggest Banglish words and never “fix” them into English", prefs.banglish) {
-                prefs.banglish = it
-                UserModel.applyPacks(this@KeyoraSettingsActivity, it)
-            })
-            addView(fullDivider())
-            addView(makeToggleRow("বাংলা", "Swipe the space bar left or right to switch between English and বাংলা", prefs.avro) { prefs.avro = it })
-            addView(fullDivider())
-            addView(makeToggleRow("Probhat keys", "Bangla letters on the keys. Off: Avro phonetic, type ami for আমি", prefs.probhat) { prefs.probhat = it })
-            addView(fullDivider())
-            addView(actionRow("Letter layout: ${prefs.latinLayout.uppercase()}", true) {
-                val options = KeyoraPrefs.LATIN_LAYOUTS
-                AlertDialog.Builder(this@KeyoraSettingsActivity)
-                    .setTitle("Letter layout")
-                    .setSingleChoiceItems(options.map { it.uppercase() }.toTypedArray(), options.indexOf(prefs.latinLayout)) { d, i ->
-                        prefs.latinLayout = options[i]
-                        d.dismiss()
-                        renderRoute()
-                    }
-                    .show()
-            })
-        })
-
-        root.addView(card().apply {
             val shortcuts = prefs.textShortcuts
             addView(sectionLabel("Text shortcuts (${shortcuts.size})"))
             addView(TextView(context).apply {
@@ -1247,7 +1229,8 @@ class KeyoraSettingsActivity : AppCompatActivity() {
             addView(sectionLabel("Gestures"))
             val rows = listOf(
                 "Hold a key" to "Accents, numbers and symbols. Z, X, C, V and A also offer undo, cut, copy, paste and select all",
-                "Spacebar drag" to "Slide left or right to move the cursor smoothly",
+                "Spacebar slide" to "Slide left or right to move the cursor",
+                "Hold the spacebar, then slide" to "Switches language. The next one glides in as you slide",
                 "Backspace drag" to "Slide left from backspace to select letter by letter, slide back to select less, lift to delete",
                 "Hold a suggestion" to "Forgets a word Keyora learned, like a typo that keeps coming back"
             )
@@ -1274,6 +1257,157 @@ class KeyoraSettingsActivity : AppCompatActivity() {
     }
 
     // ===== YOUR WORDS =====
+
+    // ===== Route: LANGUAGES =====
+
+    /** The language whose word list is being downloaded. */
+    private var adding: String? = null
+
+    private fun buildLanguagesRoute(root: LinearLayout) {
+        fun note(words: String) = TextView(this).apply {
+            text = words
+            textSize = 12.5f
+            setTextColor(textMuted)
+            setPadding(dp(4), 0, dp(4), dp(8))
+        }
+        val picked = prefs.languages
+        root.addView(card().apply {
+            addView(sectionLabel("Your languages"))
+            if (picked.size > 1) addView(note("Hold the space bar, then swipe left or right to switch."))
+            picked.forEachIndexed { i, code ->
+                if (i > 0) addView(fullDivider())
+                val language = Languages.of(context, code)
+                val missing = language != null && !WordLists.has(context, language)
+                addView(when {
+                    missing && adding == code -> languageRow(Languages.name(context, code), "Word list missing", "Adding…", null)
+                    missing -> languageRow(Languages.name(context, code), "Word list missing", "Download") { addLanguage(code) }
+                    else -> languageRow(Languages.name(context, code), if (language == null) builtIn(code) else "On this phone, works offline", "Remove", if (picked.size > 1) ({ removeLanguage(code) }) else null)
+                })
+            }
+        })
+
+        root.addView(card().apply {
+            addView(sectionLabel("Letters"))
+            addView(actionRow("Letter layout", true) { pickLayoutLanguage() })
+            addView(fullDivider())
+            addView(makeToggleRow("Probhat keys", "Bangla letters on the keys. Off: Avro phonetic, type ami for আমি", prefs.probhat) { prefs.probhat = it })
+        })
+
+        root.addView(card().apply {
+            addView(sectionLabel("Add a language"))
+            addView(note("Keyora downloads its word list from GitHub once, then it works offline. These languages are in beta: tell us on GitHub what reads wrong."))
+            val rest = listOf("en", "banglish", "bn").map { Triple(it, Languages.name(context, it), builtIn(it)) } +
+                Languages.all(context).map { Triple(it.code, it.name, "${it.english} · ${it.bytes / 1000} KB") }
+            rest.filter { it.first !in picked }.forEachIndexed { i, (code, name, detail) ->
+                if (i > 0) addView(fullDivider())
+                addView(if (adding == code) languageRow(name, detail, "Adding…", null) else languageRow(name, detail, "Add") { addLanguage(code) })
+            }
+        })
+    }
+
+    private fun builtIn(code: String) = if (code == "banglish") "Bangla in English letters · Built in" else "Built in"
+
+    private fun languageRow(name: String, detail: String, action: String, onTap: (() -> Unit)?) = LinearLayout(this).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+        setPadding(dp(4), dp(10), dp(4), dp(10))
+        contentDescription = if (action == "Adding…" || onTap != null) "$action $name, $detail" else "$name, $detail"
+        isFocusable = true
+        addView(LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+            addView(TextView(context).apply { text = name; textSize = 14.5f; setTextColor(textMain) })
+            addView(TextView(context).apply { text = detail; textSize = 12f; setTextColor(textMuted); setPadding(0, dp(2), 0, 0) })
+        })
+        if (onTap != null || action == "Adding…") addView(TextView(context).apply {
+            text = action
+            textSize = 14f
+            typeface = KeyoraType.of(context, 600)
+            setTextColor(if (action == "Remove" || onTap == null) textMuted else accentInk)
+            setPadding(dp(12), dp(6), 0, dp(6))
+        })
+        onTap?.let { tap -> setOnClickListener { tap() } }
+    }
+
+    private fun addLanguage(code: String) {
+        if (adding != null) return
+        if (code !in prefs.languages && prefs.languages.size >= KeyoraPrefs.MAX_LANGUAGES) {
+            Toast.makeText(this, "Up to ${KeyoraPrefs.MAX_LANGUAGES} languages. Remove one first", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val language = Languages.of(this, code)
+        if (language == null || WordLists.has(this, language)) return languageAdded(code)
+        adding = code
+        redrawLanguages()
+        lifecycleScope.launch {
+            val result = withContext(Dispatchers.IO) { WordLists.download(applicationContext, language) }
+            adding = null
+            result.onSuccess { languageAdded(code) }.onFailure {
+                Log.w("Keyora", "Couldn't download $code", it)
+                redrawLanguages()
+                val why = if (it is java.io.IOException) "Connect to the internet to add ${language.name}" else "${language.name} didn't download. Try again later"
+                Toast.makeText(this@KeyoraSettingsActivity, why, Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+
+    private fun languageAdded(code: String) {
+        prefs.languages = (prefs.languages + code).distinct()
+        UserModel.applyPacks(this, prefs.banglish)
+        redrawLanguages()
+        Toast.makeText(this, "${Languages.name(this, code)} added", Toast.LENGTH_SHORT).show()
+    }
+
+    private fun removeLanguage(code: String) {
+        val language = Languages.of(this, code)
+        val name = Languages.name(this, code)
+        AlertDialog.Builder(this)
+            .setTitle("Remove $name?")
+            .setMessage(if (language == null) "You can add it back any time." else "Its word list is deleted from this phone. Words Keyora learned from you stay, and you can add it back any time.")
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Remove") { _, _ ->
+                prefs.languages = prefs.languages - code
+                UserModel.applyPacks(this, prefs.banglish)
+                language?.let { WordLists.remove(this, it) }
+                redrawLanguages()
+            }
+            .show()
+    }
+
+    /** Shows the page again without losing the place in it. */
+    private fun redrawLanguages() {
+        if (currentRoute != SettingsRoute.LANGUAGES) return
+        val y = pageScroll()?.scrollY ?: 0
+        renderRoute()
+        pageScroll()?.let { it.post { it.scrollTo(0, y) } }
+    }
+
+    private fun pageScroll(): ScrollView? =
+        (hostContainer.getChildAt(0) as? ViewGroup)?.let { page -> (0 until page.childCount).firstNotNullOfOrNull { page.getChildAt(it) as? ScrollView } }
+
+    private fun pickLayoutLanguage() {
+        // Banglish and Avro type on the English letters
+        val codes = prefs.languages.map { if (Languages.of(this, it) == null) "en" else it }.distinct()
+        if (codes.size == 1) return pickLayout(codes[0])
+        AlertDialog.Builder(this)
+            .setTitle("Letter layout for")
+            .setItems(codes.map { "${Languages.name(this, it)}: ${layoutName(prefs.layoutOf(Languages.of(this, it)))}" }.toTypedArray()) { _, i -> pickLayout(codes[i]) }
+            .show()
+    }
+
+    private fun pickLayout(code: String) {
+        val language = Languages.of(this, code)
+        val options = (listOfNotNull(language?.layout) + KeyoraPrefs.LATIN_LAYOUTS).distinct()
+        AlertDialog.Builder(this)
+            .setTitle("${Languages.name(this, code)} letters")
+            .setSingleChoiceItems(options.map(::layoutName).toTypedArray(), options.indexOf(prefs.layoutOf(language))) { d, i ->
+                prefs.setLayout(language, options[i])
+                d.dismiss()
+            }
+            .show()
+    }
+
+    private fun layoutName(layout: String) = if (layout in KeyoraPrefs.LATIN_LAYOUTS) layout.uppercase() else layout.replaceFirstChar(Char::uppercaseChar)
 
     private fun buildWordsRoute(root: LinearLayout) {
         val model = UserModel.shared(this)
@@ -1955,8 +2089,8 @@ class KeyoraSettingsActivity : AppCompatActivity() {
                     prefs.doubleSpacePeriod = true
                     prefs.emojiSuggestions = true
                     prefs.glideTyping = true
-                    prefs.banglish = true
-                    prefs.avro = false
+                    prefs.languages = listOf("en", "banglish", "bn")
+                    prefs.language = "en"
                     prefs.probhat = false
                     prefs.latinLayout = "qwerty"
                     prefs.keySound = false

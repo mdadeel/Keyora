@@ -44,7 +44,7 @@ interface DrawerActions {
     fun onAdjust()
     fun onClose()
     fun onVoiceInput()
-    fun onToggleAvro()
+    fun onSwitchLanguage(step: Int)
 }
 
 /** Panels that open over the keyboard: tools, clipboard, emoji, text editing and Quiet AI. */
@@ -272,7 +272,7 @@ class KeyoraDrawerOverlay(
                 }
                 "avro" -> {
                     actions.onClose()
-                    actions.onToggleAvro()
+                    actions.onSwitchLanguage(1)
                 }
                 "edit_pad" -> show(DrawerType.EDIT_PAD)
                 "emoji" -> show(DrawerType.EMOJI)

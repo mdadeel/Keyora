@@ -1,0 +1,34 @@
+# Languages in Latin letters besides English, which is built in. Tab-separated:
+# code, own name, English name, voice typing tag, letter layout, its own letters in the order holding a key offers them,
+# then filled in by tools/build_langs.py: words that begin sentences, and the size and SHA-256 of languages/<code>.txt.gz
+es	Español	Spanish	es-ES	spanish	ñáéíóúü	No El La Él Me Ella	210690	6ad601b80d3731d1bdc7d306452bdc6c7a2b2fd97ba023f120ab214094dc10e5
+fr	Français	French	fr-FR	azerty	éèêëàâçîïôœùûüÿæ	Je Il Elle Le Tu Nous	209601	7b1dfe91717d012a306f56737e835340220521b9985b348a786deca70ea3e27f
+de	Deutsch	German	de-DE	german	äöüß	Ich Sie Er Die Das Es	230811	db878c0e2b0b0a23ad900dd0f37d57e8db2fa7e7f2d098ddb6fde3002235ff91
+pt-BR	Português (Brasil)	Portuguese (Brazil)	pt-BR	qwerty	ãáâàçéêíóõôúü	Eu Você Não Ele Ela Por	211748	c0741f7b043fc5a218f5db62445ad73d9d8eab32c285d32ae7496c0292bd9307
+pt-PT	Português (Portugal)	Portuguese (Portugal)	pt-PT	qwerty	ãáâàçéêíóõôúü	Eu Você Não Ele Ela Por	210721	0ac1c2f92bccdfe905058bde71e6c0e1e555359dfab54284823ba73ee5955b25
+it	Italiano	Italian	it-IT	qwerty	àèéìíòóùú	Non Io La Il Mi Ho	206994	61960b8c4c6fb67155b75afa6e11f70e7c051364b4447bc6462e17cbea65bba3
+nl	Nederlands	Dutch	nl-NL	qwerty	ëéèêïíöóüúá	Ik Hij De Het Ze We	223760	58e8fa2d2b17b2b79938b14a48f599604d636a9a1b26ff1251c589b01cf813c9
+tr	Türkçe	Turkish	tr-TR	turkish	çğıöşüâîû	Bu Ben Bir Onun Onu Bunu	210365	bacb122d1f57140ad667141021e17d00b8ddabaa4b12dc53512ec7fa7a9b456d
+id	Bahasa Indonesia	Indonesian	id-ID	qwerty	é	Aku Dia Saya Apa Kamu Apakah	203080	dcf9ef85469d2edc7dcd8adf29bc15b5d7a5b71e44c84c662ae50790e1c198ac
+ms	Bahasa Melayu	Malay	ms-MY	qwerty	é	Saya Dia Awak Adakah Kami Kita	209077	f1f020a4e79eeddc86ba62a5e30f54cfe1863fb46bb6475703b3037d441ec06d
+pl	Polski	Polish	pl-PL	qwerty	ąćęłńóśżź	Nie To Czy On Ona Jestem	208271	36784cd6a2e5cb41dc5c8321e53c4f0f85aed2df429e887bcbf970e81cb84351
+sv	Svenska	Swedish	sv-SE	swedish	åäöé	Jag Det Han Hon Vi Du	212576	cd3c23d3358cb94c5504b5f400039568bd801c5638fba0d082048745e84ce732
+da	Dansk	Danish	da-DK	danish	æøåé	Jeg Han Det Hun Vi Du	214417	6e330bb6075d2338cc742fa71a5e810021df1d2499f59067bac0e605d800d04e
+no	Norsk	Norwegian	nb-NO	norwegian	æøåéòôê	Jeg Det Han Du Hun Vi	209548	1021da5b8ebcb8449953ea3f0fd828c27dead3c8764e955c0003541e1ec179f9
+fi	Suomi	Finnish	fi-FI	swedish	äöåšž	Hän En Minä Se Olen Tämä	207979	6c4b077f45c1efc866da7dfe4461e311265e1c95d89d2cd3920d84755a6b66a6
+hu	Magyar	Hungarian	hu-HU	qwertz	áéíóöőúüű	Nem Az Ez Ne Egy Miért	218200	ee3709e4a9888702f9fff7a3d0e6f469cc40e0dc1a93ec2257bbdd9162edaf0a
+cs	Čeština	Czech	cs-CZ	qwertz	áčďěéíňóřšťůúýž	Je To Co Proč Jsem Mám	210830	97fdec3e1a4787702117f3a6c7ad4378a4ea8f6d64a5856d2a10540347fcf4d9
+sk	Slovenčina	Slovak	sk-SK	qwertz	áäčďéíľĺňóôŕšťúýž	Je Čo To Som Prečo Mám	209989	13eff753c35e7904bb5509232f42e47cfde58384586d317624a597e16013e404
+sl	Slovenščina	Slovenian	sl-SI	qwertz	čšžćđ	Ali Ne To Govoriš Kaj Govorite	196053	be7921c5633017e82f9e612f8efa4729e54cfbdbbc513b6393c5b293fbac98b5
+hr	Hrvatski	Croatian	hr-HR	qwertz	čćđšž	Ne On To Što Ja Ona	193393	890bc61f9a59f48454c5e250fb92a2f9a2a667ac3731b9bcf100658e73710f45
+bs	Bosanski	Bosnian	bs-BA	qwertz	čćđšž	Ne Ja On To Ovo Da	191497	a1fbafb4116d05c1ea7a26960fadd6fb88e904885555a9c772752b2b68ef88df
+sr	Srpski (latinica)	Serbian (Latin)	sr-RS	qwertz	čćđšž	Da Ne On To Ona Šta	180169	818654b4535f66779d02af4394dd9704a384c9c08f88624f73aad4688b08b814
+ro	Română	Romanian	ro-RO	qwerty	ăâîșț	Nu Am El Ea De Sunt	172707	3f9655c280b823e0b137e9060921b721a00b08bd788eb7502bc0042cab2f8102
+ca	Català	Catalan	ca-ES	qwerty	àçéèíïóòúü	No El La En Ell Els	205768	2dedb626bdbcbf897842256ea9979387efe4fc637393d9d87a74c936ff7bb7f2
+gl	Galego	Galician	gl-ES	spanish	ñáéíóúüï	Non Os El Ela Que As	197317	cd362a90c495693aee8ce6beba09e2cdd5cac734228bdbb6d540d4beaea10074
+eu	Euskara	Basque	eu-ES	spanish	ñçü	Ez Nire Zer Ni Hau Zure	194928	91275eedd55af4d8fccf07ae9416bf96ee8b60d7a894bd88a90d738da2e42cc3
+et	Eesti	Estonian	et-EE	estonian	äõöüšž	Ma Kas Ta See Sa Mul	201550	0f9694622205e0359c59a001b6df38bce52fa77186d465595e72ba90a6e5e4d3
+lv	Latviešu	Latvian	lv-LV	qwerty	āčēģīķļņšūž	Es Vai Man Viņš Tas Tu	194780	af5d4c35532ba9a05b5f3e7152c5780f75eff474372a03384e3062427c509c6c
+lt	Lietuvių	Lithuanian	lt-LT	qwerty	ąčęėįšųūž	Aš Ar Jis Ji Tu Mes	206510	5f314b2bd2c8d61bb99f2b27713f66e597f3d7188101e93d30f1508b7583a485
+is	Íslenska	Icelandic	is-IS	icelandic	áéíóúýðþæö	Ég Það Hann Hún Þú Við	151209	e4d6a34450936742b7fcc9a85054156447e65ace925d109c36efba9dce694f23
+sq	Shqip	Albanian	sq-AL	qwerty	ëç	Nuk Unë Ajo Ai Do Më	185696	ecbe38993d7c10fc4b4129ad4b087d086406c9508865c5081ac6c8719c44f2ca

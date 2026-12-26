@@ -1,10 +1,10 @@
-name: Banglish or Bangla words
+name: Words in your language
 description: A word that is missing, wrong or badly suggested
 labels: [language]
 body:
   - type: textarea
     attributes:
       label: Words
-      placeholder: "typed → expected, one per line. For example: korchi → করছি"
+      placeholder: "Language, then typed → expected, one per line. For example: Spanish, manana → mañana"
     validations:
       required: true

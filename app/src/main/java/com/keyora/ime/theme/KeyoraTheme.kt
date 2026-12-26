@@ -1,5 +1,6 @@
 package com.keyora.ime.theme
 
+import com.keyora.ime.features.Language
 import android.content.Context
 import android.content.res.Configuration
 import android.graphics.Color
@@ -247,7 +248,7 @@ class KeyoraPrefs(private val context: Context) {
         get() = sp.getBoolean("split_wide", true)
         set(v) = sp.edit().putBoolean("split_wide", v).apply()
 
-    /** Latin letters: qwerty, qwertz or azerty. */
+    /** Latin letters of English and Avro: qwerty, qwertz or azerty. Other languages have their own, see [layoutOf]. */
     var latinLayout: String
         get() = sp.getString("latin_layout", "qwerty")?.takeIf { it in LATIN_LAYOUTS } ?: "qwerty"
         set(v) = sp.edit().putString("latin_layout", v).apply()
@@ -308,14 +309,33 @@ class KeyoraPrefs(private val context: Context) {
         set(v) = sp.edit().putBoolean("auto_capitals", v).apply()
 
     /** Suggest Banglish words and never autocorrect them into English. */
-    var banglish: Boolean
-        get() = sp.getBoolean("banglish", true)
-        set(v) = sp.edit().putBoolean("banglish", v).apply()
+    val banglish: Boolean get() = "banglish" in languages
 
-    /** Avro phonetic: type Banglish, get বাংলা. Toggled by holding space. */
-    var avro: Boolean
-        get() = sp.getBoolean("avro", false)
-        set(v) = sp.edit().putBoolean("avro", v).apply()
+    /** The languages the user picked, in the order swiping the space bar goes through them: "en", "banglish", "bn" and codes from languages.txt. */
+    var languages: List<String>
+        get() = sp.getString("languages", null)?.split(' ')?.filter { it.isNotEmpty() }?.ifEmpty { null }.let { saved ->
+            val picked = saved ?: listOf("en", "bn")
+            // Before 1.6.0 Banglish was a switch, on unless turned off, and not in the list
+            if ("banglish" in picked || !sp.getBoolean("banglish", true)) picked
+            else (picked.indexOf("en") + 1).let { picked.take(it) + "banglish" + picked.drop(it) }
+        }
+        set(v) = sp.edit().putString("languages", v.joinToString(" ")).putBoolean("banglish", "banglish" in v).apply()
+
+    /** The one being typed now. Before 1.6.0 "avro" said whether that was বাংলা. */
+    var language: String
+        get() = (sp.getString("language", null) ?: if (sp.getBoolean("avro", false)) "bn" else "en").takeIf { it in languages } ?: languages.first()
+        set(v) = sp.edit().putString("language", v).apply()
+
+    /** Typing বাংলা now, with Avro or Probhat keys. */
+    val avro: Boolean get() = language == "bn"
+
+    /** The letter layout for [language]; null is English, Banglish or বাংলা. */
+    fun layoutOf(language: Language?): String =
+        if (language == null) latinLayout else sp.getString("layout_${language.code}", null)?.takeIf { it in LATIN_LAYOUTS } ?: language.layout
+
+    fun setLayout(language: Language?, layout: String) {
+        if (language == null) latinLayout = layout else sp.edit().putString("layout_${language.code}", layout).apply()
+    }
 
     /** Swipe across the letters to type a word. */
     var glideTyping: Boolean
@@ -482,6 +502,8 @@ class KeyoraPrefs(private val context: Context) {
         const val MAX_KEY_HEIGHT_DP = 54f
         const val DEFAULT_KEY_HEIGHT_DP = 47f
         val RETENTION_OPTIONS = listOf(0, 1, 24)
+        /** Each picked language keeps its word list in memory; Banglish and বাংলা share the English one. */
+        const val MAX_LANGUAGES = 7
         val LATIN_LAYOUTS = listOf("qwerty", "qwertz", "azerty")
         const val PHOTO_FILE = "keyboard_bg.jpg"
         const val MAX_SMARTBAR_PINNED = 5

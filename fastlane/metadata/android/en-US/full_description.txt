@@ -1,18 +1,18 @@
-Keyora is a free and open-source keyboard for people who write in English, Banglish and বাংলা. It works offline, has no ads and doesn't track you.
+Keyora is a free and open-source keyboard for more than 30 languages. It works offline, has no ads and doesn't track you.
 
-<b>Banglish that isn't "corrected"</b>
-Type "ami kal ashbo" and Keyora leaves it alone. It suggests Banglish words and learns the spellings you use.
+<b>Your languages, and only yours</b>
+Spanish, French, German, Italian, Portuguese, Dutch, Polish, Turkish, Indonesian, Malay, Swedish, Danish, Norwegian, Finnish, Czech, Romanian, Hungarian, Croatian, বাংলা and more. Add the ones you use; each word list is downloaded once, then works offline. Hold the space bar and swipe to switch. Added languages are in beta.
 
-<b>বাংলা two ways</b>
-Avro phonetic: type "ami", get আমি. Or use Probhat, with Bangla letters on the keys. Swipe the space bar to switch languages.
+<b>বাংলা and Banglish</b>
+Avro phonetic: type "ami", get আমি. Or use Probhat, with Bangla letters on the keys. Type Banglish like "ami kal ashbo" and Keyora leaves it alone.
 
 <b>Typing</b>
-• Swipe typing for English, Banglish and your own words
+• Swipe typing in every language typed with Latin letters
 • Offline autocorrect; one backspace undoes a fix
 • Suggestions that learn your words, names and habits on your phone. You can see and delete everything learned
 • Voice typing through your phone's speech service
 • Text shortcuts, emoji suggestions and a small calculator
-• QWERTY, QWERTZ and AZERTY
+• QWERTY, QWERTZ and AZERTY, and keys for ñ, ä, ö, ü, å, ø, ş, ğ and more
 
 <b>Clipboard</b>
 • Text, links and photos, with pins, filters and search
@@ -29,6 +29,7 @@ Avro phonetic: type "ami", get আমি. Or use Probhat, with Bangla letters on
 • Nothing is learned in password fields or private browser tabs
 • Optional AI rewriting works only with your own API key and shows you the text before sending it
 • The microphone is used only while you use voice typing
+• Adding a language downloads its word list from GitHub once
 • Optional update checks ask GitHub for the latest release
 
 Keyora is licensed under GPL-3.0. Source code, issues and ideas: https://github.com/mdadeel/Keyora

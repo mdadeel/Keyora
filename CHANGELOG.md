@@ -1,5 +1,30 @@
 # Changelog
 
+## 1.6.0
+
+**Languages: 31 more, in beta**
+- Albanian, Basque, Bosnian, Catalan, Croatian, Czech, Danish, Dutch, Estonian, Finnish, French, Galician, German, Hungarian, Icelandic, Indonesian, Italian, Latvian, Lithuanian, Malay, Norwegian, Polish, Portuguese (Brazil), Portuguese (Portugal), Romanian, Serbian (Latin), Slovak, Slovenian, Spanish, Swedish and Turkish.
+- Add only the ones you use in Settings → Languages, and remove them again any time. Each word list (about 0.2 MB) is downloaded once from GitHub, then works offline.
+- Each one has suggestions, autocorrect and swipe typing.
+- Missing accents are put back: `manana` becomes `mañana`. German nouns get their capital.
+- Spanish, German, Turkish, the Nordic languages and Estonian have keys for their own letters. Everywhere else, hold a key to find them first.
+- When a word could just be another form of the right one, Keyora offers the fix and doesn't force it.
+- Voice typing listens in the language you are using, if your phone's speech service knows it.
+
+**Space bar**
+- Hold the space bar, then swipe, to switch language. The names glide along with your finger, and letting go early changes nothing. Sliding by accident no longer switches.
+- Slide without holding to move the cursor.
+- The space bar shows the language you are typing.
+
+**Banglish**
+- Banglish is now a language of its own: swipe to it, or remove it in Settings → Languages. While it is on, Banglish words come first.
+- English typos are fixed inside Banglish sentences: `ajke meetign` becomes `ajke meeting`. Banglish words are still left alone.
+- When Keyora isn't sure, it offers the fix above the keys and changes nothing until you tap it.
+- Suggestions show both languages when a word could be either: `man` offers `mane` and `many`.
+
+**Faster**
+- Finding a correction takes about a fifth of the time it did.
+
 ## 1.4.0
 
 **Banglish**

@@ -27,7 +27,9 @@ object GlideDecoder {
         val scored = ArrayList<Pair<String, Float>>()
         for (first in starts) {
             for ((word, freq) in lexicon(first)) {
-                val letters = word.lowercase().filter { it in keys }
+                val low = Letters.lower(word)
+                // An accented letter without its own key is swiped over the plain one
+                val letters = if (low.all { it in keys }) low else low.map { if (it in keys) it.toString() else Letters.fold(it.toString()) }.joinToString("").filter { it in keys }
                 if (letters.length < 2 || letters.last() !in ends) continue
                 val ideal = idealPath(letters, keys) ?: continue
                 val idealLen = length(ideal) / keyWidth

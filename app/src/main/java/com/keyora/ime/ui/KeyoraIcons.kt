@@ -17,7 +17,7 @@ object KeyoraIcons {
     val PINNABLE_TOOLS: List<ToolMeta> = listOf(
         ToolMeta("vault", "Clipboard"),
         ToolMeta("voice", "Voice"),
-        ToolMeta("avro", "বাংলা"),
+        ToolMeta("avro", "Language"),
         ToolMeta("ctrl", "Shortcuts"),
         ToolMeta("edit_pad", "Edit"),
         ToolMeta("ai", "AI"),
@@ -237,11 +237,10 @@ object KeyoraIcons {
                 canvas.drawLine(cx - r * 0.1f, cy + r * 0.46f, cx + r * 0.1f, cy + r * 0.46f, strokePaint)
             }
             "avro" -> {
-                // The Bangla letter অ, drawn as text in the icon's colour
-                fillPaint.textSize = r * 1.85f
-                fillPaint.textAlign = Paint.Align.CENTER
-                canvas.drawText("অ", cx, cy + r * 0.62f, fillPaint)
-                fillPaint.textAlign = Paint.Align.LEFT
+                // A globe: switches between the languages the user picked
+                canvas.drawCircle(cx, cy, r * 0.92f, strokePaint)
+                canvas.drawOval(cx - r * 0.42f, cy - r * 0.92f, cx + r * 0.42f, cy + r * 0.92f, strokePaint)
+                canvas.drawLine(cx - r * 0.92f, cy, cx + r * 0.92f, cy, strokePaint)
             }
             "voice" -> {
                 // Microphone: capsule, cradle and stand

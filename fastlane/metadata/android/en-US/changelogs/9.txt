@@ -1,0 +1,5 @@
+• 31 more languages in beta, including Spanish, French, German, Portuguese and Turkish
+• Add only the ones you use in Settings → Languages; each is downloaded once, then works offline
+• Hold the space bar, then swipe to switch language. Slide without holding to move the cursor
+• Banglish is a language of its own on the space bar
+• English typos are fixed inside Banglish sentences

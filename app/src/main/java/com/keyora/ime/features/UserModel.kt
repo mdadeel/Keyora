@@ -12,8 +12,12 @@ class UserModel(private val file: File?) {
     // Sorted, so completing a prefix reads only the words that start with it, not all 20 000
     private val words = java.util.TreeMap<String, Int>()
     private val pairs = HashMap<String, HashMap<String, Int>>()
-    private val packWords = java.util.TreeMap<String, Int>()
-    private val packPairs = HashMap<String, HashMap<String, Int>>()
+    private val allPackWords = java.util.TreeMap<String, Int>()
+    private val allPackPairs = HashMap<String, HashMap<String, Int>>()
+    /** Off while typing a language Banglish isn't mixed into. */
+    @Volatile var packOn = true
+    private val packWords get() = if (packOn) allPackWords else NO_WORDS
+    private val packPairs: Map<String, HashMap<String, Int>> get() = if (packOn) allPackPairs else emptyMap()
     /** Banglish spelling to বাংলা word, for Avro: "korchi" is করছি. Loaded with or without the Banglish pack. */
     private val spelled = HashMap<String, String>()
     /** Avro: the বাংলা spelling the user last picked for a Latin word. */
@@ -43,13 +47,13 @@ class UserModel(private val file: File?) {
     @Synchronized fun loadPack(lines: Sequence<String>, spellingsOnly: Boolean = false) {
         lines.filter { it.isNotBlank() && !it.startsWith("#") }.forEach { line ->
             val p = line.split('\t')
-            val key = p[0].trim().lowercase()
+            val key = Letters.lower(p[0].trim())
             val weight = p.getOrNull(1)?.trim()?.toIntOrNull() ?: 1
             p.getOrNull(2)?.let { spelled[key] = it }
             if (spellingsOnly || weight < 0) return@forEach
             val space = key.indexOf(' ')
-            if (space > 0) packPairs.getOrPut(key.substring(0, space)) { HashMap() }[key.substring(space + 1)] = weight
-            else packWords.putIfAbsent(key, weight)
+            if (space > 0) allPackPairs.getOrPut(key.substring(0, space)) { HashMap() }[key.substring(space + 1)] = weight
+            else allPackWords.putIfAbsent(key, weight)
         }
     }
 
@@ -62,8 +66,8 @@ class UserModel(private val file: File?) {
 
     @Synchronized fun clearPack() {
         spelled.clear()
-        packWords.clear()
-        packPairs.clear()
+        allPackWords.clear()
+        allPackPairs.clear()
     }
 
     /** Counts [word] as typed, after [previous] if given. */
@@ -110,7 +114,7 @@ class UserModel(private val file: File?) {
     }
 
     @Synchronized fun forget(word: String) {
-        val w = word.lowercase()
+        val w = Letters.lower(word)
         words.remove(w)
         cased.remove(w)
         pairs.remove(w)
@@ -134,25 +138,25 @@ class UserModel(private val file: File?) {
         dirty = true
     }
 
-    @Synchronized fun uses(word: String): Int = words[word.lowercase()] ?: 0
+    @Synchronized fun uses(word: String): Int = words[Letters.lower(word)] ?: 0
 
     /** True for the user's own words and pack words: autocorrect must leave these alone. */
     @Synchronized fun isKnown(word: String): Boolean {
-        val w = word.lowercase()
+        val w = Letters.lower(word)
         return (words[w] ?: 0) >= KNOWN_AFTER || w in packWords
     }
 
-    @Synchronized fun isPackWord(word: String): Boolean = word.lowercase() in packWords
+    @Synchronized fun isPackWord(word: String): Boolean = Letters.lower(word) in packWords
 
     /**
      * The user's most used words starting with [prefix], own words ranked well above pack words and words that
      * usually follow [previous] above both. A word typed only once may be a typo, so it isn't offered yet.
      */
     @Synchronized fun complete(prefix: String, max: Int, previous: String? = null): List<String> {
-        val p = prefix.lowercase()
+        val p = Letters.lower(prefix)
         if (p.isEmpty()) return emptyList()
         val end = p + '\uffff'
-        val after = previous?.lowercase()
+        val after = previous?.let(Letters::lower)
         val mine = pairs[after].orEmpty()
         val pack = packPairs[after].orEmpty()
         fun bonus(word: String) = (mine[word] ?: 0) * CONTEXT_WEIGHT + (pack[word] ?: 0)
@@ -171,7 +175,7 @@ class UserModel(private val file: File?) {
 
     /** Words the user tends to type after [previous]. */
     @Synchronized fun next(previous: String, max: Int): List<String> {
-        val p = previous.lowercase()
+        val p = Letters.lower(previous)
         val mine = pairs[p].orEmpty()
         val pack = packPairs[p].orEmpty()
         return (mine.keys.filter(::isKnown) + pack.keys).distinct()
@@ -180,12 +184,12 @@ class UserModel(private val file: File?) {
 
     /** The user's most used words written in Latin letters, for when nothing is known about what comes next. */
     @Synchronized fun favourites(max: Int): List<String> =
-        words.entries.filter { it.value >= FAVOURITE_AFTER && it.key.all { c -> c.code < 0x80 } }
+        words.entries.filter { it.value >= FAVOURITE_AFTER && it.key.all { c -> c.code < 0x250 } }
             .sortedByDescending { it.value }.take(max).map { written(it.key) }
 
     /** One of the user's own words one slip away from [typed]. Pack words are skipped: Banglish spelling varies too much. */
     @Synchronized fun closest(typed: String): String? {
-        val t = typed.lowercase()
+        val t = Letters.lower(typed)
         if (t.length < 4) return null
         val best = Best(1)
         for ((word, count) in words)
@@ -193,18 +197,24 @@ class UserModel(private val file: File?) {
         return best.words.firstOrNull()?.let { Dictionary.matchCase(typed, written(it)) }
     }
 
+    /** Whether [typed] is one slip away from a pack word, so it may be a spelling no list has. [skip] leaves some words out. */
+    @Synchronized fun nearPackWord(typed: String, skip: (String) -> Boolean): Boolean {
+        val t = Letters.lower(typed)
+        return packWords.subMap(t.take(1), (t[0] + 1).toString()).keys.any { abs(it.length - t.length) <= 1 && oneEditApart(t, it) && !skip(it) }
+    }
+
     /** Own and pack words starting with [first], with a frequency on the dictionary's scale; own words rank high. */
     @Synchronized fun glideWords(first: Char): List<Pair<String, Int>> {
         val from = first.toString()
         val until = (first + 1).toString()
-        val mine = words.subMap(from, until).filter { it.value >= KNOWN_AFTER && it.key.all { c -> c in 'a'..'z' || c == '\'' } }
+        val mine = words.subMap(from, until).filter { it.value >= KNOWN_AFTER && it.key.all { c -> (c.isLetter() && c.code < 0x250) || c == '\'' } }
             .map { (w, c) -> w to (170 + 20 * (31 - Integer.numberOfLeadingZeros(c))).coerceAtMost(255) }
         val pack = packWords.subMap(from, until).filterValues { it > 0 }.map { (w, c) -> w to rank(c) }
         return mine + pack
     }
 
     /** How common a pack word is, on the dictionary's scale; 0 when it isn't one. */
-    @Synchronized fun packFrequency(word: String): Int = packWords[word.lowercase()]?.let(::rank) ?: 0
+    @Synchronized fun packFrequency(word: String): Int = packWords[Letters.lower(word)]?.let(::rank) ?: 0
 
     /** Everyday Banglish ranks with common English words, the long tail of the pack with rare ones. */
     private fun rank(weight: Int) = minOf(110 + weight, 60 + 5 * weight)
@@ -274,7 +284,7 @@ class UserModel(private val file: File?) {
     }
 
     private fun clean(word: String?): String? =
-        word?.lowercase()?.trim('\'')?.takeIf { it.length in 1..MAX_LEN && it.all { c -> c.isLetter() || c == '\'' || isMark(c) } }
+        word?.let(Letters::lower)?.trim('\'')?.takeIf { it.length in 1..MAX_LEN && it.all { c -> c.isLetter() || c == '\'' || isMark(c) } }
 
     companion object {
         @Volatile private var instance: UserModel? = null
@@ -296,6 +306,7 @@ class UserModel(private val file: File?) {
 
         /** Typed this often, a word is the user's own and never "corrected". */
         const val KNOWN_AFTER = 2
+        private val NO_WORDS = java.util.TreeMap<String, Int>()
         private const val OWN_WEIGHT = 40
         /** What usually comes after the word before counts for more than how common a word is overall. */
         private const val CONTEXT_WEIGHT = 400

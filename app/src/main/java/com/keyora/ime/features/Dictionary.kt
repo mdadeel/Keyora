@@ -3,51 +3,88 @@ package com.keyora.ime.features
 import java.io.BufferedReader
 import kotlin.math.abs
 
-/** Offline word list, English or বাংলা: completion and spelling correction. Built from lines of "word<TAB>frequency", sorted by lowercase word. */
-class Dictionary(reader: BufferedReader, learned: Collection<String> = emptyList()) {
+/**
+ * Offline word list: completion and spelling correction. Built from lines of "word<TAB>frequency", sorted by lowercase
+ * word; in the languages of languages.txt, by that word without its accents, so "manana" finds "mañana".
+ */
+class Dictionary(reader: BufferedReader, learned: Collection<String> = emptyList(), private val language: String = "en") {
     private val words: Array<String>
     private val lower: Array<String>
+    /** [lower] without accents, which is what gets searched. English and বাংলা share the array. */
+    private val plain: Array<String>
     private val freq: IntArray
+    /** Which of a–z each word has, one bit per letter: rules out most words before measuring how far they are. */
+    private val letters: IntArray
+    /** Not [Letters.turkish]: this list may be read while another language is in use. */
+    private fun low(s: String) = Letters.lower(s, language == "tr")
+    private val folds = language != "en" && language != "bn"
     // Read by the background suggestion job while the main thread learns
-    private val learned: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet<String>().apply { learned.forEach { add(it.lowercase()) } }
+    private val learned: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet<String>().apply { learned.forEach { add(low(it)) } }
 
     init {
         val lines = reader.useLines { seq -> seq.filter { it.isNotEmpty() }.toList() }
         words = Array(lines.size) { lines[it].substringBefore('\t') }
         // Most words are already lowercase; share the string to halve memory
-        lower = Array(lines.size) { i -> words[i].let { w -> if (w.all { c -> c in 'a'..'z' || c == '\'' }) w else w.lowercase() } }
+        lower = Array(lines.size) { i -> words[i].let { w -> if (w.all { c -> c in 'a'..'z' || c == '\'' }) w else low(w) } }
+        plain = if (folds) Array(lines.size) { Letters.fold(lower[it]) } else lower
         freq = IntArray(lines.size) { lines[it].substringAfter('\t').toInt() }
+        letters = IntArray(lines.size) { lettersOf(plain[it]) }
     }
 
-    private fun indexOf(word: String): Int = lower.binarySearch(word)
+    private fun indexOf(word: String): Int {
+        val p = fold(word)
+        var i = firstAt(p)
+        while (i < plain.size && plain[i] == p) if (lower[i] == word) return i else i++
+        return -1
+    }
 
-    fun isKnown(word: String): Boolean = word.lowercase().let { it in learned || indexOf(it) >= 0 }
+    private fun fold(word: String) = if (folds) Letters.fold(word) else word
+
+    /** Where [prefix] is in [plain], or would be. */
+    private fun firstAt(prefix: String): Int {
+        var from = 0
+        var to = plain.size
+        while (from < to) {
+            val mid = (from + to) ushr 1
+            if (plain[mid] < prefix) from = mid + 1 else to = mid
+        }
+        return from
+    }
+
+    /** French, Italian and Catalan join small words on with an apostrophe: in "l'homme" only "homme" is looked up. */
+    private fun joined(word: String): Int = if (language in ELIDING) word.lastIndexOf('\'') + 1 else 0
+
+    fun isKnown(word: String): Boolean = low(word).let { it in learned || indexOf(it.drop(joined(it))) >= 0 }
 
     private val byFirst = java.util.concurrent.ConcurrentHashMap<Char, List<Pair<String, Int>>>()
 
     /** Words starting with [first] (lowercase), for glide typing; rare words are left out. Cached per letter. */
     fun wordsStartingWith(first: Char): List<Pair<String, Int>> = byFirst.getOrPut(first) {
-        rangeOf(first.toString()).filter { freq[it] >= MIN_GLIDE_FREQ }.map { words[it] to freq[it] }
+        // "ñ" may have a key of its own; without one its words start on "n"
+        rangeOf(fold(first.toString())).filter { freq[it] >= MIN_GLIDE_FREQ && (first.code < 0x80 || lower[it][0] == first) }.map { words[it] to freq[it] }
     }
 
     /** Corpus frequency of [word] (0 when unknown); about 200 for "the", under 100 for rare words. */
-    fun frequency(word: String): Int = indexOf(word.lowercase()).let { if (it >= 0) freq[it] else 0 }
+    fun frequency(word: String): Int = indexOf(low(word)).let { if (it >= 0) freq[it] else 0 }
 
     fun learn(word: String) {
-        learned += word.lowercase()
+        learned += low(word)
     }
 
     fun replaceLearned(words: Collection<String>) {
         learned.clear()
-        words.forEach { learned += it.lowercase() }
+        words.forEach { learned += low(it) }
     }
 
     /** Most frequent words starting with [prefix], in the case the user is typing. */
     fun complete(prefix: String, max: Int): List<String> {
-        val p = prefix.lowercase()
+        joined(prefix).let { if (it > 0) return if (it == prefix.length) emptyList() else complete(prefix.drop(it), max).map { w -> prefix.take(it) + w } }
+        val p = low(prefix)
+        val plainPrefix = fold(p)
+        val accented = plainPrefix != p
         val best = ArrayList<Int>()
-        for (i in rangeOf(p)) {
-            if (freq[i] < MIN_SUGGEST_FREQ || lower[i] == p) continue
+        for (i in rangeOf(plainPrefix)) {
+            if (freq[i] < MIN_SUGGEST_FREQ || lower[i] == p || (accented && !lower[i].startsWith(p))) continue
             // Insertion into a tiny sorted list beats sorting thousands of matches per keystroke
             var at = best.size
             while (at > 0 && freq[best[at - 1]] < freq[i]) at--
@@ -62,28 +99,41 @@ class Dictionary(reader: BufferedReader, learned: Collection<String> = emptyList
 
     /** The word the user most likely meant, or null when [typed] should be left alone. */
     fun correct(typed: String): String? {
-        val t = typed.lowercase()
-        if (t in learned || typed.any { !it.isLetter() && it != '\'' }) return null
-        if (t == "i") return "I".takeIf { typed != "I" }
-        contraction(t)?.let { return matchCase(typed, it) }
+        val t = low(typed)
+        if (t in learned) return null
+        if (folds && '\'' in typed) {
+            val at = joined(typed)
+            return if (at in 1 until typed.length) correct(typed.drop(at))?.let { typed.take(at) + it } else null
+        }
+        if (typed.any { !it.isLetter() && it != '\'' }) return null
+        if (language == "en") {
+            if (t == "i") return "I".takeIf { typed != "I" }
+            contraction(t)?.let { return matchCase(typed, it) }
+        }
         // Mixed case (iPhone, NASA) is deliberate
         if (t.length < 2 || typed.drop(1).any { it.isUpperCase() }) return null
         val known = indexOf(t)
         if (known >= 0) return words[known].takeIf { it != t && typed == t && it != "I" }
 
+        val p = fold(t)
+        // Only the accents are missing
+        if (folds) rangeOf(p).takeWhile { plain[it] == p }.filter { freq[it] >= MIN_SUGGEST_FREQ }.maxByOrNull { freq[it] }?.let { return matchCase(typed, words[it]) }
         val limit = if (t.length >= 6) 1.7f else 1f
         // One slip in a long word leaves less doubt than one in a short word
         val weight = COST_WEIGHT * minOf(1f, 6f / t.length)
         var bestScore = 0f
         var best = -1
         // The first letter is usually right; also allow a neighbouring key, a swap or a dropped first letter
-        val firsts = NEIGHBOURS[t[0]].orEmpty() + t[0] + t[1]
+        val mine = lettersOf(p)
+        val firsts = NEIGHBOURS[p[0]].orEmpty() + p[0] + p[1]
         for (first in firsts.toSet()) {
             for (i in rangeOf(first.toString())) {
-                val w = lower[i]
-                if (freq[i] < MIN_CORRECT_FREQ || abs(w.length - t.length) > 2) continue
+                val w = plain[i]
+                if (freq[i] < MIN_CORRECT_FREQ || abs(w.length - p.length) > 2) continue
                 if (freq[i] <= bestScore) continue
-                val cost = distance(t, w, limit)
+                // Each letter only one of the two has costs at least a neighbouring-key slip
+                if (maxOf((mine and letters[i].inv()).countOneBits(), (letters[i] and mine.inv()).countOneBits()) * 0.6f > limit) continue
+                val cost = distance(p, w, limit)
                 val score = freq[i] - weight * cost
                 if (cost <= limit && score > bestScore) {
                     bestScore = score
@@ -92,6 +142,23 @@ class Dictionary(reader: BufferedReader, learned: Collection<String> = emptyList
             }
         }
         return if (best >= 0) matchCase(typed, words[best]) else null
+    }
+
+    /**
+     * Whether [correct]'s answer may go in without asking. Outside English a word no list has is often just another
+     * form of a listed one ("casas", "casita"), so only missing accents and single slips before the ending count.
+     */
+    fun isSure(typed: String, word: String): Boolean {
+        if (!folds) return true
+        val t = fold(low(typed))
+        val w = fold(low(word))
+        // An accent typed on purpose stays
+        if (t == w) return low(typed).let { l -> l.indices.all { l[it].code < 0x80 || l[it] == low(word).getOrNull(it) } }
+        if (!UserModel.oneEditApart(t, w)) return false
+        // Short words are too close to each other, except for two letters swapped in a very common one: "qeu"
+        if (t.length < 5) return t.length == w.length && t.toSet() == w.toSet() && frequency(word) >= VERY_COMMON
+        val same = t.commonPrefixWith(w).length
+        return same < minOf(t.length, w.length) - 2
     }
 
     /** "dont" -> "don't", unless the bare form is a common word itself ("were", "well", "its"). */
@@ -108,9 +175,7 @@ class Dictionary(reader: BufferedReader, learned: Collection<String> = emptyList
     }
 
     private fun rangeOf(prefix: String): IntRange {
-        val from = indexOf(prefix).let { if (it >= 0) it else -it - 1 }
-        val to = indexOf(prefix + '\uffff').let { if (it >= 0) it else -it - 1 }
-        return from until to
+        return firstAt(prefix) until firstAt(prefix + '\uffff')
     }
 
     /** Weighted edit distance: likely slips (neighbouring key, swapped or doubled letters) cost less. */
@@ -150,7 +215,9 @@ class Dictionary(reader: BufferedReader, learned: Collection<String> = emptyList
         private const val MIN_GLIDE_FREQ = 45
         private const val MIN_CORRECT_FREQ = 60
         private const val COMMON_FREQ = 75
+        private const val VERY_COMMON = 170
         private const val COST_WEIGHT = 110f
+        private val ELIDING = setOf("fr", "it", "ca")
         private const val VOWELS = "aeiou"
         private val CONTRACTIONS = listOf("n't", "'ve", "'re", "'m")
 
@@ -162,9 +229,15 @@ class Dictionary(reader: BufferedReader, learned: Collection<String> = emptyList
             'b' to "vghn", 'n' to "bhjm", 'm' to "njk"
         )
 
+        private fun lettersOf(word: String): Int {
+            var bits = 0
+            for (c in word) if (c in 'a'..'z') bits = bits or (1 shl (c - 'a'))
+            return bits
+        }
+
         fun matchCase(typed: String, word: String): String = when {
-            typed.length > 1 && typed.none { it.isLowerCase() } -> word.uppercase()
-            typed.firstOrNull()?.isUpperCase() == true -> word.replaceFirstChar { it.uppercaseChar() }
+            typed.length > 1 && typed.none { it.isLowerCase() } -> Letters.upper(word)
+            typed.firstOrNull()?.isUpperCase() == true -> Letters.capital(word)
             else -> word
         }
     }

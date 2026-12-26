@@ -50,6 +50,32 @@ class BanglaTest {
         assertTrue(offers("ami tha").first() in listOf("thaki", "thako", "thakbo", "thak"))
     }
 
+    @Test fun clearEnglishTyposAreFixedInsideBanglish() {
+        for ((typed, fixed) in mapOf("ami kal office e jabo, meeting ta importnat" to "important", "ajke meetign" to "meeting", "tumi ki assignmnt" to "assignment"))
+            assertEquals(fixed, fix(typed))
+        // Less certain ones, and names, are offered but not put in
+        assertNull(fix("ami kal logaan"))
+        assertNull(fix("ami kal ofice"))
+        assertTrue("office" in offers("ami kal ofice"))
+    }
+
+    @Test fun aMixedSentenceKeepsEveryWord() {
+        val words = "ami kal office e jabo, meeting ta important".split(" ")
+        assertEquals(emptyList<String>(), words.indices.mapNotNull { fix(words.take(it + 1).joinToString(" ").trim(',')) })
+    }
+
+    @Test fun theStripShowsBothLanguages() {
+        assertTrue(offers("ami man").toString(), offers("ami man").take(5).any { it in listOf("many", "management", "manager") })
+        assertTrue(offers("the man").toString(), offers("the man").take(5).let { "many" in it && it.any { w -> w.startsWith("manu") || w.startsWith("mang") || w == "mane" } })
+        assertTrue(offers("ami man").first() in listOf("mane", "manush", "mangsho"))
+    }
+
+    @Test fun englishWithABanglaEndingIsKnownButNotOffered() {
+        assertNull(fix("officerder"))
+        assertTrue(offers("ami officer").none { it in listOf("officerder", "officerer", "officerke") })
+        assertTrue("porche" in offers("se porch"))
+    }
+
     @Test fun nextWordsFitTheSentence() {
         assertTrue("be" in offers("I would "))
         assertFalse("Hi" in offers("I would "))

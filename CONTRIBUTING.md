@@ -1,6 +1,6 @@
 # Contributing to Keyora
 
-Thanks for helping. Bug reports, Banglish and Bangla words, translations, layouts, themes and code are all welcome.
+Thanks for helping. Bug reports, words in your language, translations, layouts, themes and code are all welcome.
 
 ## Easy ways to start
 

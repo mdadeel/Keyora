@@ -15,6 +15,10 @@
 
 **Keep a second copy of the signing key and its passwords somewhere safe.** Without them no installed copy of Keyora can be updated again.
 
+## Word lists
+
+The app downloads `languages/<code>.txt.gz` at the tag named in `data/WordLists.kt` (`words-1`) and checks them against `languages.txt`. After rebuilding a list, change that name to a new tag and push the tag before publishing the release. Never move or delete an old one: installed versions still download from it.
+
 ## App stores
 
 Upload the same signed APK everywhere, or updates from one source won't install over another. Texts and pictures are in `fastlane/metadata/android/`.

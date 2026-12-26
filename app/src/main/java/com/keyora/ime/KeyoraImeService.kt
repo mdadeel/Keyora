@@ -26,10 +26,13 @@ import androidx.core.view.inputmethod.InputContentInfoCompat
 import com.keyora.ime.ai.ByokAiClient
 import com.keyora.ime.data.ClipItem
 import com.keyora.ime.data.ClipboardVaultDb
+import com.keyora.ime.data.WordLists
 import com.keyora.ime.features.Avro
 import com.keyora.ime.features.Dictionary
 import com.keyora.ime.features.EmojiData
 import com.keyora.ime.features.GlideDecoder
+import com.keyora.ime.features.Languages
+import com.keyora.ime.features.Letters
 import com.keyora.ime.features.InlineCalc
 import com.keyora.ime.features.KeyFeedback
 import com.keyora.ime.features.TextRules
@@ -68,7 +71,13 @@ class KeyoraImeService : InputMethodService(), KeyoraKeyboardListener, DrawerAct
     private val feedback by lazy { KeyFeedback(this, prefs) }
     private var suggestJob: Job? = null
     private var noticeJob: Job? = null
+    /** The word list of the language in use; English while typing বাংলা. */
     private var dictionary: Dictionary? = null
+    /** Word lists of the picked languages, by [wordsCode]. */
+    private val dictionaries: MutableMap<String, Dictionary> = java.util.concurrent.ConcurrentHashMap()
+    private var dictionaryJob: Job? = null
+    /** What [applyLanguage] last worked with. */
+    private var applied: List<Any>? = null
     private var bangla: Dictionary? = null
     private var nextWords: Map<String, String> = emptyMap()
     private var emoji: EmojiData? = null
@@ -122,16 +131,58 @@ class KeyoraImeService : InputMethodService(), KeyoraKeyboardListener, DrawerAct
         clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
         clipboard.addPrimaryClipChangedListener(clipListener)
         scope.launch {
-            dictionary = withContext(Dispatchers.IO) {
-                Dictionary(assets.open("words.txt").bufferedReader(), prefs.learnedWords)
-            }
-            refresh()
+            applyLanguage()
+            dictionaryJob?.join()
             model = withContext(Dispatchers.IO) { UserModel.applyPacks(this@KeyoraImeService, prefs.banglish) }
+            model?.packOn = wordsCode(prefs.language) == "en"
             bangla = withContext(Dispatchers.IO) { Dictionary(assets.open("bangla.txt").bufferedReader()) }
             nextWords = withContext(Dispatchers.IO) { assets.open("next.txt").bufferedReader().useLines(WordSuggestions::readNext) }
             emoji = withContext(Dispatchers.IO) { EmojiData(this@KeyoraImeService) }
         }
     }
+
+    /** The word list [language] types with: English, Banglish and বাংলা are mixed all the time, so they share one. */
+    private fun wordsCode(language: String): String = Languages.of(this, language)?.code ?: "en"
+
+    /** The picked languages, the one in use and which word lists are on the phone. */
+    private fun languageState(): List<Any> =
+        listOf(prefs.languages, prefs.language, prefs.languages.filter { c -> Languages.of(this, c)?.let { WordLists.has(this, it) } == true })
+
+    /** Null when the list isn't on the phone, e.g. after restoring a backup, or can't be read. */
+    private fun readDictionary(code: String): Dictionary? {
+        val language = Languages.of(this, code) ?: return Dictionary(assets.open("words.txt").bufferedReader(), prefs.learnedWords)
+        if (!WordLists.has(this, language)) return null
+        return runCatching { Dictionary(WordLists.open(this, language), prefs.learnedWords, code) }
+            .onFailure {
+                Log.w("Keyora", "Word list $code is damaged", it)
+                WordLists.remove(this, language)
+            }.getOrNull()
+    }
+
+    /** Puts the language in use to work and reads the word lists of the picked ones, the one in use first. */
+    private fun applyLanguage() {
+        val code = wordsCode(prefs.language)
+        applied = languageState()
+        Letters.turkish = code == "tr"
+        model?.packOn = code == "en"
+        dictionary = dictionaries[code]?.also { it.replaceLearned(prefs.learnedWords) }
+        val wanted = (listOf(code) + prefs.languages.map(::wordsCode)).distinct()
+        dictionaries.keys.retainAll(wanted.toSet())
+        dictionaryJob?.cancel()
+        dictionaryJob = scope.launch {
+            for (c in wanted) if (c !in dictionaries) {
+                val list = withContext(Dispatchers.IO) { readDictionary(c) } ?: continue
+                dictionaries[c] = list
+                if (c == code) {
+                    dictionary = list
+                    refresh()
+                }
+            }
+        }
+    }
+
+    /** The other languages the user picked, whose words aren't mistakes. */
+    private fun otherDictionaries(): List<Dictionary> = dictionaries.values.filter { it !== dictionary }
 
     override fun onCreateInputView(): View {
         val root = FrameLayout(this)
@@ -163,6 +214,8 @@ class KeyoraImeService : InputMethodService(), KeyoraKeyboardListener, DrawerAct
         avroBuf = ""
         glided = null
         dictionary?.replaceLearned(prefs.learnedWords)
+        // Picked other languages in Settings
+        if (applied != languageState()) applyLanguage()
         pruneExpiredClips()
         feedback.prepare()
         // A restart is the same field changing; keep an open panel or search
@@ -238,8 +291,8 @@ class KeyoraImeService : InputMethodService(), KeyoraKeyboardListener, DrawerAct
             if (found.isEmpty()) return@launch showNotice("No word matched that swipe")
             val words = found.map {
                 when (shift) {
-                    2 -> it.uppercase()
-                    1 -> it.replaceFirstChar(Char::uppercaseChar)
+                    2 -> Letters.upper(it)
+                    1 -> Letters.capital(it)
                     else -> it
                 }
             }.distinct()
@@ -283,14 +336,27 @@ class KeyoraImeService : InputMethodService(), KeyoraKeyboardListener, DrawerAct
         refresh()
     }
 
-    override fun onToggleAvro() {
+    override fun onSwitchLanguage(step: Int) {
+        val picked = prefs.languages
+        if (picked.size < 2) return showNotice("Only ${Languages.name(this, prefs.language)} is on. Add languages in Keyora's settings")
+        useLanguage(picked[(picked.indexOf(prefs.language) + step).mod(picked.size)])
+    }
+
+    private fun useLanguage(code: String) {
         finishAvro()
-        prefs.avro = !prefs.avro
+        val wasBangla = prefs.avro
+        prefs.language = code
+        applyLanguage()
         if (prefs.avro) keyboardView?.clearShift()
         keyboardView?.refreshAppearance()
-        reportLanguage()
-        if (smartField) showNotice(if (prefs.avro) "বাংলা on: type ami for আমি. Swipe space for English" else "English on. Swipe space for বাংলা")
-        else refresh()
+        if (wasBangla != prefs.avro) reportLanguage()
+        if (!smartField) return refresh()
+        val tip = when {
+            Languages.of(this, code)?.let { WordLists.has(this, it) } == false -> "Download its words in Settings → Languages"
+            prefs.avro && !prefs.probhat -> "Type ami for আমি"
+            else -> "Hold space, then swipe to change"
+        }
+        showNotice("${Languages.name(this, code)} on. $tip")
     }
 
     /** When Keyora last told Android about a switch. Android confirms late, and an old answer must not switch back. */
@@ -309,20 +375,21 @@ class KeyoraImeService : InputMethodService(), KeyoraKeyboardListener, DrawerAct
             }
     }
 
-    /** The phone's own language switcher picked English or বাংলা for Keyora. */
+    /** The phone's own language switcher picked English or বাংলা for Keyora; Android doesn't know the other languages. */
     override fun onCurrentInputMethodSubtypeChanged(newSubtype: InputMethodSubtype) {
         super.onCurrentInputMethodSubtypeChanged(newSubtype)
         if (SystemClock.elapsedRealtime() - reportedAt < 1000) return
         @Suppress("DEPRECATION") // languageTag is empty for the subtypes declared with imeSubtypeLocale
-        if (newSubtype.locale.startsWith("bn") != prefs.avro) onToggleAvro()
+        val bangla = newSubtype.locale.startsWith("bn")
+        if (bangla != prefs.avro) prefs.languages.firstOrNull { (it == "bn") == bangla }?.let(::useLanguage)
     }
 
     /** Holding a learned word on the strip forgets it: typos and names that shouldn't come back. */
     override fun onForgetWord(word: String): Boolean {
         val m = model ?: return false
-        if (m.uses(word) == 0 && word.lowercase() !in prefs.learnedWords) return false
+        if (m.uses(word) == 0 && Letters.lower(word) !in prefs.learnedWords) return false
         m.forget(word)
-        prefs.learnedWords = prefs.learnedWords - word.lowercase()
+        prefs.learnedWords = prefs.learnedWords - Letters.lower(word)
         dictionary?.replaceLearned(prefs.learnedWords)
         showNotice("Forgot “$word”")
         return true
@@ -461,7 +528,7 @@ class KeyoraImeService : InputMethodService(), KeyoraKeyboardListener, DrawerAct
         val before = before()
         if (!TextRules.isPlainWord(before)) return false
         val typed = TextRules.trailingWord(before)
-        val fixed = WordSuggestions.correction(before, dictionary, model) ?: return false
+        val fixed = WordSuggestions.correction(before, dictionary, model, otherDictionaries(), prefs.language == "banglish") ?: return false
         ic.deleteSurroundingText(typed.length, 0)
         ic.commitText(fixed + separator, 1)
         lastFix = Fix(typed, fixed, separator, TextRules.previousWord(before))
@@ -472,7 +539,7 @@ class KeyoraImeService : InputMethodService(), KeyoraKeyboardListener, DrawerAct
         val flags = currentInputEditorInfo?.imeOptions ?: 0
         dictionary?.learn(word)
         if (prefs.learnWords && !prefs.incognito && flags and EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING == 0) {
-            prefs.learnedWords = prefs.learnedWords + word.lowercase()
+            prefs.learnedWords = prefs.learnedWords + Letters.lower(word)
         }
     }
 
@@ -761,12 +828,14 @@ class KeyoraImeService : InputMethodService(), KeyoraKeyboardListener, DrawerAct
             return view.setStrip(Strip.Clip(label, thumb))
         }
         if (!smartField || !prefs.wordSuggestions || before.isBlank()) return view.setStrip(Strip.Tools)
+        val code = wordsCode(prefs.language)
+        val others = otherDictionaries()
         suggestJob = scope.launch {
             val s = withContext(Dispatchers.Default) {
-                val words = WordSuggestions.suggest(before, dictionary, model, prefs.textShortcuts, next = nextWords, bangla = bangla)
+                val words = WordSuggestions.suggest(before, dictionary, model, prefs.textShortcuts, next = if (code == "en") nextWords else emptyMap(), bangla = bangla, starters = Languages.of(this@KeyoraImeService, code)?.starters, others = others, inBanglish = prefs.language == "banglish")
                 // The word with its emoji takes the third place: tapping it keeps the word and adds the emoji
                 val typed = TextRules.trailingWord(before)
-                val pick = typed.takeIf { prefs.emojiSuggestions && words.replaceLength > 0 }?.let { emoji?.forWord(it) }
+                val pick = typed.takeIf { code == "en" && prefs.emojiSuggestions && words.replaceLength > 0 }?.let { emoji?.forWord(it) }
                 if (pick == null) words else words.copy(words = words.words.take(2) + "$typed $pick" + words.words.drop(2))
             }
             if (s.words.isEmpty()) return@launch view.setStrip(Strip.Tools)
@@ -915,7 +984,7 @@ class KeyoraImeService : InputMethodService(), KeyoraKeyboardListener, DrawerAct
         heard = ""
         voiceLead = if (before.isNotEmpty() && !before.last().isWhitespace() && before.last() !in OPENERS) " " else ""
         voiceCaps = prefs.autoCapitals && ic.getCursorCapsMode(currentInputEditorInfo?.inputType ?: 0) != 0
-        if (!voice.start(if (prefs.avro) "bn-BD" else "en-US")) return voiceUnavailable()
+        if (!voice.start(if (prefs.avro) "bn-BD" else Languages.of(this, prefs.language)?.tag ?: "en-US")) return voiceUnavailable()
         showNotice(if (prefs.avro) "শুনছি… Tap to stop" else "Listening… Tap to stop", stay = true) { stopVoice() }
     }
 
@@ -934,7 +1003,7 @@ class KeyoraImeService : InputMethodService(), KeyoraKeyboardListener, DrawerAct
     }
 
     override fun onVoiceText(text: String) {
-        heard = voiceLead + if (voiceCaps) text.replaceFirstChar(Char::uppercaseChar) else text
+        heard = voiceLead + if (voiceCaps) Letters.capital(text) else text
         currentInputConnection?.setComposingText(heard, 1)
     }
 
@@ -960,7 +1029,7 @@ class KeyoraImeService : InputMethodService(), KeyoraKeyboardListener, DrawerAct
             VoiceInput.googleSpeechOff(this) -> showNotice("Google's speech service is off. Tap to turn it on") { startActivity(MicPermissionActivity.appSettings(VoiceInput.GOOGLE_SPEECH)) }
             error == 0 -> showNotice("This phone has no speech service")
             error == SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED || error == SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE ->
-                showNotice("This phone can't listen in ${if (prefs.avro) "বাংলা" else "English"} yet")
+                showNotice("This phone can't listen in ${Languages.name(this, prefs.language)} yet")
             else -> showNotice("Voice typing didn't work (error $error). Try again")
         }
     }

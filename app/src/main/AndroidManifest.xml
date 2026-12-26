@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <!-- Internet is used only for optional Quiet AI and manual or opted-in update checks -->
+    <!-- Internet is used only for optional Quiet AI, adding a language, and manual or opted-in update checks -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.VIBRATE" />
     <!-- Update alerts opt-in only (Android 13+) -->

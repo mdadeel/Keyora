@@ -1,0 +1,209 @@
+package com.keyora.ime
+
+import com.keyora.ime.data.WordLists
+import com.keyora.ime.features.Dictionary
+import com.keyora.ime.features.GlideDecoder
+import com.keyora.ime.features.Languages
+import com.keyora.ime.features.Letters
+import com.keyora.ime.features.UserModel
+import com.keyora.ime.features.WordSuggestions
+import com.keyora.ime.ui.switchStep
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.File
+
+class LanguagesTest {
+    private val assets = File("src/main/assets")
+    private val lists = File("../languages")
+    private val all = Languages.read(File(assets, "languages.txt").readLines().asSequence())
+    private fun list(code: String) = Dictionary(if (code == "en") File(assets, "words.txt").bufferedReader() else WordLists.read(File(lists, "$code.txt.gz")), language = code)
+    private fun fix(before: String, d: Dictionary, others: List<Dictionary> = emptyList(), model: UserModel? = null) = WordSuggestions.correction(before, d, model, others)
+
+    private fun sha(bytes: ByteArray) = java.security.MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
+
+    @After fun reset() { Letters.turkish = false }
+
+    @Test fun `every language has its files, in the order they are searched`() {
+        assertEquals(31, all.size)
+        for (l in all) {
+            assertTrue(l.code, l.starters.size > 3)
+            val file = File(lists, "${l.code}.txt.gz").readBytes()
+            assertEquals(l.code, l.bytes, file.size)
+            assertEquals(l.code, l.sha256, sha(file))
+            assertTrue(l.code, l.layout == "qwerty" || File(assets, "layouts/${l.layout}.txt").exists())
+            val lines = WordLists.read(File(lists, "${l.code}.txt.gz")).readLines()
+            assertTrue("${l.code} ${lines.size}", lines.size > 30_000)
+            val words = lines.map { Letters.lower(it.substringBefore('\t'), l.code == "tr") }
+            val plain = words.map(Letters::fold)
+            val at = plain.zipWithNext().indexOfFirst { (a, b) -> a > b }
+            assertTrue("${l.code}: ${words.getOrNull(at)} before ${words.getOrNull(at + 1)}", at < 0)
+            val allowed = ('a'..'z').toSet() + l.letters.toSet()
+            assertNull(l.code, words.firstOrNull { w -> w.any { it !in allowed } })
+        }
+    }
+
+    @Test fun `every letter of a language can be typed`() {
+        for (l in all) {
+            val rows = if (l.layout == "qwerty") listOf("qwertyuiop", "asdfghjkl", "zxcvbnm")
+            else File(assets, "layouts/${l.layout}.txt").readLines().filterNot { it.startsWith("#") }.map { it.replace(" ", "") }
+            val keys = rows.joinToString("").toSet()
+            for (c in 'a'..'z') assertTrue("${l.code} $c", c in keys)
+            // Without a key of its own, a letter waits under the plain one
+            for (c in l.letters) assertTrue("${l.code} $c", c in keys || Letters.fold(c.toString())[0] in keys)
+            // Holding a key shows at most seven choices, one of them may be a digit and one a shortcut
+            for ((key, n) in l.letters.filter { it !in keys }.groupingBy { Letters.fold(it.toString())[0] }.eachCount()) assertTrue("${l.code} $key", n <= 5)
+        }
+    }
+
+    @Test fun `missing accents are put back`() {
+        val es = list("es")
+        assertEquals("mañana", fix("hasta manana", es))
+        assertEquals("está", es.correct("está") ?: "está")
+        assertNull(fix("no se si esta", es))
+        assertTrue("mañana" in es.complete("mana", 6))
+        assertTrue(es.complete("maña", 6).all { it.startsWith("maña") })
+        assertEquals("être", fix("il va etre", list("fr")))
+        assertEquals("für", fix("das ist fur", list("de")))
+        assertEquals("że", list("pl").correct("że") ?: "że")
+        assertNull("ze is a Polish word", fix("jestem ze", list("pl")))
+    }
+
+    @Test fun `German nouns get their capital`() {
+        val de = list("de")
+        assertEquals("Haus", fix("das haus", de))
+        assertNull(fix("wir gehen", de))
+        assertTrue("Arbeit" in de.complete("arb", 6))
+    }
+
+    @Test fun `French small words are joined on`() {
+        val fr = list("fr")
+        assertNull(fix("c'est l'homme", fr))
+        assertEquals("l'école", fix("dans l'ecole", fr))
+        assertTrue(fr.complete("l'hom", 6).contains("l'homme"))
+    }
+
+    @Test fun `Turkish has two kinds of i`() {
+        Letters.turkish = true
+        assertEquals("İYİ", Letters.upper("iyi"))
+        assertEquals("ışık", Letters.lower("IŞIK"))
+        val tr = list("tr")
+        assertTrue(tr.isKnown("IŞIK"))
+        assertEquals("İçin", Letters.capital("için"))
+        // English stays right while Turkish is in use
+        assertTrue(list("en").isKnown("INDIA"))
+    }
+
+    @Test fun `another form of a word is offered, not forced`() {
+        val es = list("es")
+        assertFalse(es.isSure("refrescará", "refrescar"))
+        assertTrue(es.isSure("grcias", "gracias"))
+        assertTrue(es.isSure("qeu", "que"))
+        assertFalse(list("lv").isSure("publikā", "publika"))
+        assertEquals("gracias", fix("muchas grcias", es))
+        assertTrue(list("en").isSure("walkd", "walked"))
+    }
+
+    @Test fun `languages the user picked leave each other alone`() {
+        val es = list("es")
+        val en = list("en")
+        assertNull(fix("vamos al meeting", es, listOf(en)))
+        assertNull(fix("I said gracias", en, listOf(es)))
+        val model = UserModel(null)
+        repeat(9) { model.record(null, "have"); model.record(null, "hablamos") }
+        assertFalse("have" in WordSuggestions.suggest("no ha", es, model, others = listOf(en)).words)
+        assertTrue("hablamos" in WordSuggestions.suggest("no ha", es, model, others = listOf(en)).words)
+        assertFalse("hablamos" in WordSuggestions.suggest("I ha", en, model, others = listOf(es)).words)
+    }
+
+    @Test fun `sentence starters lose their capital inside a sentence`() {
+        val de = list("de")
+        assertEquals(listOf("Ich"), WordSuggestions.suggest("", de, starters = listOf("Ich")).words)
+        assertEquals(listOf("ich"), WordSuggestions.suggest("heute ", de, starters = listOf("Ich")).words)
+    }
+
+    @Test fun `Banglish stays out of other languages`() {
+        val model = UserModel(null)
+        model.loadPack(sequenceOf("amigo\t200", "ami\t200"))
+        assertTrue(model.isKnown("ami"))
+        model.packOn = false
+        assertFalse(model.isKnown("ami"))
+        model.packOn = true
+        assertTrue(model.isKnown("ami"))
+    }
+
+    @Test fun `swiping finds words with and without a key for the accent`() {
+        val rows = listOf("qwertyuiop", "asdfghjklñ", "zxcvbnm")
+        val keys = rows.flatMapIndexed { y, row -> row.mapIndexed { x, c -> c to GlideDecoder.Pt(x + 0.5f + if (y == 2) 1.5f else 0f, y * 1.3f) } }.toMap()
+        val es = list("es")
+        fun swipe(stops: String) = GlideDecoder.decode(stops.map(keys::getValue).zipWithNext().flatMap { (a, b) -> (0..12).map { GlideDecoder.Pt(a.x + (b.x - a.x) * it / 12, a.y + (b.y - a.y) * it / 12) } }, keys, 1f, es::wordsStartingWith)
+        assertTrue("mañana" in swipe("mañana"))
+        assertTrue("también" in swipe("tambien"))
+    }
+
+    @Test fun `a word list is only kept when it is the right one`() {
+        val es = all.first { it.code == "es" }
+        val good = File(lists, "es.txt.gz").readBytes()
+        var answer = 200 to good
+        val server = com.sun.net.httpserver.HttpServer.create(java.net.InetSocketAddress("127.0.0.1", 0), 0)
+        server.createContext("/") { x -> x.sendResponseHeaders(answer.first, answer.second.size.toLong()); x.responseBody.use { runCatching { it.write(answer.second) } } }
+        server.start()
+        val base = "http://127.0.0.1:${server.address.port}/"
+        val dir = java.nio.file.Files.createTempDirectory("lists").toFile()
+        try {
+            for (bad in listOf(200 to good.copyOf().also { it[99]++ }, 200 to good.copyOf(1000), 200 to good + 1, 404 to good)) {
+                answer = bad
+                val failure = WordLists.fetch(dir, es, base).exceptionOrNull()
+                assertTrue("$failure", failure is IllegalStateException)
+                assertEquals(0, dir.listFiles()!!.size)
+            }
+            answer = 200 to good
+            assertTrue(WordLists.fetch(dir, es, base).isSuccess)
+            assertEquals(listOf("es.txt.gz"), dir.list()!!.toList())
+            assertTrue(Dictionary(WordLists.read(WordLists.file(dir, es)), language = "es").isKnown("mañana"))
+        } finally {
+            server.stop(0)
+        }
+        // Offline has its own message, and an old list stays
+        assertTrue(WordLists.fetch(dir, es, base).exceptionOrNull() is java.io.IOException)
+        assertEquals(1, dir.listFiles()!!.size)
+        dir.deleteRecursively()
+    }
+
+    @Test fun `in Banglish the first word is already Banglish`() {
+        val en = list("en")
+        val model = UserModel(null).apply { loadPack(File(assets, "banglish.txt").readLines().asSequence()) }
+        fun words(typed: String, on: Boolean) = WordSuggestions.suggest(typed, en, model, inBanglish = on).words
+        assertEquals("Ami", words("", true).first())
+        assertTrue("${words("kem", true)}", words("kem", true).first().startsWith("kem") && WordSuggestions.isBanglish(words("kem", true).first(), en, model))
+        // A short slip is left alone in Banglish, where spelling is free, and fixed in English
+        assertEquals(null, WordSuggestions.correction("teh", en, model, inBanglish = true))
+        assertEquals("the", WordSuggestions.correction("teh", en, model))
+        assertEquals("tomorrow", WordSuggestions.correction("tomorow", en, model, inBanglish = true))
+    }
+
+    @Test fun `the space bar switches only after a real slide`() {
+        assertEquals(0, switchStep(0f, 400f))
+        assertEquals(0, switchStep(-130f, 400f))
+        assertEquals(1, switchStep(-150f, 400f))
+        assertEquals(-1, switchStep(150f, 400f))
+    }
+
+    @Test fun `typing stays fast in every language`() {
+        val model = UserModel(null)
+        for (code in listOf("de", "tr", "fi", "es")) {
+            val d = list(code)
+            val words = WordLists.read(File(lists, "$code.txt.gz")).readLines().filterIndexed { i, _ -> i % 400 == 0 }.map { it.substringBefore('\t') }.filter { it.length > 3 }
+            fun round(): Long { val t = System.nanoTime(); for (w in words) WordSuggestions.suggest("no " + w.dropLast(2) + w.takeLast(1), d, model); return (System.nanoTime() - t) / 1000 / words.size }
+            repeat(3) { round() }
+            val us = (1..3).minOf { round() }
+            println("$code per key: $us us")
+            assertTrue("$code $us", us < 1500)
+        }
+        assertNotNull(all)
+    }
+}
