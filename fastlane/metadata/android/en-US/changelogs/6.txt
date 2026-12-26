@@ -1,0 +1,7 @@
+• Fixed: version 1.2.0 crashed when it opened
+• Adjust mode now uses icons: drag the top handle to resize, the middle to move, or tap reset
+• Smarter suggestions: they follow the word before, keep capitals in names and skip one-off typos
+• New "Your words" page to add, search and forget words
+• Hold a suggestion to forget it
+• Update downloads show progress and can be cancelled
+• Fixed: picking বাংলা in Android's keyboard switcher did nothing

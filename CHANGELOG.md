@@ -1,5 +1,33 @@
 # Changelog
 
+## 1.3.0
+
+**Fixed: 1.2.0 crashed as soon as it opened**
+- The keyboard and Settings both stopped working. If you have 1.2.0, install this version by hand from the release page; your words and settings stay.
+
+**Adjust mode**
+- Icons instead of text: lower, higher, shorter, taller, one-handed, reset and done.
+- A frame around the keys with a handle on top to resize and one in the middle to move or dock. Pinching still resizes, and the keyboard now changes size while you pinch, not after.
+- New reset button for size and position.
+- The Edit and Adjust tools have clearer icons: a text cursor for Edit, four arrows for Adjust.
+
+**Your words**
+- Suggestions take the word before into account, keep the capitals in names, and no longer offer a word you typed only once.
+- In the middle of a sentence Keyora offers your favourite words instead of "Hi" and "Thanks".
+- New Settings page to search, add and forget words.
+- Hold a suggestion above the keys to forget it.
+- Words ended with । are learned.
+
+**Updates**
+- Downloads show their progress and can be cancelled; a download that stops early is noticed.
+- Test releases are never offered, and a failed daily check is tried again sooner.
+- When update alerts are on, Settings shows the waiting update.
+
+**Fixes**
+- Messages above the keys make way for suggestions as soon as you type.
+- Choosing বাংলা or English in Android's keyboard switcher now changes the language.
+- Settings no longer crashes when the phone has lost its encryption key; only the AI key has to be entered again.
+
 ## 1.2.0
 
 **Updates**

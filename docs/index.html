@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Keyora: free, open-source Bangla and Banglish keyboard for Android</title>
+<meta name="description" content="Keyora is a free, open-source Android keyboard for English, Banglish and Bangla. Avro phonetic, Probhat, swipe typing and 33 themes. Works offline, no ads, no tracking.">
+<link rel="canonical" href="https://mdadeel.github.io/Keyora/">
+<link rel="icon" href="https://raw.githubusercontent.com/mdadeel/Keyora/main/fastlane/metadata/android/en-US/images/icon.png">
+<meta name="theme-color" content="#55C2B5">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://mdadeel.github.io/Keyora/">
+<meta property="og:title" content="Keyora: Bangla and Banglish keyboard for Android">
+<meta property="og:description" content="Free, open source and offline. It leaves your Banglish alone.">
+<meta property="og:image" content="https://raw.githubusercontent.com/mdadeel/Keyora/main/fastlane/metadata/android/en-US/images/featureGraphic.png">
+<meta property="og:image:alt" content="The Keyora keyboard in the Rickshaw theme, suggesting acho">
+<meta name="twitter:card" content="summary_large_image">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "SoftwareApplication",
+  "name": "Keyora",
+  "description": "Free, open-source, offline Android keyboard for English, Banglish and Bangla, with Avro phonetic, Probhat, swipe typing and a clipboard manager.",
+  "applicationCategory": "UtilitiesApplication",
+  "operatingSystem": "Android 8.0 and newer",
+  "inLanguage": ["en", "bn"],
+  "url": "https://mdadeel.github.io/Keyora/",
+  "downloadUrl": "https://github.com/mdadeel/Keyora/releases/latest",
+  "releaseNotes": "https://github.com/mdadeel/Keyora/blob/main/CHANGELOG.md",
+  "license": "https://www.gnu.org/licenses/gpl-3.0.html",
+  "image": "https://raw.githubusercontent.com/mdadeel/Keyora/main/fastlane/metadata/android/en-US/images/icon.png",
+  "sameAs": "https://github.com/mdadeel/Keyora",
+  "author": { "@type": "Person", "name": "mdadeel", "url": "https://github.com/mdadeel" },
+  "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" }
+}
+</script>
+<style>
+@font-face { font-family: Figtree; src: url(https://raw.githubusercontent.com/mdadeel/Keyora/main/app/src/main/assets/figtree.ttf); font-weight: 300 900; font-display: swap }
+:root { --teal: #55C2B5; --cream: #FFF3D6; --mustard: #F7BE3B; --ink: #3A120C; --red: #B8321C }
+* { box-sizing: border-box }
+body { margin: 0; background: var(--cream); color: var(--ink); font: 1.125rem/1.6 Figtree, "Noto Sans Bengali", system-ui, sans-serif }
+a { color: var(--red) }
+:focus-visible { outline: 3px solid var(--ink); outline-offset: 3px }
+.wrap { max-width: 68rem; margin: 0 auto; padding: 0 1.25rem }
+h1, h2 { line-height: 1.1; letter-spacing: -.02em; text-wrap: balance }
+header { background: var(--teal); border-bottom: 5px solid var(--ink); overflow: hidden }
+header .wrap { display: grid; grid-template-columns: 1.1fr 1fr; gap: 3rem; align-items: center; padding-top: 4rem }
+h1 { font-size: clamp(2.4rem, 6vw, 4.2rem); font-weight: 800; margin: 0 0 1rem }
+header p { max-width: 34rem; margin: 0 0 1.75rem }
+.actions { display: flex; flex-wrap: wrap; gap: .75rem; padding-bottom: 4rem }
+.key { display: inline-block; padding: .8rem 1.3rem; border: 2px solid var(--ink); border-radius: 14px; background: var(--cream); color: var(--ink); font-weight: 700; text-decoration: none; box-shadow: 0 4px 0 var(--ink) }
+.key.main { background: var(--mustard) }
+.key:hover { transform: translateY(2px); box-shadow: 0 2px 0 var(--ink) }
+header img { display: block; width: min(100%, 21rem); height: auto; margin: 0 auto -9rem; border: 5px solid var(--ink); border-radius: 2rem }
+main section { padding: 3.5rem 0 0 }
+h2 { font-size: clamp(1.7rem, 3.5vw, 2.4rem); margin: 0 0 1.25rem }
+dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(17rem, 1fr)); gap: 1.75rem 2.5rem; margin: 0 }
+dt { font-weight: 800; font-size: 1.2rem }
+dd { margin: .25rem 0 0 }
+.shots { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1rem }
+.shots img { width: 100%; height: auto; border: 3px solid var(--ink); border-radius: 1.25rem }
+.faq { max-width: 44rem }
+h3 { margin: 1.75rem 0 .25rem; font-size: 1.2rem }
+.faq p { margin: 0 }
+footer { margin-top: 4rem; padding: 2rem 0; border-top: 5px solid var(--ink); background: var(--mustard) }
+footer a { color: var(--ink); margin-right: 1.25rem }
+@media (max-width: 46rem) {
+  header .wrap { grid-template-columns: 1fr; gap: 0; padding-top: 2.5rem }
+  .actions { padding-bottom: 2.5rem }
+  .shots { grid-template-columns: repeat(3, 70%); overflow-x: auto; padding-bottom: .5rem }
+}
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <div>
+      <h1>The keyboard that leaves your Banglish alone</h1>
+      <p>Keyora is a free, open-source Android keyboard for English, Banglish and <span lang="bn">বাংলা</span>. It works offline, with no ads and no tracking.</p>
+      <div class="actions">
+        <a class="key main" href="https://github.com/mdadeel/Keyora/releases/latest">Download the APK</a>
+        <a class="key" href="https://github.com/mdadeel/Keyora">See the source</a>
+      </div>
+    </div>
+    <img src="https://raw.githubusercontent.com/mdadeel/Keyora/main/fastlane/metadata/android/en-US/images/phoneScreenshots/1.png" width="1080" height="1920" alt="Typing Kemon ach in the Rickshaw theme, with acho suggested above the keys">
+  </div>
+</header>
+<main class="wrap">
+  <section>
+    <h2>What it does</h2>
+    <dl>
+      <div><dt>Understands Banglish</dt><dd>Type <i>ami kal ashbo</i> and it stays that way. Keyora suggests Banglish words and learns the spellings you use.</dd></div>
+      <div><dt>Types <span lang="bn">বাংলা</span> two ways</dt><dd>With Avro phonetic, <i>ami</i> becomes <span lang="bn">আমি</span>. With Probhat, the Bangla letters are on the keys.</dd></div>
+      <div><dt>Learns on your phone</dt><dd>Your words and names stay in one file on the device. You can look through them, add some and delete any.</dd></div>
+      <div><dt>Swipes</dt><dd>Slide across the letters to write English, Banglish and your own words.</dd></div>
+      <div><dt>Keeps what you copy</dt><dd>Text, links and photos, with pins and search. One-time codes are never saved.</dd></div>
+      <div><dt>Looks like yours</dt><dd>33 themes, from Jamdani to Sundarban. Or build one, or use your own photo.</dd></div>
+    </dl>
+  </section>
+  <section>
+    <h2>A look at it</h2>
+    <div class="shots" tabindex="0" role="group" aria-label="Screenshots">
+      <img loading="lazy" src="https://raw.githubusercontent.com/mdadeel/Keyora/main/fastlane/metadata/android/en-US/images/phoneScreenshots/2.png" width="1080" height="1920" alt="Typing Bangla with Avro phonetic in the Jamdani theme">
+      <img loading="lazy" src="https://raw.githubusercontent.com/mdadeel/Keyora/main/fastlane/metadata/android/en-US/images/phoneScreenshots/3.png" width="1080" height="1920" alt="Keys from five themes: Neon Tokyo, Shapla, Sundarban, Bubblegum and Comic Doodle">
+      <img loading="lazy" src="https://raw.githubusercontent.com/mdadeel/Keyora/main/fastlane/metadata/android/en-US/images/phoneScreenshots/5.png" width="1080" height="1920" alt="The clipboard panel with saved text, a link and a photo">
+    </div>
+  </section>
+  <section class="faq">
+    <h2>Questions</h2>
+    <h3>What is Banglish?</h3>
+    <p>Bangla written with English letters, like <i>kemon acho</i>. Many keyboards change it into English words. Keyora recognises it and leaves it alone.</p>
+    <h3>Does Keyora send what I type anywhere?</h3>
+    <p>No. Suggestions, learning, swipe typing and autocorrect run on your phone. Two optional features use the internet: AI rewriting with your own API key, which shows you the text first, and update checks, which ask GitHub for the latest release.</p>
+    <h3>Is Keyora free?</h3>
+    <p>Yes. There are no ads, subscriptions or in-app purchases, and the code is open under GPL-3.0.</p>
+    <h3>How do I type Bangla on Android with Keyora?</h3>
+    <p>Turn on <span lang="bn">বাংলা</span> in Settings → Typing, then hold the space bar to switch languages. Choose Avro phonetic to write with English letters, or Probhat for Bangla keys.</p>
+    <h3>How do I install it?</h3>
+    <p>Download the APK from GitHub Releases on a phone with Android 8.0 or newer, open it, and follow the two setup steps in Keyora. Later versions install from Settings → About → Check for updates.</p>
+  </section>
+</main>
+<footer>
+  <div class="wrap">
+    <a href="https://github.com/mdadeel/Keyora/blob/main/CHANGELOG.md">What's new</a>
+    <a href="https://github.com/mdadeel/Keyora/blob/main/CONTRIBUTING.md">Contribute</a>
+    <a href="https://github.com/mdadeel/Keyora/issues">Report a problem</a>
+    <a href="https://github.com/mdadeel/Keyora/blob/main/LICENSE">License</a>
+  </div>
+</footer>
+</body>
+</html>

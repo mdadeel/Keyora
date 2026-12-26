@@ -1,0 +1,32 @@
+Keyora is a free and open-source keyboard for people who write in English, Banglish and বাংলা. It works offline, has no ads and doesn't track you.
+
+<b>Banglish that isn't "corrected"</b>
+Type "ami kal ashbo" and Keyora leaves it alone. It suggests Banglish words and learns the spellings you use.
+
+<b>বাংলা two ways</b>
+Avro phonetic: type "ami", get আমি. Or use Probhat, with Bangla letters on the keys. Hold the space bar to switch languages.
+
+<b>Typing</b>
+• Swipe typing for English, Banglish and your own words
+• Offline autocorrect; one backspace undoes a fix
+• Suggestions that learn your words, names and habits on your phone. You can see and delete everything learned
+• Text shortcuts, emoji suggestions and a small calculator
+• QWERTY, QWERTZ and AZERTY
+
+<b>Clipboard</b>
+• Text, links and photos, with pins, filters and search
+• One-time codes are never saved
+
+<b>Your style</b>
+• 33 themes, including Jamdani, Rickshaw, Shapla, Padma and Sundarban
+• Build your own theme or put your photo behind the keys
+• Resize and move the keyboard with your finger, one-handed mode, split keys on wide screens
+• Key sounds and vibration levels
+
+<b>Privacy</b>
+• No internet use unless you ask for it: no analytics, no accounts, no Keyora servers
+• Nothing is learned in password fields or private browser tabs
+• Optional AI rewriting works only with your own API key and shows you the text before sending it
+• Optional update checks ask GitHub for the latest release
+
+Keyora is licensed under GPL-3.0. Source code, issues and ideas: https://github.com/mdadeel/Keyora

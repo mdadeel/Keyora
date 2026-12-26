@@ -4,7 +4,8 @@
 
 [![Latest release](https://img.shields.io/github/v/release/mdadeel/Keyora?label=download%20APK)](https://github.com/mdadeel/Keyora/releases/latest)
 [![Downloads](https://img.shields.io/github/downloads/mdadeel/Keyora/total?label=downloads)](https://github.com/mdadeel/Keyora/releases)
-![Clones (last 14 days)](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Fmdadeel%2FKeyora%2Fmain%2F.github%2Fbadges%2Fclones.json)
+![Clones since launch](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Fmdadeel%2FKeyora%2Fbadges%2Fclones.json)
+[![CI](https://github.com/mdadeel/Keyora/actions/workflows/ci.yml/badge.svg)](https://github.com/mdadeel/Keyora/actions/workflows/ci.yml)
 ![Android 8.0+](https://img.shields.io/badge/Android-8.0%2B-3DDC84)
 ![Kotlin](https://img.shields.io/badge/Kotlin-100%25-7F52FF)
 ![Offline](https://img.shields.io/badge/works-offline-0A84FF)
@@ -21,6 +22,8 @@
 
 Get the APK from **[Releases](https://github.com/mdadeel/Keyora/releases/latest)**, install it, open **Keyora**, and follow the two setup steps (turn it on, then pick it as your keyboard).
 
+Prefer automatic updates? Add `https://github.com/mdadeel/Keyora` to [Obtainium](https://github.com/ImranR98/Obtainium). To check that an APK is genuine, compare its [signing certificate](SECURITY.md#check-that-an-apk-is-genuine).
+
 Already installed? Go to **Settings → About → Check for updates** to download the newest version inside Keyora and open Android's installer.
 
 ## Why Keyora
@@ -30,7 +33,7 @@ Already installed? Go to **Settings → About → Check for updates** to downloa
 | **Banglish that isn't "corrected"** | Type `ami kal ashbo` and Keyora leaves it alone. It suggests the Banglish words you use and predicts the next one. |
 | **বাংলা two ways** | **Avro phonetic**: type `ami`, get আমি. **Probhat**: Bangla letters on the keys. Hold the space bar to switch languages. |
 | **Swipe typing** | Slide across letters for English, Banglish and your own words. One delete takes back the whole word. |
-| **Learns you, privately** | Your most used words and word pairs stay in one small file on your phone. You can see and delete them in settings. |
+| **Learns you, privately** | Your words, names and what you type next stay in one small file on your phone. See, add and delete them in Settings → Your words. |
 | **Visual clipboard** | Text, links and photos you copy, with pins, search and filters. One-time codes aren't saved. |
 | **33 themes + your own** | Clover Jelly, Comic Doodle, Plush Pink, Bubblegum, Liquid Glass, Shapla, Padma, Jamdani, Rickshaw, Sundarban… or build one, or put your own photo behind the keys. |
 | **Emoji suggestions** | Type `love` and ❤️ waits on the strip; Banglish too (`hasi` 😂, `cha` ☕). All 1,914 Unicode 17 emojis, with skin tones. |
@@ -40,7 +43,8 @@ Already installed? Go to **Settings → About → Check for updates** to downloa
 
 **Typing**
 - Offline autocorrect. One backspace undoes a fix, and Keyora remembers the word.
-- Next-word prediction learned from your own typing, in any language.
+- Suggestions learned from your own typing, in any language: they follow the word before and keep the capitals in names. A word typed only once isn't suggested, so typos don't come back.
+- Hold a suggestion to forget it.
 - Swipe (glide) typing with alternatives on the strip.
 - Text shortcuts: `addr` expands to your address.
 - Emoji suggestions while you type.
@@ -67,7 +71,7 @@ Already installed? Go to **Settings → About → Check for updates** to downloa
 - Spring-back keys, popups that grow from their key, and panels that rise in.
 - Four key sounds of Keyora's own, with a volume, and light, medium or strong vibration.
 - One-handed mode and split keys.
-- Adjust mode shows a guide: drag the keyboard up or down to move it, sideways to dock it, and pinch with two fingers to resize it.
+- Adjust mode: drag the top handle (or pinch) to resize the keyboard, drag the middle to move it, sideways to dock it to a hand. Icons above the keys do the same in steps, and one resets everything.
 - The live theme preview stays pinned above the theme list while you browse.
 
 **Backup**
@@ -108,11 +112,21 @@ Yes. Go to Settings → Theme → Your photo.
 **How do I update Keyora?**
 Go to **Settings → About → Check for updates**. If a newer version is out, tap **Download & install**. Android asks you to allow installs from Keyora the first time, then shows its installer for you to confirm. You can also turn on **Notify me about updates** to hear about new releases once a day.
 
+**Is Keyora open source?**
+Yes, under GPL-3.0. The whole app is in this repository.
+
+**Why isn't Keyora on Google Play?**
+Keyora is distributed as an APK from GitHub Releases. It isn't tied to a store account, and every release since 1.1.0 is signed with the same key, so updates install over each other.
+
 **Which Android versions are supported?**
 Android 8.0 (API 26) and newer.
 
 **How do I move my words and settings to a new phone?**
 Go to Settings → Typing → Backup → Save a backup, then use Restore from a backup on the new phone.
+
+## Contributing
+
+Words, layouts, themes, translations and code are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md). Found a security problem? See [SECURITY.md](SECURITY.md).
 
 ## Build from source
 
@@ -120,6 +134,7 @@ You need JDK 17+ and Android SDK Platform 35 (Android Studio includes both).
 
 ```bash
 ./gradlew :app:testDebugUnitTest   # unit tests: suggestions, learning, Avro, swipe, speed
+./gradlew :app:lintDebug           # Android checks
 ./gradlew :app:assembleDebug       # APK in app/build/outputs/apk/debug
 ```
 
