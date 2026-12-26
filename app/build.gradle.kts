@@ -10,7 +10,7 @@ val keystore = rootProject.file("keystore.properties").takeIf { it.exists() }
 
 android {
     namespace = "com.keyora.ime"
-    compileSdk = 35
+    compileSdk = 37
 
     defaultConfig {
         applicationId = "com.keyora.ime"

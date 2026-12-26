@@ -130,7 +130,7 @@ Words, layouts, themes, translations and code are welcome: see [CONTRIBUTING.md]
 
 ## Build from source
 
-You need JDK 17+ and Android SDK Platform 35 (Android Studio includes both).
+You need JDK 17+ and Android SDK Platform 37 (Android Studio includes both).
 
 ```bash
 ./gradlew :app:testDebugUnitTest   # unit tests: suggestions, learning, Avro, swipe, speed

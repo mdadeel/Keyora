@@ -10,7 +10,7 @@ Thanks for helping. Bug reports, Banglish and Bangla words, translations, layout
 
 ## Build and test
 
-You need JDK 17 or newer and the Android SDK (platform 35).
+You need JDK 17 or newer and the Android SDK (platform 37).
 
 ```bash
 ./gradlew :app:testDebugUnitTest   # unit tests
