@@ -2,15 +2,16 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Keyora: free, open-source Bangla and Banglish keyboard for Android</title>
-<meta name="description" content="Keyora is a free, open-source Android keyboard for English, Banglish and Bangla. Avro phonetic, Probhat, swipe typing and 33 themes. Works offline, no ads, no tracking.">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>Keyora: Bangla, Banglish and English keyboard for Android</title>
+<meta name="description" content="Keyora is a free, open-source Android keyboard for English, Banglish and Bangla. Avro phonetic, Probhat, swipe typing, visual clipboard and 33 themes. Offline by default, no ads, no tracking.">
 <link rel="canonical" href="https://mdadeel.github.io/Keyora/">
 <link rel="icon" href="https://raw.githubusercontent.com/mdadeel/Keyora/main/fastlane/metadata/android/en-US/images/icon.png">
-<meta name="theme-color" content="#55C2B5">
+<meta name="theme-color" content="#E3E8E5" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#121C19" media="(prefers-color-scheme: dark)">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://mdadeel.github.io/Keyora/">
-<meta property="og:title" content="Keyora: Bangla and Banglish keyboard for Android">
+<meta property="og:title" content="Keyora: Bangla, Banglish and English keyboard for Android">
 <meta property="og:description" content="Free, open source and offline. It leaves your Banglish alone.">
 <meta property="og:image" content="https://raw.githubusercontent.com/mdadeel/Keyora/main/fastlane/metadata/android/en-US/images/featureGraphic.png">
 <meta property="og:image:alt" content="The Keyora keyboard in the Rickshaw theme, suggesting acho">
@@ -20,7 +21,7 @@
   "@context": "https://schema.org",
   "@type": "SoftwareApplication",
   "name": "Keyora",
-  "description": "Free, open-source, offline Android keyboard for English, Banglish and Bangla, with Avro phonetic, Probhat, swipe typing and a clipboard manager.",
+  "description": "Free, open-source, offline Android keyboard for English, Banglish and Bangla, with Avro phonetic, Probhat, swipe typing and a visual clipboard manager.",
   "applicationCategory": "UtilitiesApplication",
   "operatingSystem": "Android 8.0 and newer",
   "inLanguage": ["en", "bn"],
@@ -35,96 +36,1090 @@
 }
 </script>
 <style>
-@font-face { font-family: Figtree; src: url(https://raw.githubusercontent.com/mdadeel/Keyora/main/app/src/main/assets/figtree.ttf); font-weight: 300 900; font-display: swap }
-:root { --teal: #55C2B5; --cream: #FFF3D6; --mustard: #F7BE3B; --ink: #3A120C; --red: #B8321C }
-* { box-sizing: border-box }
-body { margin: 0; background: var(--cream); color: var(--ink); font: 1.125rem/1.6 Figtree, "Noto Sans Bengali", system-ui, sans-serif }
-a { color: var(--red) }
-:focus-visible { outline: 3px solid var(--ink); outline-offset: 3px }
-.wrap { max-width: 68rem; margin: 0 auto; padding: 0 1.25rem }
-h1, h2 { line-height: 1.1; letter-spacing: -.02em; text-wrap: balance }
-header { background: var(--teal); border-bottom: 5px solid var(--ink); overflow: hidden }
-header .wrap { display: grid; grid-template-columns: 1.1fr 1fr; gap: 3rem; align-items: center; padding-top: 4rem }
-h1 { font-size: clamp(2.4rem, 6vw, 4.2rem); font-weight: 800; margin: 0 0 1rem }
-header p { max-width: 34rem; margin: 0 0 1.75rem }
-.actions { display: flex; flex-wrap: wrap; gap: .75rem; padding-bottom: 4rem }
-.key { display: inline-block; padding: .8rem 1.3rem; border: 2px solid var(--ink); border-radius: 14px; background: var(--cream); color: var(--ink); font-weight: 700; text-decoration: none; box-shadow: 0 4px 0 var(--ink) }
-.key.main { background: var(--mustard) }
-.key:hover { transform: translateY(2px); box-shadow: 0 2px 0 var(--ink) }
-header img { display: block; width: min(100%, 21rem); height: auto; margin: 0 auto -9rem; border: 5px solid var(--ink); border-radius: 2rem }
-main section { padding: 3.5rem 0 0 }
-h2 { font-size: clamp(1.7rem, 3.5vw, 2.4rem); margin: 0 0 1.25rem }
-dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(17rem, 1fr)); gap: 1.75rem 2.5rem; margin: 0 }
-dt { font-weight: 800; font-size: 1.2rem }
-dd { margin: .25rem 0 0 }
-.shots { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1rem }
-.shots img { width: 100%; height: auto; border: 3px solid var(--ink); border-radius: 1.25rem }
-.faq { max-width: 44rem }
-h3 { margin: 1.75rem 0 .25rem; font-size: 1.2rem }
-.faq p { margin: 0 }
-footer { margin-top: 4rem; padding: 2rem 0; border-top: 5px solid var(--ink); background: var(--mustard) }
-footer a { color: var(--ink); margin-right: 1.25rem }
-@media (max-width: 46rem) {
-  header .wrap { grid-template-columns: 1fr; gap: 0; padding-top: 2.5rem }
-  .actions { padding-bottom: 2.5rem }
-  .shots { grid-template-columns: repeat(3, 70%); overflow-x: auto; padding-bottom: .5rem }
+@font-face {
+  font-family: Figtree;
+  src: url(https://raw.githubusercontent.com/mdadeel/Keyora/main/app/src/main/assets/figtree.ttf);
+  font-weight: 300 900;
+  font-display: swap;
+}
+
+/* Tokens match KeyoraThemes.DAY and KeyoraThemes.NIGHT in KeyoraTheme.kt */
+:root {
+  color-scheme: light dark;
+  --bg: #e3e8e5;
+  --bg-2: #d6ddd9;
+  --surface: #fdfefd;
+  --surface-alt: #f2f5f3;
+  --fn: #c9d3ce;
+  --ink: #12211d;
+  --muted: rgba(18, 33, 29, 0.68);
+  --divider: rgba(18, 33, 29, 0.12);
+  --accent: #f6b02c;
+  --accent-hover: #f9bc47;
+  --accent-fg: #1b1503;
+  --header-bg: rgba(227, 232, 229, 0.82);
+  --bezel: #121c19;
+  --phone-shadow: 0 28px 60px -22px rgba(18, 33, 29, 0.34), 0 0 0 1px rgba(18, 33, 29, 0.08);
+  --key-shadow: 0 2px 0 rgba(18, 33, 29, 0.18);
+  --night-bg: #121c19;
+  --night-bg-2: #0b1210;
+  --night-ink: #eaf2ee;
+  --night-muted: rgba(234, 242, 238, 0.72);
+  --night-divider: rgba(234, 242, 238, 0.14);
+  --container: 68rem;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #121c19;
+    --bg-2: #0b1210;
+    --surface: #1b2824;
+    --surface-alt: #16211e;
+    --fn: #24332e;
+    --ink: #eaf2ee;
+    --muted: rgba(234, 242, 238, 0.68);
+    --divider: rgba(234, 242, 238, 0.12);
+    --accent: #ffbe45;
+    --accent-hover: #ffcb66;
+    --accent-fg: #1b1503;
+    --header-bg: rgba(18, 28, 25, 0.82);
+    --bezel: #070c0a;
+    --phone-shadow: 0 32px 68px -20px rgba(0, 0, 0, 0.68), 0 0 0 1px rgba(234, 242, 238, 0.1);
+    --key-shadow: 0 2px 0 rgba(0, 0, 0, 0.45);
+  }
+}
+
+*, *::before, *::after {
+  box-sizing: border-box;
+}
+
+html {
+  scroll-behavior: smooth;
+  scroll-padding-top: 4.5rem;
+}
+
+body {
+  margin: 0;
+  background: var(--surface);
+  color: var(--ink);
+  font: 400 1.0625rem/1.6 Figtree, "Noto Sans Bengali", system-ui, -apple-system, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+  overflow-x: clip;
+}
+
+img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+}
+
+a {
+  color: inherit;
+  text-underline-offset: 0.22em;
+}
+
+:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 3px;
+}
+
+.wrap {
+  width: 100%;
+  max-width: var(--container);
+  margin-inline: auto;
+  padding-inline: clamp(1.15rem, 4.5vw, 2.25rem);
+}
+
+.skip-link {
+  position: absolute;
+  inset-block-start: -100%;
+  inset-inline-start: 1rem;
+  z-index: 100;
+  padding: 0.65rem 1rem;
+  border-radius: 10px;
+  background: var(--ink);
+  color: var(--surface);
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.skip-link:focus {
+  inset-block-start: 1rem;
+}
+
+/* Header */
+.site-header {
+  position: sticky;
+  top: 0;
+  z-index: 40;
+  padding-top: env(safe-area-inset-top);
+  background: var(--header-bg);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  border-bottom: 1px solid var(--divider);
+}
+
+.nav-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  min-height: 4rem;
+}
+
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6rem;
+  font-weight: 750;
+  font-size: 1.15rem;
+  letter-spacing: -0.02em;
+  text-decoration: none;
+}
+
+.brand img {
+  width: 1.9rem;
+  height: 1.9rem;
+  border-radius: 0.48rem;
+}
+
+.nav-links {
+  display: flex;
+  align-items: center;
+  gap: 1.65rem;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.nav-links a {
+  color: var(--muted);
+  font-size: 0.94rem;
+  font-weight: 550;
+  text-decoration: none;
+  transition: color 0.16s ease;
+}
+
+.nav-links a:hover {
+  color: var(--ink);
+}
+
+.nav-cta {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 2.35rem;
+  padding: 0.45rem 1rem;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--accent-fg);
+  font-size: 0.9rem;
+  font-weight: 700;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: background-color 0.16s ease, transform 0.16s ease;
+}
+
+.nav-cta:hover {
+  background: var(--accent-hover);
+  transform: translateY(-1px);
+}
+
+/* Type scale */
+h1, h2, h3 {
+  margin: 0;
+  line-height: 1.08;
+  letter-spacing: -0.03em;
+  text-wrap: balance;
+}
+
+h1 {
+  font-size: clamp(2.35rem, 1.35rem + 4vw, 4.1rem);
+  font-weight: 800;
+}
+
+h2 {
+  font-size: clamp(1.85rem, 1.25rem + 2.2vw, 2.75rem);
+  font-weight: 780;
+}
+
+h3 {
+  font-size: 1.18rem;
+  font-weight: 720;
+  letter-spacing: -0.015em;
+}
+
+p {
+  margin: 0;
+}
+
+.muted {
+  color: var(--muted);
+}
+
+/* Buttons */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 3.1rem;
+  padding: 0.75rem 1.5rem;
+  border-radius: 999px;
+  font-size: 0.98rem;
+  font-weight: 700;
+  text-decoration: none;
+  transition: transform 0.16s ease, background-color 0.16s ease, border-color 0.16s ease;
+}
+
+.btn-primary {
+  background: var(--accent);
+  color: var(--accent-fg);
+  box-shadow: var(--key-shadow);
+}
+
+.btn-primary:hover {
+  background: var(--accent-hover);
+  transform: translateY(-1px);
+}
+
+.btn-secondary {
+  background: transparent;
+  color: var(--ink);
+  border: 1.5px solid var(--divider);
+}
+
+.btn-secondary:hover {
+  border-color: var(--ink);
+  transform: translateY(-1px);
+}
+
+/* Hero */
+.hero {
+  background: linear-gradient(180deg, var(--bg) 0%, var(--bg-2) 100%);
+  padding-top: clamp(2.75rem, 6vw, 5rem);
+  overflow: clip;
+  border-bottom: 1px solid var(--divider);
+}
+
+.hero-inner {
+  display: grid;
+  grid-template-columns: minmax(0, 1.08fr) minmax(0, 0.92fr);
+  gap: clamp(2.25rem, 5vw, 4rem);
+  align-items: end;
+}
+
+.hero-copy {
+  padding-bottom: clamp(1rem, 4vw, 4.75rem);
+}
+
+.hero-meta {
+  font-size: 0.92rem;
+  font-weight: 600;
+  color: var(--muted);
+  margin-bottom: 1rem;
+}
+
+.hero-lead {
+  max-width: 31rem;
+  margin-top: 1.2rem;
+  font-size: clamp(1.06rem, 0.98rem + 0.35vw, 1.25rem);
+  line-height: 1.55;
+  color: var(--muted);
+}
+
+.hero-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin-top: 1.85rem;
+}
+
+.hero-media {
+  display: flex;
+  justify-content: center;
+  align-self: end;
+}
+
+.phone-crop {
+  width: min(100%, 21.5rem);
+  padding: 0.5rem 0.5rem 0;
+  border-radius: 2.35rem 2.35rem 0 0;
+  background: var(--bezel);
+  box-shadow: var(--phone-shadow);
+}
+
+.phone-crop img {
+  width: 100%;
+  aspect-ratio: 9 / 15.2;
+  object-fit: cover;
+  object-position: top center;
+  border-radius: 1.9rem 1.9rem 0 0;
+}
+
+/* Alternating Editorial Showcases */
+.showcase-section {
+  padding-block: clamp(4rem, 8vw, 6.75rem);
+}
+
+.showcase-alt {
+  background: var(--surface-alt);
+  border-block: 1px solid var(--divider);
+}
+
+.split {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: clamp(2.25rem, 6vw, 5.5rem);
+  align-items: center;
+}
+
+.split-copy {
+  max-width: 28rem;
+}
+
+.split-copy .kicker {
+  display: block;
+  margin-bottom: 0.65rem;
+  font-size: 0.88rem;
+  font-weight: 700;
+  color: var(--muted);
+}
+
+.split-copy p {
+  margin-top: 1rem;
+  color: var(--muted);
+  font-size: 1.05rem;
+  line-height: 1.6;
+}
+
+.keycap-pair {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+  margin-top: 1.5rem;
+  font-size: 0.96rem;
+  color: var(--muted);
+}
+
+.keycap-pair kbd {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 2.15rem;
+  padding: 0.2rem 0.72rem;
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--ink);
+  border: 1px solid var(--divider);
+  box-shadow: var(--key-shadow);
+  font-family: inherit;
+  font-size: 0.95rem;
+  font-weight: 650;
+}
+
+.keycap-pair .out {
+  background: var(--accent);
+  color: var(--accent-fg);
+  border-color: transparent;
+}
+
+.split-media {
+  display: flex;
+  justify-content: center;
+}
+
+.phone {
+  width: min(100%, 19.5rem);
+  padding: 0.45rem;
+  border-radius: 2.15rem;
+  background: var(--bezel);
+  box-shadow: var(--phone-shadow);
+}
+
+.phone img {
+  width: 100%;
+  aspect-ratio: 9 / 16;
+  object-fit: cover;
+  border-radius: 1.75rem;
+}
+
+/* Open typographic details list (no card boxes) */
+.details-section {
+  padding-block: clamp(3.75rem, 7vw, 6rem);
+  border-top: 1px solid var(--divider);
+}
+
+.details-head {
+  max-width: 34rem;
+  margin-bottom: clamp(2rem, 4vw, 3.25rem);
+}
+
+.details-head p {
+  margin-top: 0.75rem;
+  color: var(--muted);
+  font-size: 1.06rem;
+}
+
+.details-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: clamp(1.75rem, 3.5vw, 2.75rem) clamp(1.5rem, 3.5vw, 3rem);
+  margin: 0;
+}
+
+.details-grid div {
+  padding-top: 1.15rem;
+  border-top: 1px solid var(--divider);
+}
+
+.details-grid dt {
+  font-size: 1.12rem;
+  font-weight: 720;
+  letter-spacing: -0.015em;
+}
+
+.details-grid dd {
+  margin: 0.45rem 0 0;
+  color: var(--muted);
+  font-size: 0.98rem;
+  line-height: 1.58;
+}
+
+/* Themes & Screens carousel */
+.gallery-section {
+  padding-block: clamp(4rem, 7.5vw, 6.25rem);
+  background: var(--surface-alt);
+  border-block: 1px solid var(--divider);
+}
+
+.gallery-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  justify-content: space-between;
+  gap: 1.5rem;
+  margin-bottom: clamp(1.75rem, 3.5vw, 2.75rem);
+}
+
+.gallery-top p {
+  margin-top: 0.65rem;
+  color: var(--muted);
+  max-width: 32rem;
+  font-size: 1.04rem;
+}
+
+.swatches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.swatches li {
+  width: 1.65rem;
+  height: 1.65rem;
+  border-radius: 50%;
+  background: var(--sw);
+  border: 1.5px solid var(--divider);
+}
+
+.rail {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 1.35rem;
+}
+
+.rail figure {
+  margin: 0;
+}
+
+.rail .phone {
+  width: 100%;
+  border-radius: 1.7rem;
+  padding: 0.35rem;
+}
+
+.rail .phone img {
+  border-radius: 1.38rem;
+}
+
+.rail figcaption {
+  margin-top: 0.85rem;
+  font-size: 0.92rem;
+  color: var(--muted);
+  line-height: 1.45;
+}
+
+.rail figcaption strong {
+  display: block;
+  color: var(--ink);
+  font-weight: 680;
+}
+
+/* Privacy Band (always Keyora Night for calm contrast) */
+.privacy-band {
+  background: linear-gradient(180deg, var(--night-bg) 0%, var(--night-bg-2) 100%);
+  color: var(--night-ink);
+  padding-block: clamp(4rem, 8vw, 6.25rem);
+}
+
+.privacy-intro {
+  max-width: 36rem;
+}
+
+.privacy-intro p {
+  margin-top: 1rem;
+  color: var(--night-muted);
+  font-size: 1.1rem;
+  line-height: 1.6;
+}
+
+.privacy-cols {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: clamp(1.75rem, 4vw, 3rem);
+  margin-top: clamp(2.25rem, 4.5vw, 3.5rem);
+  padding-top: 2rem;
+  border-top: 1px solid var(--night-divider);
+}
+
+.privacy-cols h3 {
+  color: var(--night-ink);
+}
+
+.privacy-cols p {
+  margin-top: 0.5rem;
+  color: var(--night-muted);
+  font-size: 0.97rem;
+  line-height: 1.6;
+}
+
+.privacy-more {
+  display: inline-block;
+  margin-top: 2.25rem;
+  color: #ffbe45;
+  font-weight: 650;
+  font-size: 0.98rem;
+  text-decoration: none;
+}
+
+.privacy-more:hover {
+  text-decoration: underline;
+}
+
+/* Hairline FAQ Accordion */
+.faq-section {
+  padding-block: clamp(4rem, 8vw, 6.25rem);
+}
+
+.faq-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 0.78fr) minmax(0, 1.22fr);
+  gap: clamp(2rem, 5vw, 4.5rem);
+  align-items: start;
+}
+
+.faq-list {
+  border-top: 1px solid var(--divider);
+}
+
+.faq-list details {
+  border-bottom: 1px solid var(--divider);
+}
+
+.faq-list summary {
+  list-style: none;
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding-block: 1.15rem;
+  font-size: 1.05rem;
+  font-weight: 680;
+  cursor: pointer;
+}
+
+.faq-list summary::-webkit-details-marker {
+  display: none;
+}
+
+.faq-list summary::before {
+  content: "";
+  inline-size: 0.95rem;
+  block-size: 0.95rem;
+  flex-shrink: 0;
+  background-color: var(--muted);
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") no-repeat center / contain;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") no-repeat center / contain;
+  rotate: -90deg;
+}
+
+.faq-list details[open] > summary::before {
+  rotate: 0deg;
+  background-color: var(--ink);
+}
+
+.faq-list details::details-content {
+  interpolate-size: allow-keywords;
+  overflow: clip;
+  contain: layout;
+}
+
+.faq-list details:not([open])::details-content {
+  block-size: 0;
+}
+
+.faq-answer {
+  padding: 0 0 1.25rem 1.7rem;
+  color: var(--muted);
+  font-size: 0.99rem;
+  line-height: 1.62;
+  max-width: 38rem;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .faq-list summary::before {
+    transition: rotate 0.2s ease, background-color 0.2s ease;
+  }
+  .faq-list details::details-content {
+    transition: block-size, content-visibility, display;
+    transition-duration: 0.26s;
+    transition-timing-function: ease-in-out;
+    transition-behavior: allow-discrete;
+  }
+}
+
+/* Final CTA */
+.cta-section {
+  background: linear-gradient(180deg, var(--bg) 0%, var(--bg-2) 100%);
+  border-top: 1px solid var(--divider);
+  padding-block: clamp(3.75rem, 7vw, 5.5rem);
+  text-align: center;
+}
+
+.cta-section p {
+  max-width: 28rem;
+  margin: 0.85rem auto 0;
+  color: var(--muted);
+  font-size: 1.06rem;
+}
+
+.cta-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.75rem;
+  margin-top: 1.85rem;
+}
+
+/* Footer */
+.site-footer {
+  background: var(--surface);
+  border-top: 1px solid var(--divider);
+  padding-block: 2.25rem calc(2.25rem + env(safe-area-inset-bottom));
+  font-size: 0.92rem;
+  color: var(--muted);
+}
+
+.footer-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1.25rem 2rem;
+}
+
+.footer-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem 1.5rem;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.footer-links a {
+  text-decoration: none;
+  font-weight: 550;
+}
+
+.footer-links a:hover {
+  color: var(--ink);
+}
+
+/* Responsive: tablet and mobile */
+@media (max-width: 56rem) {
+  .hero-inner {
+    grid-template-columns: 1fr;
+    text-align: center;
+  }
+
+  .hero-copy {
+    padding-bottom: 0.5rem;
+  }
+
+  .hero-lead {
+    margin-inline: auto;
+  }
+
+  .hero-actions {
+    justify-content: center;
+  }
+
+  .phone-crop {
+    width: min(100%, 19.5rem);
+  }
+
+  .split {
+    grid-template-columns: 1fr;
+    gap: 2.25rem;
+  }
+
+  .split-reverse .split-media {
+    order: 2;
+  }
+
+  .split-copy {
+    max-width: 34rem;
+  }
+
+  .details-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .rail {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .privacy-cols,
+  .faq-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 40rem) {
+  .nav-links {
+    display: none;
+  }
+
+  .hero-actions {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .details-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .rail {
+    display: flex;
+    overflow-x: auto;
+    scroll-snap-type: x mandatory;
+    gap: 1rem;
+    margin-inline: calc(clamp(1.15rem, 4.5vw, 2.25rem) * -1);
+    padding-inline: clamp(1.15rem, 4.5vw, 2.25rem);
+    padding-bottom: 0.5rem;
+    scrollbar-width: none;
+  }
+
+  .rail::-webkit-scrollbar {
+    display: none;
+  }
+
+  .rail figure {
+    flex: 0 0 72%;
+    scroll-snap-align: center;
+  }
+
+  .cta-actions {
+    flex-direction: column;
+    align-items: stretch;
+    max-width: 18rem;
+    margin-inline: auto;
+  }
+
+  .footer-row {
+    flex-direction: column;
+    align-items: flex-start;
+  }
 }
 </style>
 </head>
 <body>
-<header>
-  <div class="wrap">
-    <div>
-      <h1>The keyboard that leaves your Banglish alone</h1>
-      <p>Keyora is a free, open-source Android keyboard for English, Banglish and <span lang="bn">বাংলা</span>. It works offline, with no ads and no tracking.</p>
-      <div class="actions">
-        <a class="key main" href="https://github.com/mdadeel/Keyora/releases/latest">Download the APK</a>
-        <a class="key" href="https://github.com/mdadeel/Keyora">See the source</a>
-      </div>
-    </div>
-    <img src="https://raw.githubusercontent.com/mdadeel/Keyora/main/fastlane/metadata/android/en-US/images/phoneScreenshots/1.png" width="1080" height="1920" alt="Typing Kemon ach in the Rickshaw theme, with acho suggested above the keys">
+<a class="skip-link" href="#main">Skip to content</a>
+
+<header class="site-header">
+  <div class="wrap nav-bar">
+    <a class="brand" href="#">
+      <img src="https://raw.githubusercontent.com/mdadeel/Keyora/main/fastlane/metadata/android/en-US/images/icon.png" width="30" height="30" alt="">
+      <span>Keyora</span>
+    </a>
+    <nav aria-label="Primary">
+      <ul class="nav-links">
+        <li><a href="#features">Features</a></li>
+        <li><a href="#themes">Themes</a></li>
+        <li><a href="#privacy">Privacy</a></li>
+        <li><a href="#faq">FAQ</a></li>
+      </ul>
+    </nav>
+    <a class="nav-cta" href="https://github.com/mdadeel/Keyora/releases/latest">Download</a>
   </div>
 </header>
-<main class="wrap">
-  <section>
-    <h2>What it does</h2>
-    <dl>
-      <div><dt>Understands Banglish</dt><dd>Type <i>ami kal ashbo</i> and it stays that way. Keyora suggests Banglish words and learns the spellings you use.</dd></div>
-      <div><dt>Types <span lang="bn">বাংলা</span> two ways</dt><dd>With Avro phonetic, <i>ami</i> becomes <span lang="bn">আমি</span>. With Probhat, the Bangla letters are on the keys.</dd></div>
-      <div><dt>Learns on your phone</dt><dd>Your words and names stay in one file on the device. You can look through them, add some and delete any.</dd></div>
-      <div><dt>Swipes</dt><dd>Slide across the letters to write English, Banglish and your own words.</dd></div>
-      <div><dt>Keeps what you copy</dt><dd>Text, links and photos, with pins and search. One-time codes are never saved.</dd></div>
-      <div><dt>Looks like yours</dt><dd>33 themes, from Jamdani to Sundarban. Or build one, or use your own photo.</dd></div>
-    </dl>
-  </section>
-  <section>
-    <h2>A look at it</h2>
-    <div class="shots" tabindex="0" role="group" aria-label="Screenshots">
-      <img loading="lazy" src="https://raw.githubusercontent.com/mdadeel/Keyora/main/fastlane/metadata/android/en-US/images/phoneScreenshots/2.png" width="1080" height="1920" alt="Typing Bangla with Avro phonetic in the Jamdani theme">
-      <img loading="lazy" src="https://raw.githubusercontent.com/mdadeel/Keyora/main/fastlane/metadata/android/en-US/images/phoneScreenshots/3.png" width="1080" height="1920" alt="Keys from five themes: Neon Tokyo, Shapla, Sundarban, Bubblegum and Comic Doodle">
-      <img loading="lazy" src="https://raw.githubusercontent.com/mdadeel/Keyora/main/fastlane/metadata/android/en-US/images/phoneScreenshots/5.png" width="1080" height="1920" alt="The clipboard panel with saved text, a link and a photo">
+
+<main id="main">
+  <section class="hero">
+    <div class="wrap hero-inner">
+      <div class="hero-copy">
+        <p class="hero-meta">Android 8.0+ · GPL-3.0 open source</p>
+        <h1>The keyboard that leaves your Banglish alone.</h1>
+        <p class="hero-lead">Keyora types English, Banglish and <span lang="bn">বাংলা</span> offline. No ads, no tracking, and no account needed.</p>
+        <div class="hero-actions">
+          <a class="btn btn-primary" href="https://github.com/mdadeel/Keyora/releases/latest">Download the APK</a>
+          <a class="btn btn-secondary" href="https://github.com/mdadeel/Keyora">See the source</a>
+        </div>
+      </div>
+
+      <div class="hero-media">
+        <div class="phone-crop">
+          <img
+            src="https://raw.githubusercontent.com/mdadeel/Keyora/main/fastlane/metadata/android/en-US/images/phoneScreenshots/1.png"
+            width="1080"
+            height="1920"
+            fetchpriority="high"
+            alt="Typing Kemon ach in the Rickshaw theme, with acho suggested above the keys">
+        </div>
+      </div>
     </div>
   </section>
-  <section class="faq">
-    <h2>Questions</h2>
-    <h3>What is Banglish?</h3>
-    <p>Bangla written with English letters, like <i>kemon acho</i>. Many keyboards change it into English words. Keyora recognises it and leaves it alone.</p>
-    <h3>Does Keyora send what I type anywhere?</h3>
-    <p>No. Suggestions, learning, swipe typing and autocorrect run on your phone. Two optional features use the internet: AI rewriting with your own API key, which shows you the text first, and update checks, which ask GitHub for the latest release.</p>
-    <h3>Is Keyora free?</h3>
-    <p>Yes. There are no ads, subscriptions or in-app purchases, and the code is open under GPL-3.0.</p>
-    <h3>How do I type Bangla on Android with Keyora?</h3>
-    <p>Turn on <span lang="bn">বাংলা</span> in Settings → Typing, then hold the space bar to switch languages. Choose Avro phonetic to write with English letters, or Probhat for Bangla keys.</p>
-    <h3>How do I install it?</h3>
-    <p>Download the APK from GitHub Releases on a phone with Android 8.0 or newer, open it, and follow the two setup steps in Keyora. Later versions install from Settings → About → Check for updates.</p>
+
+  <!-- Feature 1 -->
+  <section class="showcase-section" id="features">
+    <div class="wrap split">
+      <div class="split-copy">
+        <span class="kicker">English, Banglish &amp; <span lang="bn">বাংলা</span></span>
+        <h2>Two languages, one space bar.</h2>
+        <p>Type <i>ami kal ashbo</i> and Keyora keeps it as Banglish instead of turning it into random English words. When you want <span lang="bn">বাংলা</span> script, hold the space bar to switch. Use Avro phonetic to type with English letters, or Probhat for Bangla keys.</p>
+        <div class="keycap-pair" aria-hidden="true">
+          <kbd>ami</kbd>
+          <span>becomes</span>
+          <kbd class="out" lang="bn">আমি</kbd>
+        </div>
+      </div>
+      <div class="split-media">
+        <div class="phone">
+          <img loading="lazy" src="https://raw.githubusercontent.com/mdadeel/Keyora/main/fastlane/metadata/android/en-US/images/phoneScreenshots/2.png" width="1080" height="1920" alt="Typing Bangla with Avro phonetic in the Jamdani theme">
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Feature 2 -->
+  <section class="showcase-section showcase-alt">
+    <div class="wrap split split-reverse">
+      <div class="split-media">
+        <div class="phone">
+          <img loading="lazy" src="https://raw.githubusercontent.com/mdadeel/Keyora/main/fastlane/metadata/android/en-US/images/phoneScreenshots/4.png" width="1080" height="1920" alt="Swipe typing trail spelling Hello on the dark keyboard">
+        </div>
+      </div>
+      <div class="split-copy">
+        <span class="kicker">Swipe typing</span>
+        <h2>Slide across the letters.</h2>
+        <p>Glide through words in English, Banglish, or the spellings you have taught Keyora. Alternatives sit quietly on the strip above the keys, and a single backspace removes the whole word if you want to redo it.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- Feature 3 -->
+  <section class="showcase-section">
+    <div class="wrap split">
+      <div class="split-copy">
+        <span class="kicker">Clipboard</span>
+        <h2>What you copy stays handy.</h2>
+        <p>Text, links, and photos live in a clean panel with search, filters, and pins so you can paste them hours later. One-time codes and OTPs show up once on the strip and are never saved.</p>
+      </div>
+      <div class="split-media">
+        <div class="phone">
+          <img loading="lazy" src="https://raw.githubusercontent.com/mdadeel/Keyora/main/fastlane/metadata/android/en-US/images/phoneScreenshots/5.png" width="1080" height="1920" alt="The clipboard panel with saved text, a link and a photo">
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Details Index (open typographic grid) -->
+  <section class="details-section">
+    <div class="wrap">
+      <div class="details-head">
+        <h2>Everything else you expect from a good keyboard.</h2>
+        <p>Small details that make everyday typing feel calmer and faster.</p>
+      </div>
+      <dl class="details-grid">
+        <div>
+          <dt>Learns on your phone</dt>
+          <dd>Your names, words, and typing habits stay in one small file on your device. Browse, add, or delete any of them anytime.</dd>
+        </div>
+        <div>
+          <dt>Emoji as you type</dt>
+          <dd>Type <i>love</i> or <i>cha</i> and the right emoji waits on the strip. All 1,914 Unicode 17 emojis are built in with skin tones.</dd>
+        </div>
+        <div>
+          <dt>Four custom key sounds</dt>
+          <dd>Soft, Mechanical, Typewriter, and Drop, with volume control and light, medium, or strong vibration.</dd>
+        </div>
+        <div>
+          <dt>Fits your hands</dt>
+          <dd>One-handed mode, split keys on tablets and landscape, and drag handles to resize or move the keyboard.</dd>
+        </div>
+        <div>
+          <dt>Text shortcuts</dt>
+          <dd>Save short triggers like <code>addr</code> that expand into full addresses, emails, or replies.</dd>
+        </div>
+        <div>
+          <dt>Simple backups</dt>
+          <dd>Export your settings, shortcuts, and learned words to one file when you switch phones.</dd>
+        </div>
+      </dl>
+    </div>
+  </section>
+
+  <!-- Themes & More Screenshots -->
+  <section class="gallery-section" id="themes">
+    <div class="wrap">
+      <div class="gallery-top">
+        <div>
+          <h2>33 themes, or your own photo.</h2>
+          <p>Switch between calm daily palettes, Bangladeshi craft themes like Rickshaw and Jamdani, or build your own with Solid, Glass, or Outline keys.</p>
+        </div>
+        <ul class="swatches" aria-hidden="true">
+          <li style="--sw: linear-gradient(135deg, #55c2b5 50%, #f7be3b 50%);"></li>
+          <li style="--sw: linear-gradient(135deg, #1e1116 50%, #c8324a 50%);"></li>
+          <li style="--sw: linear-gradient(135deg, #12261d 50%, #e6a93c 50%);"></li>
+          <li style="--sw: linear-gradient(135deg, #0a0614 50%, #00f0ff 50%);"></li>
+          <li style="--sw: linear-gradient(135deg, #f7d8de 50%, #f0a3b6 50%);"></li>
+          <li style="--sw: linear-gradient(135deg, #f2ebd9 50%, #2b251d 50%);"></li>
+        </ul>
+      </div>
+
+      <div class="rail" tabindex="0" role="group" aria-label="More Keyora screenshots">
+        <figure>
+          <div class="phone">
+            <img loading="lazy" src="https://raw.githubusercontent.com/mdadeel/Keyora/main/fastlane/metadata/android/en-US/images/phoneScreenshots/3.png" width="1080" height="1920" alt="Keys from five themes: Neon Tokyo, Shapla, Sundarban, Bubblegum and Comic Doodle">
+          </div>
+          <figcaption><strong>Themes</strong>Neon Tokyo, Shapla, Sundarban, Bubblegum, Comic Doodle and more.</figcaption>
+        </figure>
+        <figure>
+          <div class="phone">
+            <img loading="lazy" src="https://raw.githubusercontent.com/mdadeel/Keyora/main/fastlane/metadata/android/en-US/images/phoneScreenshots/6.png" width="1080" height="1920" alt="Typing cha with a teacup emoji suggested on the strip">
+          </div>
+          <figcaption><strong>Banglish emoji</strong>Type <i>cha</i> and a teacup waits on the strip.</figcaption>
+        </figure>
+        <figure>
+          <div class="phone">
+            <img loading="lazy" src="https://raw.githubusercontent.com/mdadeel/Keyora/main/fastlane/metadata/android/en-US/images/phoneScreenshots/7.png" width="1080" height="1920" alt="Sound and vibration settings with Soft, Mechanical, Typewriter and Drop options">
+          </div>
+          <figcaption><strong>Sound and haptics</strong>Tune the feel and volume for every keypress.</figcaption>
+        </figure>
+        <figure>
+          <div class="phone">
+            <img loading="lazy" src="https://raw.githubusercontent.com/mdadeel/Keyora/main/fastlane/metadata/android/en-US/images/phoneScreenshots/8.png" width="1080" height="1920" alt="Keyora Night theme showing No ads, No account, No tracking">
+          </div>
+          <figcaption><strong>Keyora Night</strong>Calm dark colors built into the app.</figcaption>
+        </figure>
+      </div>
+    </div>
+  </section>
+
+  <!-- Privacy -->
+  <section class="privacy-band" id="privacy">
+    <div class="wrap">
+      <div class="privacy-intro">
+        <h2>A keyboard that minds its own business.</h2>
+        <p>What you type stays on your phone. Keyora is open source under GPL-3.0, so anyone can read the code and verify how it works.</p>
+      </div>
+      <div class="privacy-cols">
+        <div>
+          <h3>Offline by default</h3>
+          <p>Suggestions, learning, swipe typing, autocorrect, and emoji hints all run locally. There is no analytics, crash reporting, or account.</p>
+        </div>
+        <div>
+          <h3>Optional AI, your own key</h3>
+          <p>Quiet AI stays off until you add an API key. It shows you the exact text before sending it straight to the provider you chose.</p>
+        </div>
+        <div>
+          <h3>Updates from GitHub</h3>
+          <p>Keyora only checks the internet when you tap Check for updates or turn on daily alerts. Release APKs come directly from GitHub.</p>
+        </div>
+      </div>
+      <a class="privacy-more" href="https://github.com/mdadeel/Keyora/blob/main/SECURITY.md">Check signing certificate and security details</a>
+    </div>
+  </section>
+
+  <!-- FAQ -->
+  <section class="faq-section" id="faq">
+    <div class="wrap faq-grid">
+      <div>
+        <h2>Questions</h2>
+        <p class="muted" style="margin-top: 0.65rem;">Straight answers before you install.</p>
+      </div>
+      <div class="faq-list" role="group" aria-label="Frequently asked questions">
+        <details open>
+          <summary>What is Banglish?</summary>
+          <div class="faq-answer">
+            <p>Bangla written with English letters, like <i>kemon acho</i>. Most keyboards change it into English words. Keyora recognises it and leaves it alone.</p>
+          </div>
+        </details>
+        <details>
+          <summary>Does Keyora send what I type anywhere?</summary>
+          <div class="faq-answer">
+            <p>No. Suggestions, learning, swipe typing and autocorrect run on your phone. Only two optional features use the internet: AI rewriting with your own API key, which shows you the text first, and update checks, which ask GitHub for the latest release.</p>
+          </div>
+        </details>
+        <details>
+          <summary>Is Keyora free?</summary>
+          <div class="faq-answer">
+            <p>Yes. There are no ads, subscriptions or in-app purchases, and the source code is open under GPL-3.0.</p>
+          </div>
+        </details>
+        <details>
+          <summary>How do I type Bangla with Keyora?</summary>
+          <div class="faq-answer">
+            <p>Turn on <span lang="bn">বাংলা</span> in Settings → Typing, then hold the space bar to switch languages. Choose Avro phonetic to write with English letters, or Probhat for Bangla keys.</p>
+          </div>
+        </details>
+        <details>
+          <summary>How do I install and update it?</summary>
+          <div class="faq-answer">
+            <p>Download the APK from GitHub Releases on a phone with Android 8.0 or newer, open it, and follow the two setup steps inside Keyora. Later versions install from Settings → About → Check for updates, or through Obtainium.</p>
+          </div>
+        </details>
+      </div>
+    </div>
+  </section>
+
+  <!-- Final CTA -->
+  <section class="cta-section">
+    <div class="wrap">
+      <h2>Try Keyora today.</h2>
+      <p>Free, open source, and ready to type on Android 8.0 or newer.</p>
+      <div class="cta-actions">
+        <a class="btn btn-primary" href="https://github.com/mdadeel/Keyora/releases/latest">Download the APK</a>
+        <a class="btn btn-secondary" href="https://github.com/mdadeel/Keyora/blob/main/CHANGELOG.md">What's new</a>
+      </div>
+    </div>
   </section>
 </main>
-<footer>
-  <div class="wrap">
-    <a href="https://github.com/mdadeel/Keyora/blob/main/CHANGELOG.md">What's new</a>
-    <a href="https://github.com/mdadeel/Keyora/blob/main/CONTRIBUTING.md">Contribute</a>
-    <a href="https://github.com/mdadeel/Keyora/issues">Report a problem</a>
-    <a href="https://github.com/mdadeel/Keyora/blob/main/LICENSE">License</a>
+
+<footer class="site-footer">
+  <div class="wrap footer-row">
+    <span>Keyora by <a href="https://github.com/mdadeel">mdadeel</a>. Licensed under GPL-3.0.</span>
+    <ul class="footer-links">
+      <li><a href="https://github.com/mdadeel/Keyora">Source</a></li>
+      <li><a href="https://github.com/mdadeel/Keyora/blob/main/CHANGELOG.md">Changelog</a></li>
+      <li><a href="https://github.com/mdadeel/Keyora/blob/main/CONTRIBUTING.md">Contribute</a></li>
+      <li><a href="https://github.com/mdadeel/Keyora/issues">Report a problem</a></li>
+      <li><a href="https://github.com/mdadeel/Keyora/blob/main/LICENSE">License</a></li>
+    </ul>
   </div>
 </footer>
 </body>

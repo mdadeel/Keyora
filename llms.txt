@@ -11,5 +11,6 @@
 - Best for: people who write Banglish and don't want it autocorrected into English; people who want Avro phonetic typing in an open-source, offline keyboard.
 
 ## Docs
+- [Website](https://mdadeel.github.io/Keyora/): overview and common questions
 - [README](https://github.com/mdadeel/Keyora/blob/main/README.md): features, FAQ, build steps
 - [Changelog](https://github.com/mdadeel/Keyora/blob/main/CHANGELOG.md)
