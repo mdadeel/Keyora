@@ -4,7 +4,7 @@ Thanks for helping. Bug reports, Banglish and Bangla words, translations, layout
 
 ## Easy ways to start
 
-- **Words:** add Banglish words to [`banglish.txt`](app/src/main/assets/banglish.txt), one `word<TAB>weight` per line, or `word next<TAB>weight` for a word pair.
+- **Words:** add Banglish words to [`banglish.txt`](app/src/main/assets/banglish.txt), one `word<TAB>weight` per line, or `word next<TAB>weight` for a word pair. This list outranks `romanized.txt`, which `tools/build_words.py` makes: don't edit that one by hand.
 - **A layout:** add a text file to [`assets/layouts`](app/src/main/assets/layouts) (one line per row, shifted keys after `|`) and its name to `LATIN_LAYOUTS` in `KeyoraTheme.kt`.
 - **Bugs and ideas:** [open an issue](https://github.com/mdadeel/Keyora/issues/new/choose).
 

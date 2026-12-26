@@ -1,0 +1,6 @@
+• Banglish stays Banglish: pani, boi, meye and thousands more words are no longer "corrected"
+• Keyora reads the whole sentence to tell Banglish from English
+• বাংলা suggestions from the first day, with Avro and Probhat
+• Avro writes real words: korchi gives করছি
+• Better next words in English, Banglish and বাংলা
+• Everything still works offline

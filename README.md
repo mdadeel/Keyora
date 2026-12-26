@@ -53,8 +53,9 @@ Already installed? Go to **Settings → About → Check for updates** to downloa
 - Layouts: QWERTY, QWERTZ, AZERTY and Bangla Probhat. Each layout is a small text file in [`app/src/main/assets/layouts`](app/src/main/assets/layouts).
 
 **Bangla and Banglish**
-- Banglish word pack, plus the words you add by using them.
-- Avro phonetic with alternative spellings. Keyora remembers the spelling you pick.
+- Thousands of Banglish words and spellings, plus the ones you add by using them. Keyora reads the whole sentence before it corrects anything.
+- 20,000 বাংলা words to complete what you type, and next words in all three languages.
+- Avro phonetic that knows real words: `korchi` gives করছি. The letter-by-letter spelling stays on offer, and Keyora remembers the one you pick.
 - Probhat keys. `.` becomes `।` in বাংলা.
 - Hold the space bar to switch languages.
 
@@ -151,7 +152,8 @@ You need JDK 17+ and Android SDK Platform 37 (Android Studio includes both).
 | `updates/` | GitHub release update check, APK download, optional daily alerts and notification |
 | `theme/KeyoraTheme.kt` | Themes, font, preferences |
 | `settings/KeyoraSettingsActivity.kt` | Settings and first-time setup |
-| `tools/build_assets.py` | Rebuilds the word and emoji lists in `assets/` |
+| `tools/build_assets.py` | Rebuilds the English word and emoji lists in `assets/` |
+| `tools/build_words.py` | Rebuilds the Bangla, Banglish and next-word lists in `assets/` |
 | `tools/build_sounds.py` | Makes the key sounds in `assets/sounds` |
 
 ## License
@@ -162,6 +164,8 @@ Keyora is free software under the [GNU General Public License v3.0](LICENSE). Yo
 
 - Figtree font (SIL Open Font License).
 - The English word list comes from the Android Open Source Project's LatinIME (Apache 2.0).
+- The Bangla words come from [FrequencyWords](https://github.com/hermitdave/FrequencyWords), and the Banglish spellings from it and Google's [Dakshina dataset](https://github.com/google-research-datasets/dakshina) (both CC BY-SA 4.0).
+- The next-word lists are counted from [Tatoeba](https://tatoeba.org) sentences (CC BY 2.0 FR).
 - Emoji data comes from Unicode `emoji-test.txt` 17.0 (Unicode License v3).
 - These parts keep their own licenses. Full texts: [`assets/licenses.txt`](app/src/main/assets/licenses.txt).
 

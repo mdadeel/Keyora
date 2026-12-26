@@ -1,5 +1,20 @@
 # Changelog
 
+## 1.4.0
+
+**Banglish**
+- Everyday words like `pani`, `boi`, `meye` and `gorom` are no longer "corrected" into English. Keyora knows thousands more Banglish words and spellings.
+- Keyora looks at the last few words, not just one, to tell Banglish from English. English typos are still fixed.
+- In English sentences, English words come first on the strip.
+
+**বাংলা**
+- 20,000 words complete what you type from the first day, with Avro and with Probhat.
+- Avro writes the real word when letter-by-letter spelling doesn't give one: `korchi` is করছি, `hocche` is হচ্ছে. The exact spelling stays on the strip.
+
+**Next words**
+- What comes next is suggested in English, Banglish and বাংলা, from offline lists. Your own habits still come first.
+- New sentences start with words in the language you are typing.
+
 ## 1.3.0
 
 **Fixed: 1.2.0 crashed as soon as it opened**
