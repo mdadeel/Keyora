@@ -290,6 +290,8 @@ class KeyoraSettingsActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        // Someone typing in the Try it box, e.g. back from the microphone question: redrawing would empty it
+        if (currentFocus is EditText) return
         // Keep IME status, vault count, and prefs synced when returning from system settings or IME drawers
         if (currentRoute == SettingsRoute.HOME || currentRoute == SettingsRoute.VAULT || currentRoute == SettingsRoute.THEME) {
             renderRoute()
@@ -1170,7 +1172,7 @@ class KeyoraSettingsActivity : AppCompatActivity() {
                 UserModel.applyPacks(this@KeyoraSettingsActivity, it)
             })
             addView(fullDivider())
-            addView(makeToggleRow("বাংলা", "Hold the space bar to switch between English and বাংলা at any time", prefs.avro) { prefs.avro = it })
+            addView(makeToggleRow("বাংলা", "Swipe the space bar left or right to switch between English and বাংলা", prefs.avro) { prefs.avro = it })
             addView(fullDivider())
             addView(makeToggleRow("Probhat keys", "Bangla letters on the keys. Off: Avro phonetic, type ami for আমি", prefs.probhat) { prefs.probhat = it })
             addView(fullDivider())
@@ -1719,6 +1721,17 @@ class KeyoraSettingsActivity : AppCompatActivity() {
         }
         root.addView(statusCard)
 
+        root.addView(card().apply {
+            addView(sectionLabel("Where your text goes"))
+            addView(TextView(context).apply {
+                text = "Straight from this phone to the provider you choose below, with your own key. There is no Keyora server in between.\n\n" +
+                    "The keyboard shows you the text first and sends it only when you tap a style. After that, the provider's own privacy policy applies."
+                textSize = 13f
+                setTextColor(textMuted)
+                setLineSpacing(0f, 1.2f)
+            })
+        })
+
         val formCard = card()
         formCard.addView(sectionLabel("Provider"))
         val baseUrlInput = makeInput("https://openrouter.ai/api/v1", ai.baseUrl)
@@ -1901,6 +1914,7 @@ class KeyoraSettingsActivity : AppCompatActivity() {
                 "No tracking, analytics or Keyora servers",
                 "Copied text and photos stay on this phone",
                 "Quiet AI shows you the text first, then sends it straight to your provider when you pick a style",
+                "Voice typing listens only after you tap Voice. Your phone's speech service turns it into text and may use the internet",
                 "GitHub is contacted only for update checks, downloads and alerts you ask for",
                 "Your API key is stored encrypted"
             ).forEach { bullet ->

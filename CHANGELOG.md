@@ -15,6 +15,17 @@
 - What comes next is suggested in English, Banglish and বাংলা, from offline lists. Your own habits still come first.
 - New sentences start with words in the language you are typing.
 
+**Voice typing**
+- The Voice button now works: it asks for the microphone, then types as you speak, in English or বাংলা.
+- It uses your phone's speech service, usually Google's, which may send your voice over the internet. Keyora keeps no recording and listens only after you tap Voice.
+
+**Space bar**
+- Swipe it left or right to switch between English and বাংলা. To move the cursor, hold it first, then slide.
+
+**Quiet AI**
+- A tidier panel: the styles stay on top and Try again, Copy and Replace stay below, however long the text is.
+- The API key button only shows when a key is missing or refused.
+
 ## 1.3.0
 
 **Fixed: 1.2.0 crashed as soon as it opened**

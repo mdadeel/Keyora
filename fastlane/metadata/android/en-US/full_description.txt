@@ -4,12 +4,13 @@ Keyora is a free and open-source keyboard for people who write in English, Bangl
 Type "ami kal ashbo" and Keyora leaves it alone. It suggests Banglish words and learns the spellings you use.
 
 <b>বাংলা two ways</b>
-Avro phonetic: type "ami", get আমি. Or use Probhat, with Bangla letters on the keys. Hold the space bar to switch languages.
+Avro phonetic: type "ami", get আমি. Or use Probhat, with Bangla letters on the keys. Swipe the space bar to switch languages.
 
 <b>Typing</b>
 • Swipe typing for English, Banglish and your own words
 • Offline autocorrect; one backspace undoes a fix
 • Suggestions that learn your words, names and habits on your phone. You can see and delete everything learned
+• Voice typing through your phone's speech service
 • Text shortcuts, emoji suggestions and a small calculator
 • QWERTY, QWERTZ and AZERTY
 
@@ -27,6 +28,7 @@ Avro phonetic: type "ami", get আমি. Or use Probhat, with Bangla letters on
 • No internet use unless you ask for it: no analytics, no accounts, no Keyora servers
 • Nothing is learned in password fields or private browser tabs
 • Optional AI rewriting works only with your own API key and shows you the text before sending it
+• The microphone is used only while you use voice typing
 • Optional update checks ask GitHub for the latest release
 
 Keyora is licensed under GPL-3.0. Source code, issues and ideas: https://github.com/mdadeel/Keyora

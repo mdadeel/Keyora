@@ -1,5 +1,9 @@
 package com.keyora.ime
 
+import android.Manifest
+import android.content.pm.PackageManager
+import android.speech.SpeechRecognizer
+import android.util.Log
 import android.content.ClipData
 import android.content.ClipDescription
 import android.content.ClipboardManager
@@ -34,6 +38,8 @@ import com.keyora.ime.features.WordSuggestions
 import com.keyora.ime.settings.KeyoraSettingsActivity
 import com.keyora.ime.theme.KeyoraPrefs
 import com.keyora.ime.ui.DrawerActions
+import com.keyora.ime.voice.MicPermissionActivity
+import com.keyora.ime.voice.VoiceInput
 import com.keyora.ime.ui.DrawerType
 import com.keyora.ime.ui.KeyoraDrawerOverlay
 import com.keyora.ime.ui.KeyoraKeyboardListener
@@ -48,7 +54,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-class KeyoraImeService : InputMethodService(), KeyoraKeyboardListener, DrawerActions {
+class KeyoraImeService : InputMethodService(), KeyoraKeyboardListener, DrawerActions, VoiceInput.Events {
 
     private lateinit var prefs: KeyoraPrefs
     private lateinit var vault: ClipboardVaultDb
@@ -82,6 +88,8 @@ class KeyoraImeService : InputMethodService(), KeyoraKeyboardListener, DrawerAct
      */
     private var correctable = false
     private var notice: String? = null
+    /** What tapping the notice does besides closing it. */
+    private var noticeTap: (() -> Unit)? = null
     private var search: Search? = null
 
     private class Search(val type: DrawerType) {
@@ -108,6 +116,7 @@ class KeyoraImeService : InputMethodService(), KeyoraKeyboardListener, DrawerAct
 
     override fun onCreate() {
         super.onCreate()
+        MicPermissionActivity.onGranted = ::startVoiceIfJustAllowed
         prefs = KeyoraPrefs(this)
         vault = ClipboardVaultDb(this)
         clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
@@ -166,6 +175,7 @@ class KeyoraImeService : InputMethodService(), KeyoraKeyboardListener, DrawerAct
             catchUpOnCopy()
         }
         refresh()
+        startVoiceIfJustAllowed()
     }
 
     override fun onWindowShown() {
@@ -180,6 +190,8 @@ class KeyoraImeService : InputMethodService(), KeyoraKeyboardListener, DrawerAct
 
     override fun onFinishInputView(finishingInput: Boolean) {
         super.onFinishInputView(finishingInput)
+        // The microphone is never on without the keyboard on screen
+        endVoice()
         viewShowing = false
     }
 
@@ -277,11 +289,13 @@ class KeyoraImeService : InputMethodService(), KeyoraKeyboardListener, DrawerAct
         if (prefs.avro) keyboardView?.clearShift()
         keyboardView?.refreshAppearance()
         reportLanguage()
-        if (smartField) showNotice(if (prefs.avro) "বাংলা on: type ami for আমি. Hold space for English" else "English on. Hold space for বাংলা")
+        if (smartField) showNotice(if (prefs.avro) "বাংলা on: type ami for আমি. Swipe space for English" else "English on. Swipe space for বাংলা")
         else refresh()
     }
 
-    /** The phone's own language switcher picked English or বাংলা for Keyora. */
+    /** When Keyora last told Android about a switch. Android confirms late, and an old answer must not switch back. */
+    private var reportedAt = 0L
+
     /** Keeps Android's keyboard picker on the language in use; it doesn't call back for one it thinks is already on. */
     @Suppress("DEPRECATION")
     private fun reportLanguage() {
@@ -289,11 +303,16 @@ class KeyoraImeService : InputMethodService(), KeyoraKeyboardListener, DrawerAct
         val imm = getSystemService(InputMethodManager::class.java)
         val self = imm.enabledInputMethodList.firstOrNull { it.packageName == packageName } ?: return
         imm.getEnabledInputMethodSubtypeList(self, true).firstOrNull { it.locale.startsWith("bn") == prefs.avro }
-            ?.let { switchInputMethod(self.id, it) }
+            ?.let {
+                reportedAt = SystemClock.elapsedRealtime()
+                switchInputMethod(self.id, it)
+            }
     }
 
+    /** The phone's own language switcher picked English or বাংলা for Keyora. */
     override fun onCurrentInputMethodSubtypeChanged(newSubtype: InputMethodSubtype) {
         super.onCurrentInputMethodSubtypeChanged(newSubtype)
+        if (SystemClock.elapsedRealtime() - reportedAt < 1000) return
         @Suppress("DEPRECATION") // languageTag is empty for the subtypes declared with imeSubtypeLocale
         if (newSubtype.locale.startsWith("bn") != prefs.avro) onToggleAvro()
     }
@@ -316,6 +335,8 @@ class KeyoraImeService : InputMethodService(), KeyoraKeyboardListener, DrawerAct
     }
 
     override fun onDestroy() {
+        voice.cancel()
+        MicPermissionActivity.onGranted = null
         clipboard.removePrimaryClipChangedListener(clipListener)
         scope.cancel()
         // The save started in onFinishInput may have just been cancelled; this does nothing when it finished
@@ -693,10 +714,12 @@ class KeyoraImeService : InputMethodService(), KeyoraKeyboardListener, DrawerAct
         }
     }
 
-    private fun showNotice(text: String) {
+    private fun showNotice(text: String, stay: Boolean = false, onTap: (() -> Unit)? = null) {
         notice = text
+        noticeTap = onTap
         refresh()
         noticeJob?.cancel()
+        if (stay) return
         noticeJob = scope.launch {
             delay(4500)
             notice = null
@@ -754,7 +777,10 @@ class KeyoraImeService : InputMethodService(), KeyoraKeyboardListener, DrawerAct
     override fun onDismissStrip() {
         when {
             search != null -> search = null
-            notice != null -> notice = null
+            notice != null -> {
+                notice = null
+                noticeTap?.invoke()
+            }
             else -> clipOffer.clear()
         }
         refresh()
@@ -812,6 +838,9 @@ class KeyoraImeService : InputMethodService(), KeyoraKeyboardListener, DrawerAct
         refresh()
     }
 
+    /** Copied like any other text, so it also lands in Keyora's clipboard. */
+    override fun onCopyText(text: String) = clipboard.setPrimaryClip(ClipData.newPlainText("Rewrite", text))
+
     // ===== Panels =====
 
     private fun showDrawer(type: DrawerType, query: String = "") {
@@ -851,19 +880,96 @@ class KeyoraImeService : InputMethodService(), KeyoraKeyboardListener, DrawerAct
         startActivity(KeyoraSettingsActivity.createIntent(this, route))
     }
 
-    /** Hands over to the phone's voice keyboard (e.g. Google voice typing); it returns here when done. */
+    // ===== Voice typing =====
+
+    private val voice = VoiceInput(this, this)
+    /** What the voice wrote so far; still replaceable. */
+    private var heard = ""
+    /** A space when speaking right after a word. */
+    private var voiceLead = ""
+    private var voiceCaps = false
+
     override fun onVoiceInput() {
-        val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager
-        for (method in imm.enabledInputMethodList) {
-            val voice = imm.getEnabledInputMethodSubtypeList(method, true).firstOrNull { it.mode == "voice" } ?: continue
-            if (Build.VERSION.SDK_INT >= 28) switchInputMethod(method.id, voice)
-            else window?.window?.attributes?.token?.let { @Suppress("DEPRECATION") imm.setInputMethodAndSubtype(it, method.id, voice) }
-            return
+        when {
+            voice.listening -> stopVoice()
+            checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED -> startActivity(MicPermissionActivity.intent(this))
+            else -> startVoice()
         }
-        showNotice("Turn on a voice keyboard, like Google voice typing, in your phone's settings")
     }
 
-    override fun onKeySound(action: com.keyora.ime.ui.KeyAction) = feedback.play(action)
+    private var voiceStart: Job? = null
+
+    /** The keyboard restarts, sometimes twice, while Android's question closes, so this waits until that has settled. */
+    private fun startVoiceIfJustAllowed() {
+        voiceStart?.cancel()
+        voiceStart = scope.launch {
+            delay(500)
+            if (isInputViewShown && MicPermissionActivity.takeGrant()) startVoice()
+        }
+    }
+
+    private fun startVoice() {
+        finishAvro()
+        val ic = currentInputConnection ?: return
+        val before = before()
+        heard = ""
+        voiceLead = if (before.isNotEmpty() && !before.last().isWhitespace() && before.last() !in OPENERS) " " else ""
+        voiceCaps = prefs.autoCapitals && ic.getCursorCapsMode(currentInputEditorInfo?.inputType ?: 0) != 0
+        if (!voice.start(if (prefs.avro) "bn-BD" else "en-US")) return voiceUnavailable()
+        showNotice(if (prefs.avro) "শুনছি… Tap to stop" else "Listening… Tap to stop", stay = true) { stopVoice() }
+    }
+
+    private fun stopVoice() {
+        voice.stop()
+        showNotice("Finishing…", stay = true) { endVoice() }
+    }
+
+    /** Keeps what was heard and stops listening, e.g. when the user starts typing. */
+    private fun endVoice() {
+        if (!voice.listening) return
+        voice.cancel()
+        currentInputConnection?.finishComposingText()
+        notice = null
+        refresh()
+    }
+
+    override fun onVoiceText(text: String) {
+        heard = voiceLead + if (voiceCaps) text.replaceFirstChar(Char::uppercaseChar) else text
+        currentInputConnection?.setComposingText(heard, 1)
+    }
+
+    override fun onVoiceEnd(error: Int) {
+        notice = null
+        if (heard.isNotEmpty()) {
+            currentInputConnection?.commitText("$heard ", 1)
+            autoSpace = true
+            lastFix = null
+            return refresh()
+        }
+        when (error) {
+            0, SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> showNotice("Didn't hear anything. Tap Voice to try again")
+            SpeechRecognizer.ERROR_NETWORK, SpeechRecognizer.ERROR_NETWORK_TIMEOUT -> showNotice("Voice typing needs the internet right now")
+            SpeechRecognizer.ERROR_AUDIO -> showNotice("Another app is using the microphone")
+            else -> voiceUnavailable(error)
+        }
+    }
+
+    private fun voiceUnavailable(error: Int = 0) {
+        Log.w("Keyora", "Voice typing failed, error $error")
+        when {
+            VoiceInput.googleSpeechOff(this) -> showNotice("Google's speech service is off. Tap to turn it on") { startActivity(MicPermissionActivity.appSettings(VoiceInput.GOOGLE_SPEECH)) }
+            error == 0 -> showNotice("This phone has no speech service")
+            error == SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED || error == SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE ->
+                showNotice("This phone can't listen in ${if (prefs.avro) "বাংলা" else "English"} yet")
+            else -> showNotice("Voice typing didn't work (error $error). Try again")
+        }
+    }
+
+    override fun onKeySound(action: com.keyora.ime.ui.KeyAction) {
+        // Any key takes over from the voice; the message itself stops it properly
+        if (action != com.keyora.ime.ui.KeyAction.NOTICE) endVoice()
+        feedback.play(action)
+    }
 
     private fun pruneExpiredClips() {
         val hours = prefs.clipRetentionHours

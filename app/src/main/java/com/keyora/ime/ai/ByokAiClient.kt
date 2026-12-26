@@ -81,7 +81,9 @@ class ByokAiClient(context: Context) {
             val code = conn.responseCode
             val stream = if (code in 200..299) conn.inputStream else conn.errorStream
             val raw = stream.bufferedReader(Charsets.UTF_8).readText()
-            if (code !in 200..299) {
+            if (code == 401 || code == 403) {
+                Result.failure(KeyRefused("${URL(baseUrl).host} refused your API key (error $code). Check it in Keyora's settings."))
+            } else if (code !in 200..299) {
                 Result.failure(RuntimeException("AI HTTP $code: ${raw.take(180)}"))
             } else {
                 val content = JSONObject(raw)
@@ -98,6 +100,9 @@ class ByokAiClient(context: Context) {
             conn.disconnect()
         }
     }
+
+    /** The provider said no to the key itself, so trying again won't help. */
+    class KeyRefused(message: String) : Exception(message)
 
     companion object {
         private const val FILE = "keyora_ai_secrets"

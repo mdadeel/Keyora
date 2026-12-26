@@ -7,7 +7,7 @@
 - Download: https://github.com/mdadeel/Keyora/releases/latest
 - Languages: English (QWERTY, QWERTZ, AZERTY layouts), Banglish, Bangla (Avro phonetic or Probhat layout).
 - Price: free. No ads, subscriptions or in-app purchases.
-- Privacy: suggestions, learning, swipe typing and autocorrect run fully on the device. The optional AI rewrite uses the user's own API key. The optional update check contacts GitHub.
+- Privacy: suggestions, learning, swipe typing and autocorrect run fully on the device. The optional AI rewrite uses the user's own API key. Optional voice typing uses the phone's speech service. The optional update check contacts GitHub.
 - Best for: people who write Banglish and don't want it autocorrected into English; people who want Avro phonetic typing in an open-source, offline keyboard.
 
 ## Docs

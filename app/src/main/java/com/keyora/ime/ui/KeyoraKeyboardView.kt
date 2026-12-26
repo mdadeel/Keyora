@@ -225,6 +225,8 @@ class KeyoraKeyboardView(
         var lastX = downX
         var accum = 0f
         var dragging = false
+        /** Space held first: sliding now moves the cursor instead of switching language. */
+        var cursor = false
         var hold: List<HoldOption>? = null
         var holdIndex = 0
         /** Already typed (or cancelled); ignore the rest of this finger's movement. */
@@ -527,7 +529,7 @@ class KeyoraKeyboardView(
         bottom(modeW) { KeyCell(it, if (symPage == 0) "123" else if (numeric) "123" else "ABC", KeyAction.MODE_SWITCH, isFn = true, spoken = if (symPage == 0) "Numbers and symbols" else "Letters") }
         bottom(smallW) { KeyCell(it, commaKey, KeyAction.CHAR, commaKey, isFn = true) }
         bottom(smallW) { KeyCell(it, "", KeyAction.EMOJI, isFn = true, spoken = "Emoji") }
-        bottom(usableW - modeW - smallW * 3 - enterW - keyGap * 5) { KeyCell(it, if (prefs.avro) "বাংলা" else "Keyora", KeyAction.SPACE, " ", spoken = if (prefs.avro) "Space, Bangla. Hold for English" else "Space") }
+        bottom(usableW - modeW - smallW * 3 - enterW - keyGap * 5) { KeyCell(it, if (prefs.avro) "বাংলা" else "Keyora", KeyAction.SPACE, " ", spoken = if (prefs.avro) "Space, Bangla. Swipe for English" else "Space") }
         bottom(smallW) { KeyCell(it, ".", KeyAction.CHAR, ".", isFn = true) }
         bottom(enterW) { KeyCell(it, if (strip is Strip.Search) "See all" else enterLabel, KeyAction.ENTER) }
         if (split) splitApart(w.toFloat())
@@ -1358,6 +1360,8 @@ class KeyoraKeyboardView(
                     invalidate()
                     return true
                 }
+                // A quick flick can end before its last movement was reported
+                touches[event.getPointerId(index)]?.let { if (it.cell.action == KeyAction.SPACE && !it.done) move(it, event.getX(index)) }
                 touches.remove(event.getPointerId(index))?.let(::finish)
             }
             MotionEvent.ACTION_CANCEL -> cancelTouches()
@@ -1404,7 +1408,18 @@ class KeyoraKeyboardView(
                 }
             }
             touch.cell.action == KeyAction.SPACE -> {
-                if (!touch.dragging && abs(x - touch.downX) > dp(12f)) {
+                val moved = abs(x - touch.downX)
+                if (!touch.cursor) {
+                    if (moved > dp(12f)) stopHold()
+                    // A shorter slide is a sloppy tap and still types a space
+                    if (moved > dp(SPACE_SWIPE_DP)) {
+                        touch.done = true
+                        listener.onHaptic()
+                        listener.onToggleAvro()
+                    }
+                    return
+                }
+                if (!touch.dragging && moved > dp(6f)) {
                     touch.dragging = true
                     touch.lastX = x
                 }
@@ -1509,15 +1524,14 @@ class KeyoraKeyboardView(
     private fun startHold(touch: Touch) {
         stopHold()
         if (touch.cell.action == KeyAction.SPACE) {
-            // Holding space (without sliding the cursor) switches English and বাংলা
+            // Holding space first turns a slide into moving the cursor; a quick swipe switches English and বাংলা
             val task = Runnable {
-                if (touch.dragging || touch.done) return@Runnable
-                touch.done = true
+                if (touch.done) return@Runnable
+                touch.cursor = true
                 listener.onHaptic()
-                listener.onToggleAvro()
             }
             pendingHold = task
-            handler.postDelayed(task, 600L)
+            handler.postDelayed(task, 300L)
             return
         }
         if (touch.cell.action == KeyAction.SUG) {
@@ -1730,6 +1744,7 @@ class KeyoraKeyboardView(
         /** Ease out with a slight overshoot for popups. */
         val POP = PathInterpolator(0.34f, 1.56f, 0.64f, 1f)
         const val HOLD_CELL_DP = 42f
+        const val SPACE_SWIPE_DP = 40f
 
         val LETTERS = listOf("qwertyuiop", "asdfghjkl", "zxcvbnm").map { row -> row.map(Char::toString) }
         // Gboard-style pages: the most used symbols on the first, maths, money and marks on the second

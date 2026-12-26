@@ -3,4 +3,6 @@
 • বাংলা suggestions from the first day, with Avro and Probhat
 • Avro writes real words: korchi gives করছি
 • Better next words in English, Banglish and বাংলা
-• Everything still works offline
+• Tidier AI panel with Copy and Replace
+• Voice typing works and asks for the microphone
+• Swipe the space bar to switch language

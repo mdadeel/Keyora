@@ -30,7 +30,7 @@ Already installed? Go to **Settings → About → Check for updates** to downloa
 | | What you get |
 |---|---|
 | **Banglish that isn't "corrected"** | Type `ami kal ashbo` and Keyora leaves it alone. It suggests the Banglish words you use and predicts the next one. |
-| **বাংলা two ways** | **Avro phonetic**: type `ami`, get আমি. **Probhat**: Bangla letters on the keys. Hold the space bar to switch languages. |
+| **বাংলা two ways** | **Avro phonetic**: type `ami`, get আমি. **Probhat**: Bangla letters on the keys. Swipe the space bar to switch languages. |
 | **Swipe typing** | Slide across letters for English, Banglish and your own words. One delete takes back the whole word. |
 | **Learns you, privately** | Your words, names and what you type next stay in one small file on your phone. See, add and delete them in Settings → Your words. |
 | **Visual clipboard** | Text, links and photos you copy, with pins, search and filters. One-time codes aren't saved. |
@@ -58,7 +58,8 @@ Already installed? Go to **Settings → About → Check for updates** to downloa
 - Swipe (glide) typing with alternatives on the strip.
 - Text shortcuts: `addr` expands to your address.
 - Emoji suggestions while you type.
-- Drag the space bar to move the cursor. Drag backspace left to select letter by letter, then lift to delete.
+- Voice typing in English and বাংলা, through your phone's speech service.
+- Hold the space bar, then slide, to move the cursor. Drag backspace left to select letter by letter, then lift to delete.
 - Hold keys for accents, numbers and symbols, and a big number pad in number and phone fields.
 - Layouts: QWERTY, QWERTZ, AZERTY and Bangla Probhat. Each layout is a small text file in [`app/src/main/assets/layouts`](app/src/main/assets/layouts).
 
@@ -67,7 +68,7 @@ Already installed? Go to **Settings → About → Check for updates** to downloa
 - 20,000 বাংলা words to complete what you type, and next words in all three languages.
 - Avro phonetic that knows real words: `korchi` gives করছি. The letter-by-letter spelling stays on offer, and Keyora remembers the one you pick.
 - Probhat keys. `.` becomes `।` in বাংলা.
-- Hold the space bar to switch languages.
+- Swipe the space bar left or right to switch languages.
 
 **Clipboard**
 - Text, links and photos. Tap to paste, hold to pin or delete.
@@ -98,6 +99,7 @@ Already installed? Go to **Settings → About → Check for updates** to downloa
 - Learned words, the clipboard and your photo stay in Keyora's private storage on the phone.
 - It doesn't learn in password, email or web-address fields, in incognito mode, or when an app asks keyboards not to learn.
 - **Quiet AI** is optional and off until you add your own API key. It works on the text you selected, or the last 300 characters you typed if nothing is selected. It shows you that text first and sends it only when you pick a style, straight to the provider you chose.
+- **Voice typing** is optional. Keyora asks for the microphone the first time you tap Voice, listens only until you finish speaking, and keeps no recording. Your phone's speech service, usually Google's, turns the sound into text and may send it over the internet.
 - **Update checks** are off until you tap Check for updates or turn on update alerts. Both ask GitHub's public release feed for the latest version; downloading an update fetches the APK from GitHub's release assets. GitHub sees your IP address. Update alerts ask for notification permission and check about once a day.
 
 ## FAQ
@@ -106,10 +108,10 @@ Already installed? Go to **Settings → About → Check for updates** to downloa
 Yes. There are no ads, subscriptions or in-app purchases.
 
 **Does Keyora send what I type anywhere?**
-No. Suggestions, learning, swipe typing, autocorrect and emoji suggestions all run on the phone. Network features are optional: Quiet AI uses your own key, and update checks or downloads contact GitHub only when you ask for them or turn on update alerts.
+No. Suggestions, learning, swipe typing, autocorrect and emoji suggestions all run on the phone. Network features are optional: Quiet AI uses your own key, voice typing uses your phone's speech service, and update checks or downloads contact GitHub only when you ask for them or turn on update alerts.
 
 **How do I type Bangla with Keyora?**
-Turn on **বাংলা** in Settings → Typing. Then hold the space bar to switch between English and বাংলা. Choose **Avro phonetic** to type `ami` for আমি, or **Probhat keys** for Bangla letters on the keys.
+Turn on **বাংলা** in Settings → Typing. Then swipe the space bar to switch between English and বাংলা. Choose **Avro phonetic** to type `ami` for আমি, or **Probhat keys** for Bangla letters on the keys.
 
 **What is Banglish, and why doesn't Keyora autocorrect it?**
 Banglish is Bangla written with English letters, like `kemon acho`. Most keyboards "fix" it into English words. Keyora recognises Banglish sentences and leaves them alone, and it learns the spellings you use.

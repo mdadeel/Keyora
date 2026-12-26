@@ -6,7 +6,6 @@ import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
 import android.view.View
 import android.view.animation.PathInterpolator
-import android.widget.Button
 import android.widget.FrameLayout
 import android.widget.GridLayout
 import android.widget.LinearLayout
@@ -24,8 +23,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancelChildren
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 enum class DrawerType { TOOLS, VAULT, EMOJI, EDIT_PAD, AI }
 
@@ -42,6 +39,7 @@ interface DrawerActions {
     fun onAppearanceChanged()
     fun getTargetText(): String
     fun replaceTargetText(newText: String)
+    fun onCopyText(text: String)
     fun onActivateCtrl()
     fun onAdjust()
     fun onClose()
@@ -560,137 +558,11 @@ class KeyoraDrawerOverlay(
 
     // ===== 5. Quiet AI (BYOK Direct) =====
     private fun buildAi() {
-        addView(header("Quiet AI", kit.button("API key") {
+        val key = kit.button("Add API key", 12f) {
             actions.onClose()
             actions.onOpenSettings("ai")
-        }))
-
-        // Long text and long answers scroll instead of running off the panel
-        val body = LinearLayout(context).apply { orientation = VERTICAL }
-        addView(ScrollView(context).apply {
-            isVerticalScrollBarEnabled = false
-            addView(body)
-        }, LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f))
-
-        // Exactly what a rewrite would send, on screen before anything leaves the phone
-        var target = actions.getTargetText()
-        val host = runCatching { java.net.URI(aiClient.baseUrl).host }.getOrNull() ?: "your provider"
-        val status = TextView(context).apply {
-            text = if (aiClient.isConfigured) {
-                if (target.isBlank()) "Type or select some text first." else "Pick a style to send this text to $host:"
-            } else {
-                "To use rewrites, add your own API key first."
-            }
-            textSize = 13f
-            typeface = KeyoraType.of(context, 400)
-            alpha = 0.78f
-            setTextColor(theme.keyText)
-            setPadding(dp(2), 0, dp(2), dp(8))
         }
-        body.addView(status)
-        val source = TextView(context).apply {
-            text = target
-            textSize = 13f
-            typeface = KeyoraType.of(context, 400)
-            setTextColor(theme.keyText)
-            background = rounded(theme.keyBg, 10f, theme.divider)
-            setPadding(dp(10), dp(8), dp(10), dp(8))
-            visibility = if (aiClient.isConfigured && target.isNotBlank()) View.VISIBLE else View.GONE
-            layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(6) }
-        }
-        body.addView(source)
-
-        val previewBox = LinearLayout(context).apply {
-            orientation = VERTICAL
-            background = rounded(theme.keyBg, 10f, theme.divider)
-            setPadding(dp(10), dp(8), dp(10), dp(8))
-            visibility = View.GONE
-        }
-        val previewText = TextView(context).apply {
-            textSize = 14f
-            typeface = KeyoraType.of(context, 400)
-            setTextColor(theme.keyText)
-        }
-        var latestResult = ""
-        var sentText = ""
-        val replaceBtn = Button(context).apply {
-            text = "Replace"
-            typeface = KeyoraType.of(context, 600)
-            isAllCaps = false
-            setTextColor(theme.accentFg)
-            background = rounded(theme.accent, 8f)
-            stateListAnimator = null
-            setOnClickListener {
-                if (latestResult.isBlank()) return@setOnClickListener
-                // Replacing works on what is there now, so never write over text this result wasn't made from
-                if (actions.getTargetText() != sentText) {
-                    status.text = "The text changed since this was written, so nothing was replaced. Pick a style again."
-                    return@setOnClickListener
-                }
-                actions.replaceTargetText(latestResult)
-                actions.onClose()
-            }
-        }
-        previewBox.addView(previewText)
-        previewBox.addView(replaceBtn.apply {
-            layoutParams = LayoutParams(LayoutParams.WRAP_CONTENT, dp(34)).apply {
-                gravity = Gravity.END
-                topMargin = dp(6)
-            }
-        })
-
-        val grid = GridLayout(context).apply { columnCount = 3 }
-        val modes = listOf(
-            "Fix grammar" to "Fix grammar, spelling, and punctuation only.",
-            "Shorten" to "Make this concise and clear.",
-            "Professional" to "Rewrite in a polite, professional tone.",
-            "Casual" to "Rewrite in a warm, casual tone.",
-            "To Bangla" to "Translate naturally to Bangla.",
-            "Bullet points" to "Summarize as short bullet points."
-        )
-        modes.forEach { (label, instruction) ->
-            val lp = GridLayout.LayoutParams().apply {
-                width = 0
-                columnSpec = GridLayout.spec(GridLayout.UNDEFINED, 1f)
-                setMargins(dp(3), dp(3), dp(3), dp(3))
-            }
-            grid.addView(cardBtn(label, 11.5f) {
-                if (!aiClient.isConfigured) {
-                    status.text = "Add your API key first: tap API key above."
-                    return@cardBtn
-                }
-                val current = actions.getTargetText()
-                if (current != target) {
-                    target = current
-                    source.text = current
-                    source.visibility = if (current.isBlank()) View.GONE else View.VISIBLE
-                    status.text = if (current.isBlank()) "Type or select some text first." else "Your text changed. This is what goes to $host now; pick a style to send it:"
-                    return@cardBtn
-                }
-                if (target.isBlank()) {
-                    status.text = "Type or select some text first."
-                    return@cardBtn
-                }
-                val sending = target
-                status.text = "Rewriting…"
-                previewBox.visibility = View.GONE
-                scope.launch {
-                    val res = withContext(Dispatchers.IO) { aiClient.rewrite(sending, instruction) }
-                    res.onSuccess { out ->
-                        latestResult = out
-                        sentText = sending
-                        status.text = "Here's the new version:"
-                        previewText.text = out
-                        previewBox.visibility = View.VISIBLE
-                    }.onFailure { err ->
-                        status.text = err.message ?: "Request failed."
-                    }
-                }
-            }.apply { layoutParams = lp })
-        }
-        body.addView(grid)
-        body.addView(previewBox.apply {
-            layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply { topMargin = dp(8) }
-        })
+        addView(header("Quiet AI", key))
+        addView(AiPanel(kit, aiClient, scope, actions, key), LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f))
     }
 }
