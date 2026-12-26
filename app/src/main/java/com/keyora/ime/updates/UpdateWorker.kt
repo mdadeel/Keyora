@@ -40,7 +40,9 @@ internal class UpdateWorker(appContext: Context, params: WorkerParameters) : Wor
                     prefs.lastNotifiedUpdate = check.info.version
                 }
             }
-            UpdateCheck.UpToDate, UpdateCheck.Failed -> Unit
+            UpdateCheck.UpToDate -> Unit
+            // WorkManager tries again later, waiting longer each time, instead of losing a whole day
+            UpdateCheck.Failed -> return if (runAttemptCount < 3) Result.retry() else Result.success()
         }
         return Result.success()
     }

@@ -12,6 +12,8 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.ExtractedTextRequest
+import android.view.inputmethod.InputMethodManager
+import android.view.inputmethod.InputMethodSubtype
 import android.widget.FrameLayout
 import androidx.core.view.WindowCompat
 import androidx.core.view.inputmethod.EditorInfoCompat
@@ -206,7 +208,7 @@ class KeyoraImeService : InputMethodService(), KeyoraKeyboardListener, DrawerAct
         val word = avroBest()
         val before = before()
         currentInputConnection?.finishComposingText()
-        if (mayLearn()) model?.record(previousWord(before.removeSuffix(word)), word)
+        if (mayLearn()) model?.record(TextRules.previousWord(before.removeSuffix(word)), word)
         avroBuf = ""
     }
 
@@ -234,7 +236,7 @@ class KeyoraImeService : InputMethodService(), KeyoraKeyboardListener, DrawerAct
             clipOffer.clear()
             autoSpace = true
             glided = Glided(words[0], words)
-            if (mayLearn()) model?.record(previousWord(before + lead), words[0])
+            if (mayLearn()) model?.record(TextRules.previousWord(before + lead), words[0])
             refresh()
         }
     }
@@ -270,8 +272,37 @@ class KeyoraImeService : InputMethodService(), KeyoraKeyboardListener, DrawerAct
         prefs.avro = !prefs.avro
         if (prefs.avro) keyboardView?.clearShift()
         keyboardView?.refreshAppearance()
+        reportLanguage()
         if (smartField) showNotice(if (prefs.avro) "বাংলা on: type ami for আমি. Hold space for English" else "English on. Hold space for বাংলা")
         else refresh()
+    }
+
+    /** The phone's own language switcher picked English or বাংলা for Keyora. */
+    /** Keeps Android's keyboard picker on the language in use; it doesn't call back for one it thinks is already on. */
+    @Suppress("DEPRECATION")
+    private fun reportLanguage() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) return
+        val imm = getSystemService(InputMethodManager::class.java)
+        val self = imm.enabledInputMethodList.firstOrNull { it.packageName == packageName } ?: return
+        imm.getEnabledInputMethodSubtypeList(self, true).firstOrNull { it.locale.startsWith("bn") == prefs.avro }
+            ?.let { switchInputMethod(self.id, it) }
+    }
+
+    override fun onCurrentInputMethodSubtypeChanged(newSubtype: InputMethodSubtype) {
+        super.onCurrentInputMethodSubtypeChanged(newSubtype)
+        @Suppress("DEPRECATION") // languageTag is empty for the subtypes declared with imeSubtypeLocale
+        if (newSubtype.locale.startsWith("bn") != prefs.avro) onToggleAvro()
+    }
+
+    /** Holding a learned word on the strip forgets it: typos and names that shouldn't come back. */
+    override fun onForgetWord(word: String): Boolean {
+        val m = model ?: return false
+        if (m.uses(word) == 0 && word.lowercase() !in prefs.learnedWords) return false
+        m.forget(word)
+        prefs.learnedWords = prefs.learnedWords - word.lowercase()
+        dictionary?.replaceLearned(prefs.learnedWords)
+        showNotice("Forgot “$word”")
+        return true
     }
 
     /** Learning is off in passwords and other plain fields, while paused, and where the app asks for none. */
@@ -280,12 +311,11 @@ class KeyoraImeService : InputMethodService(), KeyoraKeyboardListener, DrawerAct
         return smartField && prefs.learnWords && !prefs.incognito && flags and EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING == 0
     }
 
-    private fun previousWord(before: String): String? =
-        PREVIOUS_WORD.find(before.dropLast(TextRules.trailingWord(before).length))?.groupValues?.get(1)
-
     override fun onDestroy() {
         clipboard.removePrimaryClipChangedListener(clipListener)
         scope.cancel()
+        // The save started in onFinishInput may have just been cancelled; this does nothing when it finished
+        model?.save()
         vault.close()
         feedback.release()
         super.onDestroy()
@@ -354,6 +384,8 @@ class KeyoraImeService : InputMethodService(), KeyoraKeyboardListener, DrawerAct
         }
         val ic = currentInputConnection ?: return
         clipOffer.clear()
+        // Someone typing wants suggestions back, not the message
+        notice = null
         if (avroOn()) {
             if (Avro.isWordKey(text)) {
                 lastFix = null
@@ -392,7 +424,7 @@ class KeyoraImeService : InputMethodService(), KeyoraKeyboardListener, DrawerAct
         }
         autoSpace = false
         TextRules.trailingWord(ending).takeIf { it.isNotEmpty() }?.let { typed ->
-            model?.record(previousWord(ending), lastFix?.inserted ?: typed)
+            model?.record(TextRules.previousWord(ending), lastFix?.inserted ?: typed)
         }
         refresh()
     }
@@ -407,7 +439,7 @@ class KeyoraImeService : InputMethodService(), KeyoraKeyboardListener, DrawerAct
         val fixed = WordSuggestions.correction(before, dictionary, model) ?: return false
         ic.deleteSurroundingText(typed.length, 0)
         ic.commitText(fixed + separator, 1)
-        lastFix = Fix(typed, fixed, separator, previousWord(before))
+        lastFix = Fix(typed, fixed, separator, TextRules.previousWord(before))
         return true
     }
 
@@ -440,7 +472,7 @@ class KeyoraImeService : InputMethodService(), KeyoraKeyboardListener, DrawerAct
         liveGlide(before)?.let {
             glided = null
             ic.deleteSurroundingText(it.word.length + 1, 0)
-            if (mayLearn()) model?.unrecord(previousWord(before.dropLast(it.word.length + 1)), it.word)
+            if (mayLearn()) model?.unrecord(TextRules.previousWord(before.dropLast(it.word.length + 1)), it.word)
             return refresh()
         }
         when {
@@ -503,7 +535,7 @@ class KeyoraImeService : InputMethodService(), KeyoraKeyboardListener, DrawerAct
             ic.commitText("$word ", 1)
             if (mayLearn()) model?.let {
                 it.choose(avroBuf, word)
-                it.record(previousWord(before), word)
+                it.record(TextRules.previousWord(before), word)
             }
             avroBuf = ""
             autoSpace = true
@@ -513,12 +545,12 @@ class KeyoraImeService : InputMethodService(), KeyoraKeyboardListener, DrawerAct
         val before = before()
         // Swapping a swiped word: take back the one that was typed
         liveGlide(before)?.takeIf { replaceLength == it.word.length + 1 }?.let {
-            if (mayLearn()) model?.unrecord(previousWord(before.dropLast(replaceLength)), it.word)
+            if (mayLearn()) model?.unrecord(TextRules.previousWord(before.dropLast(replaceLength)), it.word)
         }
         glided = null
         if (TextRules.trailingWord(before) == word && dictionary?.isKnown(word) == false) learn(word)
         // A shortcut expansion is not a word to learn
-        if (mayLearn() && ' ' !in word) model?.record(previousWord(before.dropLast(replaceLength)), word)
+        if (mayLearn() && ' ' !in word) model?.record(TextRules.previousWord(before.dropLast(replaceLength)), word)
         ic.beginBatchEdit()
         try {
             if (replaceLength > 0) ic.deleteSurroundingText(replaceLength, 0)
@@ -686,7 +718,7 @@ class KeyoraImeService : InputMethodService(), KeyoraKeyboardListener, DrawerAct
 
         if (avroBuf.isNotEmpty()) {
             val picks = listOfNotNull(model?.choiceFor(avroBuf)) + Avro.alternatives(avroBuf) +
-                model?.complete(Avro.convert(avroBuf), 2).orEmpty() + avroBuf
+                model?.complete(Avro.convert(avroBuf), 2, TextRules.previousWord(before().removeSuffix(avroBest()))).orEmpty() + avroBuf
             return view.setStrip(Strip.Suggestions(picks.distinct(), 0, null))
         }
         val before = before()
@@ -843,10 +875,9 @@ class KeyoraImeService : InputMethodService(), KeyoraKeyboardListener, DrawerAct
         private const val OWN_LABEL = "Keyora"
         const val FRESH_MS = 3 * 60_000L
         const val OTP_MS = 60_000L
-        const val WORD_ENDS = " .,!?;:)\n"
+        const val WORD_ENDS = " .,!?;:)।\n"
         const val CLOSING_PUNCTUATION = ".,!?;:)।"
         const val OPENERS = "([{\"'“‘"
-        val PREVIOUS_WORD = Regex("([\\p{L}\\p{M}']+)\\s+$")
         val LAST_WORD = Regex("\\s*\\S+\\s*$")
         val EMAIL_VARIATIONS = setOf(InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS, InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS)
         val PLAIN_VARIATIONS = EMAIL_VARIATIONS + setOf(

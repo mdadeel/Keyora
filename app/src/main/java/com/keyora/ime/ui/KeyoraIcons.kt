@@ -46,16 +46,74 @@ object KeyoraIcons {
         strokePaint.color = color
         strokePaint.strokeWidth = dp(1.55f)
         fillPaint.color = color
+        /** A line with an arrow head at its second end; points are in units of [r] from the centre. */
+        fun arrow(x1: Float, y1: Float, x2: Float, y2: Float) {
+            val len = kotlin.math.hypot(x2 - x1, y2 - y1)
+            val ux = (x2 - x1) / len * 0.36f
+            val uy = (y2 - y1) / len * 0.36f
+            fun line(ax: Float, ay: Float, bx: Float, by: Float) = canvas.drawLine(cx + ax * r, cy + ay * r, cx + bx * r, cy + by * r, strokePaint)
+            line(x1, y1, x2, y2)
+            line(x2, y2, x2 - ux - uy, y2 - uy + ux)
+            line(x2, y2, x2 - ux + uy, y2 - uy - ux)
+        }
 
         when (id) {
-            "adjust" -> {
-                val head = r * 0.42f
-                canvas.drawLine(cx, cy - r * 0.95f, cx, cy + r * 0.95f, strokePaint)
-                for (end in floatArrayOf(-1f, 1f)) {
-                    val tip = cy + end * r * 0.95f
-                    canvas.drawLine(cx, tip, cx - head, tip - end * head, strokePaint)
-                    canvas.drawLine(cx, tip, cx + head, tip - end * head, strokePaint)
-                }
+            // Adjust mode
+            "lower" -> {
+                arrow(0f, -0.95f, 0f, 0.5f)
+                canvas.drawLine(cx - r * 0.75f, cy + r * 0.95f, cx + r * 0.75f, cy + r * 0.95f, strokePaint)
+            }
+            "higher" -> {
+                arrow(0f, 0.95f, 0f, -0.5f)
+                canvas.drawLine(cx - r * 0.75f, cy - r * 0.95f, cx + r * 0.75f, cy - r * 0.95f, strokePaint)
+            }
+            "smaller" -> {
+                arrow(0f, -1.1f, 0f, -0.3f)
+                arrow(0f, 1.1f, 0f, 0.3f)
+                canvas.drawLine(cx - r * 0.75f, cy, cx + r * 0.75f, cy, strokePaint)
+            }
+            "bigger" -> {
+                arrow(0f, -0.35f, 0f, -1.1f)
+                arrow(0f, 0.35f, 0f, 1.1f)
+                canvas.drawLine(cx - r * 0.75f, cy, cx + r * 0.75f, cy, strokePaint)
+            }
+            "one_hand" -> {
+                canvas.drawRoundRect(cx - r * 1.1f, cy - r * 0.8f, cx + r * 1.1f, cy + r * 0.8f, dp(3f), dp(3f), strokePaint)
+                canvas.drawRoundRect(cx - r * 0.2f, cy - r * 0.4f, cx + r * 0.75f, cy + r * 0.4f, dp(1.5f), dp(1.5f), fillPaint)
+            }
+            "full" -> {
+                arrow(0f, 0f, -1.1f, 0f)
+                arrow(0f, 0f, 1.1f, 0f)
+            }
+            "left" -> arrow(0.9f, 0f, -0.9f, 0f)
+            "right" -> arrow(-0.9f, 0f, 0.9f, 0f)
+            "adjust", "move" -> {
+                arrow(0f, 0f, -1.1f, 0f)
+                arrow(0f, 0f, 1.1f, 0f)
+                arrow(0f, 0f, 0f, -1.1f)
+                arrow(0f, 0f, 0f, 1.1f)
+            }
+            "reset" -> {
+                canvas.drawArc(RectF(cx - r * 0.85f, cy - r * 0.85f, cx + r * 0.85f, cy + r * 0.85f), -60f, 300f, false, strokePaint)
+                val x = cx + r * 0.42f
+                val y = cy - r * 0.74f
+                canvas.drawLine(x, y, x, y - r * 0.45f, strokePaint)
+                canvas.drawLine(x, y, x - r * 0.45f, y + r * 0.1f, strokePaint)
+            }
+            "done" -> {
+                strokePaint.strokeWidth = dp(2.1f)
+                canvas.drawLine(cx - r * 0.8f, cy + r * 0.05f, cx - r * 0.22f, cy + r * 0.62f, strokePaint)
+                canvas.drawLine(cx - r * 0.22f, cy + r * 0.62f, cx + r * 0.85f, cy - r * 0.55f, strokePaint)
+            }
+            "words" -> {
+                // An open book
+                canvas.drawLine(cx, cy - r * 0.6f, cx, cy + r * 0.85f, strokePaint)
+                for (side in floatArrayOf(-1f, 1f)) canvas.drawPath(Path().apply {
+                    moveTo(cx, cy - r * 0.6f)
+                    quadTo(cx + side * r * 0.5f, cy - r * 0.95f, cx + side * r, cy - r * 0.75f)
+                    lineTo(cx + side * r, cy + r * 0.65f)
+                    quadTo(cx + side * r * 0.5f, cy + r * 0.45f, cx, cy + r * 0.85f)
+                }, strokePaint)
             }
             "search" -> {
                 canvas.drawCircle(cx - r * 0.15f, cy - r * 0.15f, r * 0.62f, strokePaint)
@@ -110,17 +168,11 @@ object KeyoraIcons {
                 canvas.drawCircle(cx, cy + r * 0.48f, dp(1.1f), fillPaint)
             }
             "edit_pad" -> {
-                val a = r * 0.32f
-                val d = r * 0.95f
-                val top = Path().apply { moveTo(cx, cy - d); lineTo(cx + a, cy - d + a * 1.2f); lineTo(cx - a, cy - d + a * 1.2f); close() }
-                val bot = Path().apply { moveTo(cx, cy + d); lineTo(cx + a, cy + d - a * 1.2f); lineTo(cx - a, cy + d - a * 1.2f); close() }
-                val lft = Path().apply { moveTo(cx - d, cy); lineTo(cx - d + a * 1.2f, cy - a); lineTo(cx - d + a * 1.2f, cy + a); close() }
-                val rgt = Path().apply { moveTo(cx + d, cy); lineTo(cx + d - a * 1.2f, cy - a); lineTo(cx + d - a * 1.2f, cy + a); close() }
-                canvas.drawPath(top, fillPaint)
-                canvas.drawPath(bot, fillPaint)
-                canvas.drawPath(lft, fillPaint)
-                canvas.drawPath(rgt, fillPaint)
-                canvas.drawCircle(cx, cy, dp(1.8f), fillPaint)
+                // A text cursor with an arrow on each side
+                canvas.drawLine(cx, cy - r * 0.9f, cx, cy + r * 0.9f, strokePaint)
+                for (y in floatArrayOf(-0.9f, 0.9f)) canvas.drawLine(cx - r * 0.32f, cy + y * r, cx + r * 0.32f, cy + y * r, strokePaint)
+                for (side in floatArrayOf(-1f, 1f)) for (y in floatArrayOf(-0.35f, 0.35f))
+                    canvas.drawLine(cx + side * r * 1.05f, cy, cx + side * r * 0.68f, cy + y * r, strokePaint)
             }
             "ai" -> {
                 // Four-point star; the waist keeps the arms from thinning to a hairline

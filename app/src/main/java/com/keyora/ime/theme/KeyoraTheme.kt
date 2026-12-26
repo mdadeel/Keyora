@@ -229,8 +229,8 @@ class KeyoraPrefs(private val context: Context) {
         set(v) = sp.edit().putInt("custom_key_style", v).apply()
 
     var keyHeightDp: Float
-        get() = sp.getFloat("key_height_dp", 47f).coerceIn(38f, 54f)
-        set(v) = sp.edit().putFloat("key_height_dp", v.coerceIn(38f, 54f)).apply()
+        get() = sp.getFloat("key_height_dp", DEFAULT_KEY_HEIGHT_DP).coerceIn(MIN_KEY_HEIGHT_DP, MAX_KEY_HEIGHT_DP)
+        set(v) = sp.edit().putFloat("key_height_dp", v.coerceIn(MIN_KEY_HEIGHT_DP, MAX_KEY_HEIGHT_DP)).apply()
 
     /** One-handed keyboard: 0 off, 1 docked left, 2 docked right. */
     var oneHand: Int
@@ -456,7 +456,7 @@ class KeyoraPrefs(private val context: Context) {
 
     fun resetLayoutDefaults() {
         sp.edit()
-            .putFloat("key_height_dp", 47f)
+            .putFloat("key_height_dp", DEFAULT_KEY_HEIGHT_DP)
             .putFloat("bottom_lift_dp", 0f)
             .putFloat("key_font_scale", 1.0f)
             .putBoolean("follow_dev_font", false)
@@ -478,6 +478,9 @@ class KeyoraPrefs(private val context: Context) {
 
     companion object {
         const val MAX_LIFT_DP = 120f
+        const val MIN_KEY_HEIGHT_DP = 38f
+        const val MAX_KEY_HEIGHT_DP = 54f
+        const val DEFAULT_KEY_HEIGHT_DP = 47f
         val RETENTION_OPTIONS = listOf(0, 1, 24)
         val LATIN_LAYOUTS = listOf("qwerty", "qwertz", "azerty")
         const val PHOTO_FILE = "keyboard_bg.jpg"

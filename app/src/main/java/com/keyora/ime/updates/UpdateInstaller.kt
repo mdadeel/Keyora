@@ -31,7 +31,8 @@ internal object UpdateInstaller {
             parsed.path.endsWith(".apk")
     }
 
-    fun download(context: Context, info: UpdateInfo): Result<File> = runCatching {
+    /** [onProgress] gets 0..100 and may throw to stop the download. */
+    fun download(context: Context, info: UpdateInfo, onProgress: (Int) -> Unit = {}): Result<File> = runCatching {
         require(isTrustedUrl(info.apkUrl)) { "Untrusted update URL" }
         val dir = File(context.cacheDir, UPDATES_DIR).apply { mkdirs() }
         val target = File(dir, "keyora-${info.version}.apk")
@@ -47,7 +48,20 @@ internal object UpdateInstaller {
         }
         try {
             if (conn.responseCode !in 200..299) error("GitHub returned ${conn.responseCode}")
-            conn.inputStream.use { input -> temp.outputStream().use { output -> input.copyTo(output) } }
+            val total = conn.contentLengthLong
+            conn.inputStream.use { input ->
+                temp.outputStream().use { output ->
+                    val buffer = ByteArray(64 * 1024)
+                    var done = 0L
+                    while (true) {
+                        val n = input.read(buffer).takeIf { it >= 0 } ?: break
+                        output.write(buffer, 0, n)
+                        done += n
+                        onProgress(if (total > 0) (done * 100 / total).toInt() else 0)
+                    }
+                    if (total > 0 && done != total) error("Download stopped early")
+                }
+            }
             if (temp.length() < 10_000L) error("Download was too small")
             val archive = context.packageManager.getPackageArchiveInfo(temp.absolutePath, 0)
                 ?: error("Downloaded file isn't an app")

@@ -16,6 +16,8 @@ class UserModel(private val file: File?) {
     private val packPairs = HashMap<String, HashMap<String, Int>>()
     /** Avro: the বাংলা spelling the user last picked for a Latin word. */
     private val choices = HashMap<String, String>()
+    /** How the user writes a word that isn't all lowercase: "shuvo" is "Shuvo". */
+    private val cased = HashMap<String, String>()
     private var dirty = false
 
     init {
@@ -28,6 +30,7 @@ class UserModel(private val file: File?) {
             p.size == 3 && p[0] == "u" -> p[2].toIntOrNull()?.let { words[p[1]] = it }
             p.size == 4 && p[0] == "b" -> p[3].toIntOrNull()?.let { pairs.getOrPut(p[1]) { HashMap() }[p[2]] = it }
             p.size == 3 && p[0] == "c" -> choices[p[1]] = p[2]
+            p.size == 3 && p[0] == "n" -> cased[p[1]] = p[2]
         }
     }
 
@@ -54,10 +57,33 @@ class UserModel(private val file: File?) {
         clean(previous)?.let { p ->
             val next = pairs.getOrPut(p) { HashMap() }
             next[w] = (next[w] ?: 0) + times
+            // Only mid-sentence: the first word of a sentence gets its capital from auto-capitals
+            learnCase(w, word)
         }
         dirty = true
         if (words.size > MAX_WORDS) prune()
     }
+
+    /** Adds a word by hand: known at once, written the way it was given. False when it isn't one word. */
+    @Synchronized fun add(word: String): Boolean {
+        val w = clean(word) ?: return false
+        words[w] = maxOf(words[w] ?: 0, KNOWN_AFTER)
+        learnCase(w, word)
+        dirty = true
+        return true
+    }
+
+    private fun learnCase(key: String, word: String) {
+        val written = word.trim('\'')
+        when {
+            written == key -> cased.remove(key)
+            // All capitals is shouting (or caps lock), not spelling
+            written.length > 1 && written.none { it.isLowerCase() } -> Unit
+            else -> cased[key] = written
+        }
+    }
+
+    private fun written(word: String): String = cased[word] ?: word
 
     /** Takes back one use, e.g. an autocorrect the user undid. */
     @Synchronized fun unrecord(previous: String?, word: String) {
@@ -70,6 +96,7 @@ class UserModel(private val file: File?) {
     @Synchronized fun forget(word: String) {
         val w = word.lowercase()
         words.remove(w)
+        cased.remove(w)
         pairs.remove(w)
         pairs.values.forEach { it.remove(w) }
         choices.values.removeAll { it.equals(word, ignoreCase = true) }
@@ -87,6 +114,7 @@ class UserModel(private val file: File?) {
         words.clear()
         pairs.clear()
         choices.clear()
+        cased.clear()
         dirty = true
     }
 
@@ -100,13 +128,19 @@ class UserModel(private val file: File?) {
 
     @Synchronized fun isPackWord(word: String): Boolean = word.lowercase() in packWords
 
-    /** The user's most used words starting with [prefix], own words ranked well above pack words. */
-    @Synchronized fun complete(prefix: String, max: Int): List<String> {
+    /**
+     * The user's most used words starting with [prefix], own words ranked well above pack words and words that
+     * usually follow [previous] above both. A word typed only once may be a typo, so it isn't offered yet.
+     */
+    @Synchronized fun complete(prefix: String, max: Int, previous: String? = null): List<String> {
         val p = prefix.lowercase()
         if (p.isEmpty()) return emptyList()
         val end = p + '\uffff'
-        return score(words.subMap(p, end).keys + packWords.subMap(p, end).keys) { it != p }
-            .take(max).map { Dictionary.matchCase(prefix, it) }
+        val after = previous?.lowercase()
+        val mine = pairs[after].orEmpty()
+        val pack = packPairs[after].orEmpty()
+        return score(words.subMap(p, end).keys + packWords.subMap(p, end).keys, { (mine[it] ?: 0) * CONTEXT_WEIGHT + (pack[it] ?: 0) }) { it != p && isKnown(it) }
+            .take(max).map { Dictionary.matchCase(prefix, written(it)) }
     }
 
     /** Words the user tends to type after [previous]. */
@@ -114,15 +148,21 @@ class UserModel(private val file: File?) {
         val p = previous.lowercase()
         val mine = pairs[p].orEmpty()
         val pack = packPairs[p].orEmpty()
-        return (mine.keys + pack.keys).sortedByDescending { (mine[it] ?: 0) * OWN_WEIGHT + (pack[it] ?: 0) }.take(max)
+        return (mine.keys.filter(::isKnown) + pack.keys).distinct()
+            .sortedByDescending { (mine[it] ?: 0) * OWN_WEIGHT + (pack[it] ?: 0) }.take(max).map(::written)
     }
+
+    /** The user's most used words written in Latin letters, for when nothing is known about what comes next. */
+    @Synchronized fun favourites(max: Int): List<String> =
+        words.entries.filter { it.value >= FAVOURITE_AFTER && it.key.all { c -> c.code < 0x80 } }
+            .sortedByDescending { it.value }.take(max).map { written(it.key) }
 
     /** One of the user's own words one slip away from [typed]. Pack words are skipped: Banglish spelling varies too much. */
     @Synchronized fun closest(typed: String): String? {
         val t = typed.lowercase()
         if (t.length < 4) return null
-        return score(words.keys.filter { (words[it] ?: 0) >= KNOWN_AFTER }) { abs(it.length - t.length) <= 1 && oneEditApart(t, it) }
-            .firstOrNull()?.let { Dictionary.matchCase(typed, it) }
+        return score(words.keys.filter { (words[it] ?: 0) >= KNOWN_AFTER }, { 0 }) { abs(it.length - t.length) <= 1 && oneEditApart(t, it) }
+            .firstOrNull()?.let { Dictionary.matchCase(typed, written(it)) }
     }
 
     /** Own and pack words starting with [first], with a frequency on the dictionary's scale; own words rank high. */
@@ -136,7 +176,10 @@ class UserModel(private val file: File?) {
     }
 
     /** Words the user has typed, most used first. */
-    @Synchronized fun learned(): List<Pair<String, Int>> = words.entries.sortedByDescending { it.value }.map { it.key to it.value }
+    @Synchronized fun learned(): List<Pair<String, Int>> = words.entries.sortedByDescending { it.value }.map { written(it.key) to it.value }
+
+    /** How many "this word, then that word" habits are remembered. */
+    @Synchronized fun pairCount(): Int = pairs.values.sumOf { it.size }
 
     /** Everything learned, in the same text form as the saved file. */
     @Synchronized fun export(): String = buildString { write(this) }
@@ -146,6 +189,7 @@ class UserModel(private val file: File?) {
         words.clear()
         pairs.clear()
         choices.clear()
+        cased.clear()
         text.lineSequence().forEach { parse(it) }
         dirty = true
         save()
@@ -155,11 +199,14 @@ class UserModel(private val file: File?) {
         words.forEach { (w, c) -> out.append("u\t$w\t$c\n") }
         pairs.forEach { (p, next) -> next.forEach { (w, c) -> out.append("b\t$p\t$w\t$c\n") } }
         choices.forEach { (l, b) -> out.append("c\t$l\t$b\n") }
+        cased.forEach { (w, s) -> out.append("n\t$w\t$s\n") }
     }
 
     @Synchronized fun save() {
         val f = file ?: return
         if (!dirty) return
+        // Pairs seen once are most of the file and the least useful part of it
+        if (pairCount() > MAX_PAIRS) pairs.values.apply { forEach { next -> next.values.removeAll { it == 1 } }; removeAll { it.isEmpty() } }
         val tmp = File(f.path + ".tmp")
         tmp.bufferedWriter().use(::write)
         // Rename is atomic, so a crash mid-write never loses what was learned
@@ -167,14 +214,14 @@ class UserModel(private val file: File?) {
         dirty = false
     }
 
-    private fun score(keys: Collection<String>, keep: (String) -> Boolean): List<String> =
-        keys.toSet().filter(keep).sortedByDescending { (words[it] ?: 0) * OWN_WEIGHT + (packWords[it] ?: 0) }
+    private fun score(keys: Collection<String>, bonus: (String) -> Int, keep: (String) -> Boolean): List<String> =
+        keys.toSet().filter(keep).sortedByDescending { (words[it] ?: 0) * OWN_WEIGHT + (packWords[it] ?: 0) + bonus(it) }
 
     /** Drops the least used half of words that were only seen once or twice. */
     private fun prune() {
         val rare = words.entries.filter { it.value <= 2 }.map { it.key }.take(words.size - MAX_WORDS * 3 / 4)
         val removed = rare.toHashSet()
-        rare.forEach { words.remove(it); pairs.remove(it) }
+        rare.forEach { words.remove(it); pairs.remove(it); cased.remove(it) }
         pairs.values.forEach { next -> next.keys.removeAll(removed) }
     }
 
@@ -198,6 +245,10 @@ class UserModel(private val file: File?) {
         /** Typed this often, a word is the user's own and never "corrected". */
         const val KNOWN_AFTER = 2
         private const val OWN_WEIGHT = 40
+        /** What usually comes after the word before counts for more than how common a word is overall. */
+        private const val CONTEXT_WEIGHT = 400
+        private const val FAVOURITE_AFTER = 5
+        private const val MAX_PAIRS = 60_000
         private const val MAX_WORDS = 20_000
         private const val MAX_LEN = 32
 

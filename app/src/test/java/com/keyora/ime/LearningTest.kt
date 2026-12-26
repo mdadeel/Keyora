@@ -1,6 +1,7 @@
 package com.keyora.ime
 
 import com.keyora.ime.features.Dictionary
+import com.keyora.ime.features.TextRules
 import com.keyora.ime.features.UserModel
 import com.keyora.ime.features.WordSuggestions
 import org.junit.Assert.assertEquals
@@ -60,6 +61,62 @@ class LearningTest {
         assertEquals("12 Lake Road, Dhaka", s.words.first())
     }
 
+    @Test fun aWordTypedOnceIsNotSuggestedYet() {
+        val m = UserModel(null).apply { record("my", "frend") }
+        assertFalse(m.complete("fre", 5).contains("frend"))
+        assertTrue(m.next("my", 5).isEmpty())
+        m.record("my", "frend")
+        assertEquals(listOf("frend"), m.complete("fre", 5))
+        assertEquals(listOf("frend"), m.next("my", 5))
+    }
+
+    @Test fun thePreviousWordDecidesBetweenCompletions() {
+        val m = UserModel(null)
+        repeat(9) { m.record("the", "meeting") }
+        repeat(2) { m.record("eat", "meat") }
+        assertEquals("meeting", m.complete("me", 2, "the").first())
+        assertEquals("meat", m.complete("me", 2, "eat").first())
+    }
+
+    @Test fun namesKeepTheirCapitals() {
+        val f = File.createTempFile("keyora", ".tsv").apply { deleteOnExit() }
+        UserModel(f).apply { repeat(2) { record("ask", "Shuvo") }; save() }
+        val m = UserModel(f)
+        assertEquals(listOf("Shuvo"), m.complete("shu", 3))
+        assertEquals(listOf("Shuvo"), m.next("ask", 3))
+        // The first word of a sentence says nothing about how it is written; shouting doesn't either
+        repeat(2) { m.record(null, "Rice") }
+        m.record("ask", "SHUVO")
+        assertEquals(listOf("rice"), m.complete("ri", 3))
+        assertEquals(listOf("Shuvo"), m.complete("shu", 3))
+        m.record("ask", "shuvo")
+        assertEquals(listOf("shuvo"), m.complete("shu", 3))
+        m.forget("Shuvo")
+        assertTrue(m.learned().none { it.first.equals("shuvo", ignoreCase = true) })
+    }
+
+    @Test fun wordsAddedByHandWorkAtOnce() {
+        val m = UserModel(null)
+        assertTrue(m.add("Rajshahi"))
+        assertEquals(listOf("Rajshahi"), m.complete("raj", 3))
+        assertFalse(m.add("two words"))
+        assertFalse(m.add(""))
+    }
+
+    @Test fun midSentenceOffersFavouritesNotGreetings() {
+        val m = UserModel(null)
+        repeat(6) { m.record(null, "invoice") }
+        assertEquals("invoice", WordSuggestions.suggest("quarterly ", words, m).words.first())
+        assertTrue("Hi" in WordSuggestions.suggest("", words, m).words)
+    }
+
+    @Test fun previousWordStopsAtLinesAndSentences() {
+        assertEquals("ask", TextRules.previousWord("ask Shu"))
+        assertNull(TextRules.previousWord("ask\nShu"))
+        assertNull(TextRules.previousWord("Done. Shu"))
+        assertEquals("আমি", TextRules.previousWord("আমি ভাত"))
+    }
+
     @Test fun savesAndReloads() {
         val f = File.createTempFile("keyora", ".tsv").apply { deleteOnExit() }
         UserModel(f).apply { record("ami", "jabo"); record("ami", "jabo"); save() }
@@ -82,5 +139,13 @@ class LearningTest {
         assertEquals(listOf("jabo"), to.next("ami", 1))
         assertEquals("আমি", to.choiceFor("ami"))
         assertFalse(to.isKnown("old"))
+    }
+
+    @Test fun neverOffersAWordTwiceInDifferentCase() {
+        val m = UserModel(null)
+        repeat(6) { m.record(null, "hi") }
+        val offered = WordSuggestions.suggest("zorba ", null, m).words
+        assertEquals(offered.distinctBy { it.lowercase() }, offered)
+        assertEquals("hi", offered.first())
     }
 }

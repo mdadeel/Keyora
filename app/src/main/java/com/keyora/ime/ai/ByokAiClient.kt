@@ -1,6 +1,8 @@
 package com.keyora.ime.ai
 
 import android.content.Context
+import android.content.SharedPreferences
+import android.util.Log
 import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
 import kotlinx.coroutines.Dispatchers
@@ -10,20 +12,28 @@ import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URI
 import java.net.URL
+import java.security.KeyStore
 
 /**
  * Direct device-to-provider OpenAI-compatible BYOK client.
  * API keys are stored encrypted with Android Keystore; zero developer middleman servers.
  */
 class ByokAiClient(context: Context) {
-    private val masterKey = MasterKey.Builder(context)
-        .setKeyScheme(MasterKey.KeyScheme.AES256_GCM)
-        .build()
+    private val securePrefs = try {
+        open(context)
+    } catch (e: Exception) {
+        // Some phones lose or damage their Keystore key. Nothing can read the old values then, and without a
+        // fresh start Settings would crash every time it opens. The user only has to paste the API key again.
+        Log.w("Keyora", "AI settings can't be read; starting over", e)
+        context.deleteSharedPreferences(FILE)
+        runCatching { KeyStore.getInstance("AndroidKeyStore").apply { load(null) }.deleteEntry(MasterKey.DEFAULT_MASTER_KEY_ALIAS) }
+        open(context)
+    }
 
-    private val securePrefs = EncryptedSharedPreferences.create(
+    private fun open(context: Context): SharedPreferences = EncryptedSharedPreferences.create(
         context,
-        "keyora_ai_secrets",
-        masterKey,
+        FILE,
+        MasterKey.Builder(context).setKeyScheme(MasterKey.KeyScheme.AES256_GCM).build(),
         EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
         EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
     )
@@ -90,6 +100,8 @@ class ByokAiClient(context: Context) {
     }
 
     companion object {
+        private const val FILE = "keyora_ai_secrets"
+
         fun isHttpsUrl(url: String): Boolean {
             val uri = runCatching { URI(url.trim()) }.getOrNull() ?: return false
             return uri.scheme.equals("https", ignoreCase = true) && !uri.host.isNullOrBlank()

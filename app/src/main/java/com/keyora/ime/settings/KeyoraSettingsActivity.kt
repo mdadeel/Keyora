@@ -63,6 +63,8 @@ import com.keyora.ime.ui.KeyoraIcons
 import com.keyora.ime.ui.KeyoraKeyboardListener
 import com.keyora.ime.ui.KeyoraKeyboardView
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.math.max
@@ -72,6 +74,7 @@ enum class SettingsRoute(val key: String) {
     THEME("theme"),
     PREFERENCES("preferences"),
     TYPING("typing"),
+    WORDS("words"),
     FEEDBACK("feedback"),
     VAULT("vault"),
     AI("ai"),
@@ -90,7 +93,8 @@ class KeyoraSettingsActivity : AppCompatActivity() {
 
     /** Update waiting for the "install unknown apps" permission before downloading. */
     private var pendingUpdate: UpdateInfo? = null
-    private var downloadingUpdate = false
+    private var updateDownload: Job? = null
+    private var updateProgress: AlertDialog? = null
 
     private val saveBackup = registerForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         uri ?: return@registerForActivityResult
@@ -158,6 +162,7 @@ class KeyoraSettingsActivity : AppCompatActivity() {
     companion object {
         const val EXTRA_ROUTE = "keyora_route"
         const val EXTRA_INSTALL_UPDATE = "keyora_install_update"
+        private const val WORDS_SHOWN = 100
         private const val STATE_UPDATE_TAG = "keyora_update_tag"
         private const val STATE_UPDATE_VERSION = "keyora_update_version"
         private const val STATE_UPDATE_NOTES = "keyora_update_notes"
@@ -298,6 +303,7 @@ class KeyoraSettingsActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        updateProgress?.dismiss()
         vault.close()
         feedback.release()
         super.onDestroy()
@@ -371,6 +377,7 @@ class KeyoraSettingsActivity : AppCompatActivity() {
                     SettingsRoute.HOME -> buildHomeRoute(content)
                     SettingsRoute.PREFERENCES -> buildPreferencesRoute(content)
                     SettingsRoute.TYPING -> buildTypingRoute(content)
+                    SettingsRoute.WORDS -> buildWordsRoute(content)
                     SettingsRoute.FEEDBACK -> buildFeedbackRoute(content)
                     SettingsRoute.VAULT -> buildVaultRoute(content)
                     SettingsRoute.AI -> buildAiRoute(content)
@@ -394,6 +401,7 @@ class KeyoraSettingsActivity : AppCompatActivity() {
         SettingsRoute.THEME -> "Theme"
         SettingsRoute.PREFERENCES -> "Layout"
         SettingsRoute.TYPING -> "Typing"
+        SettingsRoute.WORDS -> "Your words"
         SettingsRoute.FEEDBACK -> "Sound & vibration"
         SettingsRoute.VAULT -> "Clipboard"
         SettingsRoute.AI -> "Quiet AI"
@@ -745,13 +753,15 @@ class KeyoraSettingsActivity : AppCompatActivity() {
             Triple("theme", SettingsRoute.THEME, if (prefs.themeId == KeyoraThemes.AUTO) "Follows your phone" else prefs.theme.name),
             Triple("num_row", SettingsRoute.PREFERENCES, if (prefs.showNumberRow) "Number row on" else "Number row off"),
             Triple("edit_pad", SettingsRoute.TYPING, typingStatus),
+            Triple("words", SettingsRoute.WORDS, UserModel.shared(this).learned().size.let { if (prefs.learnWords) "$it learned" else "Learning off, $it kept" }),
             Triple("sound", SettingsRoute.FEEDBACK, listOf(
                 if (prefs.keySound) KeyFeedback.SOUNDS.getValue(prefs.keySoundName) + " sound" else "Sound off",
                 if (prefs.hapticEnabled) "Vibration on" else "Vibration off"
             ).joinToString(" · ")),
             Triple("vault", SettingsRoute.VAULT, if (prefs.incognito) "Paused, $clips saved" else "$clips saved"),
             Triple("ai", SettingsRoute.AI, if (ai.isConfigured) "Ready" else "Needs your API key"),
-            Triple("keyboard", SettingsRoute.ABOUT, "Version, privacy and licences")
+            Triple("keyboard", SettingsRoute.ABOUT,
+                if (UpdateChecker.isNewer(prefs.lastNotifiedUpdate, currentVersion())) "Update ${prefs.lastNotifiedUpdate} is available" else "Version, privacy and licences")
         )
         root.addView(card(0, 4).apply {
             rows.forEachIndexed { i, (icon, route, status) ->
@@ -1073,7 +1083,7 @@ class KeyoraSettingsActivity : AppCompatActivity() {
                 null,
                 "${prefs.keyHeightDp.toInt()}dp",
                 16,
-                (prefs.keyHeightDp - 38f).toInt()
+                (prefs.keyHeightDp - KeyoraPrefs.MIN_KEY_HEIGHT_DP).toInt()
             ) { p, tv ->
                 val v = 38 + p
                 prefs.keyHeightDp = v.toFloat()
@@ -1178,76 +1188,6 @@ class KeyoraSettingsActivity : AppCompatActivity() {
         })
 
         root.addView(card().apply {
-            val model = UserModel.shared(this@KeyoraSettingsActivity)
-            val learned = model.learned()
-            addView(sectionLabel("Your words (${learned.size})"))
-            addView(TextView(context).apply {
-                text = "Keyora learns the words you use, in any language, and what you type next. It stays on this phone and isn't learned in passwords or while the clipboard is paused."
-                textSize = 12.5f
-                setTextColor(textMuted)
-                setPadding(dp(4), 0, dp(4), dp(8))
-            })
-            addView(makeToggleRow("Learn new words", "Off: words already learned stay, nothing new is added", prefs.learnWords) { prefs.learnWords = it })
-            addView(fullDivider())
-            addView(actionRow("See and remove words", learned.isNotEmpty()) {
-                val search = makeInput("Search learned words…", "")
-                val listHost = LinearLayout(this@KeyoraSettingsActivity).apply { orientation = LinearLayout.VERTICAL }
-                val scroll = ScrollView(this@KeyoraSettingsActivity).apply {
-                    addView(listHost)
-                    layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(280))
-                }
-                val box = LinearLayout(this@KeyoraSettingsActivity).apply {
-                    orientation = LinearLayout.VERTICAL
-                    setPadding(dp(18), dp(8), dp(18), 0)
-                    addView(search)
-                    addView(scroll)
-                }
-                val dialog = AlertDialog.Builder(this@KeyoraSettingsActivity)
-                    .setTitle("Tap a word to forget it")
-                    .setView(box)
-                    .setNegativeButton("Close", null)
-                    .create()
-                fun populate(filter: String) {
-                    listHost.removeAllViews()
-                    val q = filter.trim().lowercase()
-                    val matches = model.learned().filter { q.isEmpty() || q in it.first }
-                    if (matches.isEmpty()) {
-                        listHost.addView(TextView(this@KeyoraSettingsActivity).apply {
-                            text = if (q.isEmpty()) "No learned words left." else "No matches for “$filter”."
-                            setTextColor(textMuted)
-                            setPadding(dp(4), dp(14), dp(4), dp(14))
-                        })
-                        return
-                    }
-                    matches.take(500).forEach { (w, count) ->
-                        listHost.addView(TextView(this@KeyoraSettingsActivity).apply {
-                            text = "$w  ·  ${count}×"
-                            textSize = 14f
-                            setTextColor(textMain)
-                            setPadding(dp(4), dp(10), dp(4), dp(10))
-                            setOnClickListener {
-                                model.forget(w)
-                                model.save()
-                                prefs.learnedWords = prefs.learnedWords - w.lowercase()
-                                populate(search.text.toString())
-                            }
-                        })
-                    }
-                }
-                search.addTextChangedListener(object : TextWatcher {
-                    override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
-                    override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = populate(s?.toString().orEmpty())
-                    override fun afterTextChanged(s: Editable?) = Unit
-                })
-                populate("")
-                dialog.setOnDismissListener { renderRoute() }
-                dialog.show()
-            })
-            addView(fullDivider())
-            addView(actionRow("Forget everything learned", learned.isNotEmpty(), danger) { confirmForget() })
-        })
-
-        root.addView(card().apply {
             val shortcuts = prefs.textShortcuts
             addView(sectionLabel("Text shortcuts (${shortcuts.size})"))
             addView(TextView(context).apply {
@@ -1306,7 +1246,8 @@ class KeyoraSettingsActivity : AppCompatActivity() {
             val rows = listOf(
                 "Hold a key" to "Accents, numbers and symbols. Z, X, C, V and A also offer undo, cut, copy, paste and select all",
                 "Spacebar drag" to "Slide left or right to move the cursor smoothly",
-                "Backspace drag" to "Slide left from backspace to select letter by letter, slide back to select less, lift to delete"
+                "Backspace drag" to "Slide left from backspace to select letter by letter, slide back to select less, lift to delete",
+                "Hold a suggestion" to "Forgets a word Keyora learned, like a typo that keeps coming back"
             )
             rows.forEachIndexed { idx, (key, desc) ->
                 if (idx > 0) addView(fullDivider())
@@ -1328,6 +1269,118 @@ class KeyoraSettingsActivity : AppCompatActivity() {
                 })
             }
         })
+    }
+
+    // ===== YOUR WORDS =====
+
+    private fun buildWordsRoute(root: LinearLayout) {
+        val model = UserModel.shared(this)
+        val learned = model.learned()
+        root.addView(card().apply {
+            addView(sectionLabel("Learning"))
+            addView(TextView(context).apply {
+                text = "Keyora learns the words you use, how you write them and what you type next, in any language. " +
+                    "It stays on this phone, and stops in password fields, in private tabs and while the clipboard is paused."
+                textSize = 12.5f
+                setTextColor(textMuted)
+                setPadding(dp(4), 0, dp(4), dp(8))
+            })
+            addView(makeToggleRow("Learn new words", "Off: words already learned stay, nothing new is added", prefs.learnWords) { prefs.learnWords = it })
+            addView(fullDivider())
+            addView(TextView(context).apply {
+                text = "Words: ${learned.size} · Word pairs: ${model.pairCount()}"
+                textSize = 14f
+                typeface = KeyoraType.of(context, 600)
+                setTextColor(accentInk)
+                setPadding(dp(4), dp(12), dp(4), dp(4))
+            })
+            addView(TextView(context).apply {
+                text = "A word is suggested from the second time you type it. Hold a suggestion above the keys to forget it."
+                textSize = 12.5f
+                setTextColor(textMuted)
+                setPadding(dp(4), 0, dp(4), dp(4))
+            })
+        })
+
+        root.addView(card().apply {
+            addView(sectionLabel("Words"))
+            val search = makeInput("Search your words…", "")
+            val list = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+            fun populate() {
+                list.removeAllViews()
+                val q = search.text.toString().trim().lowercase()
+                val matches = model.learned().filter { q.isEmpty() || q in it.first.lowercase() }
+                matches.take(WORDS_SHOWN).forEachIndexed { i, (word, count) ->
+                    if (i > 0) list.addView(fullDivider())
+                    list.addView(LinearLayout(context).apply {
+                        gravity = Gravity.CENTER_VERTICAL
+                        addView(TextView(context).apply {
+                            text = word
+                            textSize = 15f
+                            setTextColor(textMain)
+                            setPadding(dp(4), dp(10), dp(4), dp(10))
+                        }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                        addView(TextView(context).apply {
+                            text = "$count×"
+                            textSize = 12.5f
+                            setTextColor(textMuted)
+                        })
+                        addView(TextView(context).apply {
+                            text = "✕"
+                            textSize = 14f
+                            gravity = Gravity.CENTER
+                            contentDescription = "Forget $word"
+                            setTextColor(textMuted)
+                            setOnClickListener {
+                                model.forget(word)
+                                model.save()
+                                prefs.learnedWords = prefs.learnedWords - word.lowercase()
+                                populate()
+                            }
+                        }, LinearLayout.LayoutParams(dp(44), dp(44)))
+                    })
+                }
+                val note = when {
+                    matches.isEmpty() && q.isEmpty() -> "Nothing learned yet. Type with Keyora and your words appear here."
+                    matches.isEmpty() -> "No matches for “$q”."
+                    matches.size > WORDS_SHOWN -> "And ${matches.size - WORDS_SHOWN} more. Search to find them."
+                    else -> return
+                }
+                list.addView(TextView(context).apply {
+                    text = note
+                    textSize = 12.5f
+                    setTextColor(textMuted)
+                    setPadding(dp(4), dp(12), dp(4), dp(8))
+                })
+            }
+            search.addTextChangedListener(object : TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+                override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = populate()
+                override fun afterTextChanged(s: Editable?) = Unit
+            })
+            addView(actionRow("Add a word", true, accentInk) { showAddWord() })
+            if (learned.isNotEmpty()) addView(search)
+            populate()
+            addView(list)
+        })
+        if (learned.isNotEmpty()) root.addView(pillButton("Forget everything learned", false) { confirmForget() })
+    }
+
+    private fun showAddWord() {
+        val input = EditText(this).apply { hint = "A name, place or word"; isSingleLine = true; inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS }
+        val box = FrameLayout(this).apply { setPadding(dp(20), dp(8), dp(20), 0); addView(input) }
+        AlertDialog.Builder(this)
+            .setTitle("Add a word")
+            .setView(box)
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Add") { _, _ ->
+                val model = UserModel.shared(this)
+                if (model.add(input.text.toString().trim())) {
+                    model.save()
+                    renderRoute()
+                } else Toast.makeText(this, "Add one word, letters only", Toast.LENGTH_SHORT).show()
+            }
+            .show()
     }
 
     private fun confirmForget() {
@@ -1867,11 +1920,6 @@ class KeyoraSettingsActivity : AppCompatActivity() {
                 .setPositiveButton("Close", null)
                 .show()
         }, wide())
-        val modelCount = UserModel.shared(this).learned().size
-        val totalLearned = maxOf(prefs.learnedWords.size, modelCount)
-        if (totalLearned > 0) {
-            root.addView(pillButton("Forget all learned words ($totalLearned)", false) { confirmForget() }, wide())
-        }
         root.addView(pillButton("Open system keyboard settings", false) {
             startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS))
         }.apply {
@@ -1967,19 +2015,27 @@ class KeyoraSettingsActivity : AppCompatActivity() {
     }
 
     private fun downloadUpdate(info: UpdateInfo) {
-        if (downloadingUpdate) return
-        downloadingUpdate = true
+        if (updateDownload?.isActive == true) return
         pendingUpdate = null
         val progress = AlertDialog.Builder(this)
             .setTitle("Downloading Keyora ${info.version}")
-            .setMessage("Fetching the update from GitHub…")
+            .setMessage("Contacting GitHub…")
             .setCancelable(false)
-            .create()
-        progress.show()
-        lifecycleScope.launch {
-            val result = withContext(Dispatchers.IO) { UpdateInstaller.download(this@KeyoraSettingsActivity, info) }
-            runCatching { if (progress.isShowing) progress.dismiss() }
-            downloadingUpdate = false
+            .setNegativeButton("Cancel") { _, _ -> updateDownload?.cancel() }
+            .show()
+        updateProgress = progress
+        updateDownload = lifecycleScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                var shown = -1
+                UpdateInstaller.download(this@KeyoraSettingsActivity, info) { percent ->
+                    ensureActive()
+                    if (percent != shown) {
+                        shown = percent
+                        runOnUiThread { progress.setMessage("$percent%") }
+                    }
+                }
+            }
+            progress.dismiss()
             if (isFinishing || isDestroyed) return@launch
             result.onSuccess { apk ->
                 runCatching { UpdateInstaller.install(this@KeyoraSettingsActivity, apk) }

@@ -228,6 +228,14 @@ class FeaturesTest {
         ))
     }
 
+    @Test fun testReleasesAndOldPatchesAreNotOffered() {
+        fun feed(vararg tags: String) = """<feed xmlns="http://www.w3.org/2005/Atom">""" + tags.joinToString("") {
+            """<entry><link rel="alternate" href="https://github.com/mdadeel/Keyora/releases/tag/$it"/></entry>"""
+        } + "</feed>"
+        assertEquals("1.3.0", UpdateChecker.parse(feed("v1.2.1", "v1.4.0-beta1", "v1.3.0", "v1.2.0"))!!.version)
+        assertNull(UpdateChecker.parse(feed("v2.0.0-rc1", "nightly")))
+    }
+
     @Test fun onlyKeyoraReleaseApksAreTrusted() {
         assertTrue(UpdateInstaller.isTrustedUrl("https://github.com/mdadeel/Keyora/releases/download/v1.2.0/keyora-1.2.0.apk"))
         for (bad in listOf(
@@ -239,5 +247,11 @@ class FeaturesTest {
             "https://example.com/mdadeel/Keyora/releases/download/v1.2.0/keyora-1.2.0.apk",
             "file:///sdcard/keyora.apk"
         )) assertFalse(bad, UpdateInstaller.isTrustedUrl(bad))
+    }
+
+    @Test fun updateNotesKeepTheirListsAndLeaveOutInstalling() {
+        val html = "&lt;p&gt;Intro.&lt;/p&gt;\n&lt;p&gt;&lt;strong&gt;Fixes&lt;/strong&gt;&lt;/p&gt;\n&lt;ul&gt;\n&lt;li&gt;One&lt;/li&gt;\n&lt;li&gt;Two&lt;/li&gt;\n&lt;/ul&gt;\n&lt;h2&gt;Install&lt;/h2&gt;\n&lt;p&gt;By hand&lt;/p&gt;"
+        val feed = """<feed xmlns="http://www.w3.org/2005/Atom"><entry><link rel="alternate" href="https://github.com/mdadeel/Keyora/releases/tag/v9.0"/><content type="html">$html</content></entry></feed>"""
+        assertEquals("Intro.\n\nFixes\n• One\n• Two", UpdateChecker.parse(feed)!!.notes)
     }
 }

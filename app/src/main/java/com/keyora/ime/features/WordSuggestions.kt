@@ -61,20 +61,25 @@ object WordSuggestions {
         max: Int = 6
     ): SuggestionResult {
         val typed = TextRules.trailingWord(before)
-        val previous = previousWord(before)
+        val previous = TextRules.previousWord(before)?.lowercase()
         if (typed.isEmpty()) {
             val mine = previous?.let { model?.next(it, max) }.orEmpty()
             val notEnglish = previous != null && (isBanglish(previous, dictionary, model) || previous.any { it.code > 0x7F })
-            val fallback = if (notEnglish) emptyList() else nextWordMap[previous] ?: starterWords
-            return SuggestionResult((mine + fallback).distinct().take(max), 0)
+            val fallback = when {
+                notEnglish -> emptyList()
+                previous == null -> starterWords
+                // Mid-sentence, the user's own favourites beat sentence starters like "Hi"
+                else -> nextWordMap[previous] ?: model?.favourites(max)?.minus(previous).orEmpty().ifEmpty { starterWords }
+            }
+            return SuggestionResult((mine + fallback).distinctBy { it.lowercase() }.take(max), 0)
         }
         val correction = correction(before, dictionary, model)
         val expansion = shortcuts[typed.lowercase()]
         val banglish = previous != null && isBanglish(previous, dictionary, model)
-        val mine = model?.complete(typed, if (banglish) max else 2).orEmpty()
+        val mine = model?.complete(typed, if (banglish) max else 2, previous).orEmpty()
         val english = dictionary?.complete(typed, max).orEmpty()
         // Offer the exact typed word next to a correction so one tap keeps it
-        val list = listOfNotNull(expansion) + (if (correction != null) listOf(correction, typed) else emptyList()) + mine + english
+        val list = listOfNotNull(expansion) + (if (correction != null) listOf(correction, typed) else emptyList()) + (mine + english).distinctBy { it.lowercase() }
         return SuggestionResult(list.distinct().take(max), typed.length, correction)
     }
 
@@ -84,7 +89,7 @@ object WordSuggestions {
         if (typed.isEmpty()) return null
         if (model?.isKnown(typed) == true) return null
         // Inside a Banglish sentence, English spelling rules don't apply
-        val previous = previousWord(before)
+        val previous = TextRules.previousWord(before)?.lowercase()
         val banglish = previous != null && isBanglish(previous, dictionary, model)
         if (banglish) return null
         dictionary?.correct(typed)?.let { return it }
@@ -92,15 +97,9 @@ object WordSuggestions {
         return if (dictionary?.isKnown(typed) != true) model?.closest(typed) else null
     }
 
-    private fun previousWord(before: String): String? =
-        PREVIOUS_WORD.find(before.dropLast(TextRules.trailingWord(before).length))?.groupValues?.get(1)?.lowercase()
-
     /** A Banglish pack word that isn't a common English word ("ami", "kemon" yes; "to", "a" no). */
     fun isBanglish(word: String, dictionary: Dictionary?, model: UserModel?): Boolean =
         model?.isPackWord(word) == true && (dictionary?.frequency(word) ?: 0) < COMMON_ENGLISH
 
     private const val COMMON_ENGLISH = 100
-
-    // Any script, so a Bangla word can predict the next one
-    private val PREVIOUS_WORD = Regex("([\\p{L}\\p{M}']+)\\s+$")
 }

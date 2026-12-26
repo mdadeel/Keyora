@@ -99,6 +99,8 @@ interface KeyoraKeyboardListener {
     fun onSelectBack(chars: Int)
     /** Backspace released after a drag: delete what is selected. */
     fun onSelectBackDone()
+    /** A suggestion was held: forget it if it was learned. False when there is nothing to forget. */
+    fun onForgetWord(word: String): Boolean
     /** A finished swipe across the letters; [shift] is 0 off, 1 next letter, 2 caps lock. */
     fun onGlide(path: List<GlideDecoder.Pt>, keys: Map<Char, GlideDecoder.Pt>, keyWidth: Float, shift: Int)
 }
@@ -234,8 +236,10 @@ class KeyoraKeyboardView(
         var gliding = false
     }
 
-    /** One-finger drag moves and docks the keyboard; a second finger in makes it a pinch that resizes it. */
+    /** One finger on the top handle resizes, anywhere else it moves and docks; a second finger makes it a resizing pinch. */
     private class AdjustDrag {
+        var resizing = false
+        var startHeight = 0f
         var startX = 0f
         var startY = 0f
         var startLift = 0f
@@ -246,7 +250,6 @@ class KeyoraKeyboardView(
         var pinchDist = 0f
         var pinchHeight = 0f
         var moved = false
-        var tapCell: KeyCell? = null
     }
 
     /** The last swipe's trail, kept briefly so it fades out after the finger lifts. */
@@ -344,6 +347,11 @@ class KeyoraKeyboardView(
             "one_hand" -> prefs.oneHand = if (prefs.oneHand == 0) 2 else 0
             "side" -> prefs.oneHand = if (prefs.oneHand == 1) 2 else 1
             "full" -> prefs.oneHand = 0
+            "reset" -> {
+                prefs.keyHeightDp = KeyoraPrefs.DEFAULT_KEY_HEIGHT_DP
+                prefs.bottomLiftDp = 0f
+                prefs.oneHand = 0
+            }
             else -> adjusting = false
         }
         listener.onAppearanceChanged()
@@ -458,8 +466,8 @@ class KeyoraKeyboardView(
             val sx = if (hand == 2) padX else kx + usableW + keyGap
             val end = keys.maxOf { it.rect.bottom }
             val mid = (keysTop + end) / 2
-            keys += KeyCell(RectF(sx, keysTop, sx + sideW, mid - rowGap / 2), if (hand == 1) "→" else "←", KeyAction.ADJUST, "side", isFn = true, spoken = "Move keyboard to the other side")
-            keys += KeyCell(RectF(sx, mid + rowGap / 2, sx + sideW, end), "↔", KeyAction.ADJUST, "full", isFn = true, spoken = "Full width keyboard")
+            keys += KeyCell(RectF(sx, keysTop, sx + sideW, mid - rowGap / 2), if (hand == 1) "right" else "left", KeyAction.ADJUST, "side", isFn = true, spoken = "Move keyboard to the other side")
+            keys += KeyCell(RectF(sx, mid + rowGap / 2, sx + sideW, end), "full", KeyAction.ADJUST, "full", isFn = true, spoken = "Full width keyboard")
         }
 
         fun row(chars: List<String>, left: Float, width: Float, height: Float, topDigits: Boolean = false) {
@@ -590,11 +598,13 @@ class KeyoraKeyboardView(
             KeyCell(RectF(left, top, left + width, bottom), "", if (id == "tools") KeyAction.TOOLS else KeyAction.SMART_TOOL, id, spoken = TOOL_NAMES[id] ?: id)
 
         if (adjusting) {
-            val steps = listOf("Lower", "Higher", "Smaller", "Bigger", "One_hand", "Done")
+            val steps = listOf("lower", "higher", "smaller", "bigger", "one_hand", "reset", "done")
             val each = (w - padX * 2) / steps.size
             steps.forEachIndexed { i, step ->
                 val x = padX + i * each
-                stripKeys += KeyCell(RectF(x, top, x + each, bottom), step.replace("One_hand", if (prefs.oneHand == 0) "1 hand" else "2 hands"), KeyAction.ADJUST, step.lowercase(), spoken = ADJUST_NAMES[step] ?: step)
+                // The label of an adjust button is the name of its icon
+                val icon = if (step == "one_hand" && prefs.oneHand != 0) "full" else step
+                stripKeys += KeyCell(RectF(x, top, x + each, bottom), icon, KeyAction.ADJUST, step, spoken = ADJUST_NAMES.getValue(icon))
             }
             return
         }
@@ -758,75 +768,36 @@ class KeyoraKeyboardView(
     }
 
     /**
-     * Adjust mode changes what the keys do, so dim them and show on-screen how to drag, pinch and finish.
-     * Drawn only; touches still pass through to the adjust handlers.
+     * Adjust mode changes what the keys do, so dim them inside a frame: the handle on its top edge resizes, the
+     * middle moves. Drawn only; touches still pass through to the adjust handlers.
      */
     private fun drawAdjustGuide(canvas: Canvas) {
-        val letterKeys = keys.filter { !(it.action == KeyAction.ADJUST && (it.value == "side" || it.value == "full")) }
-        if (letterKeys.isEmpty()) return
-        val areaLeft = letterKeys.minOf { it.rect.left }
-        val areaRight = letterKeys.maxOf { it.rect.right }
-        val areaTop = stripH
-        val areaBottom = minOf(height.toFloat(), letterKeys.maxOf { it.rect.bottom } + dp(6f))
-        val areaH = areaBottom - areaTop
-        if (areaH <= dp(24f)) return
+        val area = keys.filter { it.action != KeyAction.ADJUST }
+        if (area.isEmpty()) return
+        val inset = dp(2f)
+        val left = area.minOf { it.rect.left } - inset
+        val right = area.maxOf { it.rect.right } + inset
+        val top = stripH + inset
+        val bottom = area.maxOf { it.rect.bottom } + inset
+        val radius = dp(12f)
 
         fill.shader = null
-        fill.color = theme.bg
-        fill.alpha = 150
-        canvas.drawRect(areaLeft, areaTop, areaRight, areaBottom, fill)
-        fill.alpha = 255
-
-        val lines = listOf(
-            "↕" to "Drag up / down to move",
-            "↔" to "Drag sideways to dock",
-            "↖↗" to "Pinch with two fingers to resize",
-            "Done" to "Tap Done on the top bar"
-        )
-        val margin = dp(8f)
-        val cardW = minOf(areaRight - areaLeft - margin * 2, dp(330f))
-        val maxCardH = areaH - dp(12f)
-        val rowH = ((maxCardH - dp(46f)) / lines.size).coerceIn(dp(22f), dp(34f))
-        val cardH = dp(40f) + rowH * lines.size + dp(10f)
-        val left = (areaLeft + areaRight - cardW) / 2f
-        val top = (areaTop + (areaH - cardH) / 2f).coerceIn(areaTop + dp(4f), maxOf(areaTop + dp(4f), areaBottom - cardH - dp(4f)))
-        val right = left + cardW
-        val bottom = top + cardH
-        val radius = dp(18f)
-
-        fill.color = ColorUtils.blendARGB(theme.bg, theme.keyBg, 0.94f)
-        fill.alpha = 248
+        fill.color = ColorUtils.setAlphaComponent(theme.bg, 170)
         canvas.drawRoundRect(left, top, right, bottom, radius, radius, fill)
-        fill.alpha = 255
         stroke.color = theme.accent
-        stroke.alpha = 210
-        stroke.strokeWidth = dp(1.4f)
+        stroke.strokeWidth = dp(2f)
         stroke.pathEffect = null
         canvas.drawRoundRect(left, top, right, bottom, radius, radius, stroke)
-        stroke.alpha = 255
 
-        textPaint.typeface = labelFont
-        textPaint.color = theme.keyText
-        textPaint.textAlign = Paint.Align.CENTER
-        drawFitted(canvas, "Adjust keyboard", (areaLeft + areaRight) / 2f, top + dp(22f), dp(16f), cardW - dp(24f))
-
-        val badgeW = dp(44f)
-        val badgeLeft = left + dp(12f)
-        val textLeft = badgeLeft + badgeW + dp(10f)
-        val textMax = right - dp(12f) - textLeft
-        lines.forEachIndexed { i, (icon, text) ->
-            val cy = top + dp(42f) + rowH * i + rowH / 2f
-            fill.color = ColorUtils.setAlphaComponent(theme.accent, 0x26)
-            canvas.drawRoundRect(badgeLeft, cy - dp(11f), badgeLeft + badgeW, cy + dp(11f), dp(8f), dp(8f), fill)
-            textPaint.color = theme.accent
-            textPaint.textAlign = Paint.Align.CENTER
-            drawFitted(canvas, icon, badgeLeft + badgeW / 2f, cy, dp(13f), badgeW - dp(8f))
-            textPaint.color = theme.keyText
-            textPaint.textAlign = Paint.Align.LEFT
-            drawFitted(canvas, text, textLeft, cy, dp(13f), textMax)
+        val cx = (left + right) / 2f
+        fun handle(icon: String, cy: Float, r: Float) {
+            fill.color = ColorUtils.setAlphaComponent(theme.accent, 255)
+            canvas.drawCircle(cx, cy, r, fill)
+            KeyoraIcons.drawToolIcon(canvas, icon, cx, cy, r * 0.5f, density, theme.accentFg, iconPaint, iconFillPaint)
         }
-        textPaint.textAlign = Paint.Align.CENTER
-        textPaint.typeface = keyFont
+        val drag = adjustDrag
+        handle("bigger", top + dp(18f), dp(if (drag?.resizing == true) 18f else 15f))
+        handle("move", (top + dp(33f) + bottom) / 2f, dp(if (drag != null && !drag.resizing) 29f else 25f))
     }
 
     /** [press] runs 0..1 while held and dips below 0 as the key springs back. */
@@ -934,6 +905,7 @@ class KeyoraKeyboardView(
             prefs.themeCharms && theme.face && cell.action == KeyAction.SPACE && !prefs.avro -> decor.face(canvas, scratch, theme.keyText)
             cell.action == KeyAction.SHIFT && symPage == 0 -> drawShiftIcon(canvas, cx, cy, dp(8f), fg, shiftState > 0, shiftState == 2)
             cell.action == KeyAction.BACKSPACE -> KeyoraIcons.drawToolIcon(canvas, "backspace", cx, cy, dp(8.5f), density, fg, iconPaint, iconFillPaint)
+            cell.action == KeyAction.ADJUST -> KeyoraIcons.drawToolIcon(canvas, cell.label, cx, cy, dp(9f), density, fg, iconPaint, iconFillPaint)
             cell.action == KeyAction.EMOJI -> KeyoraIcons.drawToolIcon(canvas, "emoji", cx, cy, dp(8.5f), density, fg, iconPaint, iconFillPaint)
             else -> {
                 val letter = cell.action == KeyAction.CHAR
@@ -1078,12 +1050,13 @@ class KeyoraKeyboardView(
                 val atLimit = when (cell.value) {
                     "lower" -> prefs.bottomLiftDp <= 0f
                     "higher" -> prefs.bottomLiftDp >= KeyoraPrefs.MAX_LIFT_DP
-                    "smaller" -> prefs.keyHeightDp <= 38f
-                    "bigger" -> prefs.keyHeightDp >= 54f
+                    "smaller" -> prefs.keyHeightDp <= KeyoraPrefs.MIN_KEY_HEIGHT_DP
+                    "bigger" -> prefs.keyHeightDp >= KeyoraPrefs.MAX_KEY_HEIGHT_DP
                     else -> false
                 }
                 panel(if (done) theme.accent else if (pressed) theme.keyActive else theme.keyBg, dp(3f))
-                label(cell.label, if (done) theme.accentFg else if (atLimit) theme.keySub else theme.keyText, 14f)
+                val ink = if (done) theme.accentFg else theme.keyText
+                KeyoraIcons.drawToolIcon(canvas, cell.label, cx, cy, dp(8.2f), density, if (atLimit) ColorUtils.setAlphaComponent(ink, 80) else ink, iconPaint, iconFillPaint)
             }
             KeyAction.SEARCH_FIELD -> {
                 val hint = (strip as? Strip.Search)?.hint.orEmpty()
@@ -1286,8 +1259,8 @@ class KeyoraKeyboardView(
                             startX = rawX(event, index); startY = rawY(event, index)
                             startLift = prefs.bottomLiftDp; lastLift = startLift
                             startHand = prefs.oneHand; lastHand = startHand
-                            lastHeight = prefs.keyHeightDp
-                            tapCell = cell
+                            startHeight = prefs.keyHeightDp; lastHeight = startHeight
+                            resizing = event.getY(index) < stripH + dp(ADJUST_HANDLE_DP)
                         }
                         listener.onHaptic()
                     } else {
@@ -1321,19 +1294,19 @@ class KeyoraKeyboardView(
                         // Two fingers: the pinch sets the key height
                         if (ad.pinchDist > 0f) {
                             val d = kotlin.math.hypot(rawX(event, 0) - rawX(event, 1), rawY(event, 0) - rawY(event, 1))
-                            val h = (ad.pinchHeight * d / ad.pinchDist).coerceIn(38f, 54f)
-                            if (abs(h - ad.lastHeight) >= 0.5f) {
-                                ad.lastHeight = h
-                                ad.moved = true
-                                prefs.keyHeightDp = h
-                                rebuild()
-                            }
+                            resizeTo(ad, ad.pinchHeight * d / ad.pinchDist)
                         }
                         invalidate()
                         return true
                     }
                     val dx = rawX(event, 0) - ad.startX
                     val dy = rawY(event, 0) - ad.startY
+                    if (ad.resizing) {
+                        // Shared between the rows, so the top edge stays under the finger
+                        resizeTo(ad, ad.startHeight - dy / density / (if (prefs.showNumberRow) 5 else 4))
+                        invalidate()
+                        return true
+                    }
                     if (!ad.moved && kotlin.math.hypot(dx, dy) > dp(8f)) ad.moved = true
                     // Up and down: the keyboard follows the finger
                     val lift = (ad.startLift - dy / density).coerceIn(0f, KeyoraPrefs.MAX_LIFT_DP)
@@ -1374,17 +1347,14 @@ class KeyoraKeyboardView(
                         // One finger lifts while two are down: keep dragging with the one that stays
                         val left = if (index == 0) 1 else 0
                         ad.pinchDist = 0f
+                        ad.resizing = false
                         ad.startX = rawX(event, left); ad.startY = rawY(event, left)
                         ad.startLift = ad.lastLift; ad.startHand = ad.lastHand
                         invalidate()
                         return true
                     }
                     adjustDrag = null
-                    when {
-                        !ad.moved && (ad.tapCell?.value == "side" || ad.tapCell?.value == "full") ->
-                            tap(ad.tapCell!!)
-                        ad.moved -> listener.onAppearanceChanged()
-                    }
+                    if (ad.moved) listener.onAppearanceChanged()
                     invalidate()
                     return true
                 }
@@ -1394,6 +1364,16 @@ class KeyoraKeyboardView(
         }
         invalidate()
         return true
+    }
+
+    /** Sets the key height while a finger is still down; the new size arrives through [onSizeChanged]. */
+    private fun resizeTo(ad: AdjustDrag, height: Float) {
+        val h = height.coerceIn(KeyoraPrefs.MIN_KEY_HEIGHT_DP, KeyoraPrefs.MAX_KEY_HEIGHT_DP)
+        if (abs(h - ad.lastHeight) < 0.25f) return
+        ad.lastHeight = h
+        ad.moved = true
+        prefs.keyHeightDp = h
+        requestLayout()
     }
 
     private fun trackGlide(touch: Touch, event: MotionEvent, i: Int) {
@@ -1535,6 +1515,16 @@ class KeyoraKeyboardView(
                 touch.done = true
                 listener.onHaptic()
                 listener.onToggleAvro()
+            }
+            pendingHold = task
+            handler.postDelayed(task, 600L)
+            return
+        }
+        if (touch.cell.action == KeyAction.SUG) {
+            val task = Runnable {
+                if (touch.done || !listener.onForgetWord(touch.cell.value)) return@Runnable
+                touch.done = true
+                listener.onHaptic()
             }
             pendingHold = task
             handler.postDelayed(task, 600L)
@@ -1776,12 +1766,17 @@ class KeyoraKeyboardView(
             "ু" to "ৃ ূ", "ি" to "ী", "ন" to "ণ ং ঁ", "ত" to "ৎ থ", "আ" to "ঁ", "্" to "ৃ ঁ ং ঃ",
             "র" to "ড় ঋ", "য়" to "য ্য", "স" to "শ ষ", "া" to "ঁ", "1" to "¹ ½ ⅓ ¼", "2" to "² ⅔", "3" to "³ ¾", "0" to "° ∅"
         )
+        /** The band under the strip, in dp, where a drag resizes instead of moving. */
+        const val ADJUST_HANDLE_DP = 38f
         val ADJUST_NAMES = mapOf(
-            "Lower" to "Move the keyboard down, or drag it down with a finger",
-            "Higher" to "Move the keyboard up, or drag it up with a finger",
-            "Smaller" to "Shorter keys, or pinch in to resize",
-            "Bigger" to "Taller keys, or pinch out to resize",
-            "One_hand" to "One-handed keyboard; drag sideways to dock it to a hand"
+            "lower" to "Move the keyboard down",
+            "higher" to "Move the keyboard up",
+            "smaller" to "Shorter keys",
+            "bigger" to "Taller keys",
+            "one_hand" to "One-handed keyboard",
+            "full" to "Full width keyboard",
+            "reset" to "Reset size and position",
+            "done" to "Done"
         )
         val TOOL_NAMES = mapOf(
             "tools" to "All tools", "vault" to "Clipboard", "voice" to "Voice typing", "avro" to "Bangla, Avro phonetic", "ctrl" to "Shortcut keys", "edit_pad" to "Text editing",

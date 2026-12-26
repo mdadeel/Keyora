@@ -34,6 +34,8 @@ class AvroTest {
         m.choose("amra", "আমরা")
         assertEquals("আমরা", m.choiceFor("amra"))
         m.record("আমি", "যাব")
+        assertEquals("one use may be a typo", emptyList<String>(), m.next("আমি", 3))
+        m.record("আমি", "যাব")
         assertEquals(listOf("যাব"), m.next("আমি", 3))
     }
 }
