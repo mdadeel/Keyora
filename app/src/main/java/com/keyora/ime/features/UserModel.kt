@@ -155,9 +155,18 @@ class UserModel(private val file: File?) {
         val after = previous?.lowercase()
         val mine = pairs[after].orEmpty()
         val pack = packPairs[after].orEmpty()
-        val listed = packWords.subMap(p, end).filterValues { it > 0 }.keys
-        return score(words.subMap(p, end).keys + listed, { (mine[it] ?: 0) * CONTEXT_WEIGHT + (pack[it] ?: 0) }) { it != p && (uses(it) >= KNOWN_AFTER || it in listed) }
-            .take(max).map { Dictionary.matchCase(prefix, written(it)) }
+        fun bonus(word: String) = (mine[word] ?: 0) * CONTEXT_WEIGHT + (pack[word] ?: 0)
+        val best = Best(max)
+        for ((word, count) in words.subMap(p, end)) {
+            val listed = packWords[word] ?: 0
+            if (word != p && (count >= KNOWN_AFTER || listed > 0)) best.offer(word, count * OWN_WEIGHT + listed + bonus(word))
+        }
+        for ((word, listed) in packWords.subMap(p, end)) {
+            val score = listed + bonus(word)
+            // Looking a word up costs more than the rest, so only for those that would make the list
+            if (listed > 0 && word != p && best.takes(score) && word !in words) best.offer(word, score)
+        }
+        return best.words.map { Dictionary.matchCase(prefix, written(it)) }
     }
 
     /** Words the user tends to type after [previous]. */
@@ -178,8 +187,10 @@ class UserModel(private val file: File?) {
     @Synchronized fun closest(typed: String): String? {
         val t = typed.lowercase()
         if (t.length < 4) return null
-        return score(words.keys.filter { (words[it] ?: 0) >= KNOWN_AFTER }, { 0 }) { abs(it.length - t.length) <= 1 && oneEditApart(t, it) }
-            .firstOrNull()?.let { Dictionary.matchCase(typed, written(it)) }
+        val best = Best(1)
+        for ((word, count) in words)
+            if (count >= KNOWN_AFTER && abs(word.length - t.length) <= 1 && oneEditApart(t, word)) best.offer(word, count * OWN_WEIGHT + (packWords[word] ?: 0))
+        return best.words.firstOrNull()?.let { Dictionary.matchCase(typed, written(it)) }
     }
 
     /** Own and pack words starting with [first], with a frequency on the dictionary's scale; own words rank high. */
@@ -237,8 +248,22 @@ class UserModel(private val file: File?) {
         dirty = false
     }
 
-    private fun score(keys: Collection<String>, bonus: (String) -> Int, keep: (String) -> Boolean): List<String> =
-        keys.toSet().filter(keep).sortedByDescending { (words[it] ?: 0) * OWN_WEIGHT + (packWords[it] ?: 0) + bonus(it) }
+    /** Keeps the [max] highest scores, first come first on a tie: sorting thousands of matches on every key is slow. */
+    private class Best(private val max: Int) {
+        val words = ArrayList<String>()
+        private val scores = ArrayList<Int>()
+
+        fun takes(score: Int) = words.size < max || score > scores.last()
+
+        fun offer(word: String, score: Int) {
+            if (!takes(score)) return
+            var at = words.size
+            while (at > 0 && scores[at - 1] < score) at--
+            words.add(at, word)
+            scores.add(at, score)
+            if (words.size > max) { words.removeAt(max); scores.removeAt(max) }
+        }
+    }
 
     /** Drops the least used half of words that were only seen once or twice. */
     private fun prune() {
