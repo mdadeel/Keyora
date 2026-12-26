@@ -1,0 +1,33 @@
+name: Bug report
+description: Something in Keyora doesn't work
+labels: [bug]
+body:
+  - type: textarea
+    attributes:
+      label: What happened, and what did you expect?
+      description: Please leave out anything private you typed.
+    validations:
+      required: true
+  - type: textarea
+    attributes:
+      label: Steps to see it
+      placeholder: |
+        1. Open WhatsApp
+        2. Type …
+    validations:
+      required: true
+  - type: input
+    attributes:
+      label: Keyora version
+      description: Settings → About
+    validations:
+      required: true
+  - type: input
+    attributes:
+      label: Phone and Android version
+      placeholder: Samsung A15, Android 15
+    validations:
+      required: true
+  - type: input
+    attributes:
+      label: App you were typing in

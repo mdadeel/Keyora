@@ -1,0 +1,10 @@
+name: Banglish or Bangla words
+description: A word that is missing, wrong or badly suggested
+labels: [language]
+body:
+  - type: textarea
+    attributes:
+      label: Words
+      placeholder: "typed → expected, one per line. For example: korchi → করছি"
+    validations:
+      required: true

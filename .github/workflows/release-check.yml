@@ -1,0 +1,38 @@
+name: Release check
+
+# The in-app updater downloads keyora-<version>.apk from the release. A wrong name, version or signing key
+# would break updates for everyone, so every published release is checked.
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag, e.g. v1.3.0
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ github.event.release.tag_name || inputs.tag }}
+      # SHA-256 of Keyora's signing certificate since 1.1.0. Public information, and it can never change
+      CERT: 2ea7c120cdbbd6d63565495824a6c7587cf1ce8ac60118b380c858a354f25d1b
+    steps:
+      - name: Check the APK
+        run: |
+          version="${TAG#v}"
+          apk="keyora-$version.apk"
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern "$apk"
+          tools="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)"
+          "$tools/aapt2" dump badging "$apk" | head -1 | tee badging.txt
+          grep -q "name='com.keyora.ime'" badging.txt
+          grep -q "versionName='$version'" badging.txt
+          "$tools/apksigner" verify --print-certs "$apk" | tee certs.txt
+          grep -qi "SHA-256 digest: $CERT" certs.txt
+          sha256sum "$apk" | tee -a "$GITHUB_STEP_SUMMARY"

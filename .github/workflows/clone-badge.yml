@@ -2,11 +2,13 @@ name: Clone badge
 
 on:
   schedule:
-    - cron: "0 3 * * 1"
+    - cron: "17 3 * * *"
   workflow_dispatch:
 
 permissions:
   contents: write
+
+concurrency: clone-badge
 
 jobs:
   update:
@@ -14,7 +16,7 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
-      - name: Write clone badge data
+      - name: Add today's clones to the history
         env:
           GH_TOKEN: ${{ secrets.TRAFFIC_TOKEN }}
         run: |
@@ -22,18 +24,25 @@ jobs:
             echo "::error::Add a TRAFFIC_TOKEN repository secret with Administration: read access to update the clone badge."
             exit 1
           fi
-          mkdir -p .github/badges
-          gh api "repos/${GITHUB_REPOSITORY}/traffic/clones" \
-            --jq '{schemaVersion: 1, label: "clones (14d)", message: ((.count|tostring) + " · " + (.uniques|tostring) + " unique"), color: "blue"}' \
-            > .github/badges/clones.json
-      - name: Commit if changed
+          mkdir out
+          # Exit code 2 is a missing branch, so a first run; any other failure must stop here, or the history would be lost
+          code=0
+          git ls-remote --exit-code --heads origin badges > /dev/null || code=$?
+          if [ "$code" = 0 ]; then
+            git fetch --depth 1 origin badges
+            git show FETCH_HEAD:clones-history.json > out/clones-history.json
+          elif [ "$code" != 2 ]; then
+            exit "$code"
+          fi
+          gh api "repos/${GITHUB_REPOSITORY}/traffic/clones" > traffic.json
+          python3 tools/clone_badge.py traffic.json out/clones-history.json out/clones.json
+      # Kept on a branch of its own, so the badge never adds commits to main
+      - name: Publish to the badges branch
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add .github/badges/clones.json
-          if git diff --cached --quiet; then
-            echo "Clone badge is already up to date."
-          else
-            git commit -m "Update clone traffic badge [skip ci]"
-            git push
-          fi
+          git switch --orphan badges
+          mv out/*.json .
+          git add clones.json clones-history.json
+          git commit -m "Update clone badge"
+          git push --force origin badges
