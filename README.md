@@ -12,10 +12,9 @@
 [![License: GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-blue)](LICENSE)
 
 <p align="center">
-  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/1.png" width="24%" alt="Typing Kemon ach in the Rickshaw theme, with acho suggested above the keys">
-  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/2.png" width="24%" alt="Typing আমি বাংলায় লিখি with Avro phonetic in the Jamdani theme">
-  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/3.png" width="24%" alt="Keys from five of the 33 themes: Neon Tokyo, Shapla, Sundarban, Bubblegum and Comic Doodle">
-  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/5.png" width="24%" alt="The clipboard panel in the Clover Jelly theme, with saved text, a link and a photo">
+  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/1.png" width="32%" alt="Typing Kemon ach in the Rickshaw theme, with acho suggested above the keys">
+  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/2.png" width="32%" alt="Typing আমি বাংলায় লিখি with Avro phonetic in the Jamdani theme">
+    <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/5.png" width="32%" alt="The clipboard panel in the Clover Jelly theme, with saved text, a link and a photo">
 </p>
 
 ## Download
@@ -38,6 +37,17 @@ Already installed? Go to **Settings → About → Check for updates** to downloa
 | **33 themes + your own** | Clover Jelly, Comic Doodle, Plush Pink, Bubblegum, Liquid Glass, Shapla, Padma, Jamdani, Rickshaw, Sundarban… or build one, or put your own photo behind the keys. |
 | **Emoji suggestions** | Type `love` and ❤️ waits on the strip; Banglish too (`hasi` 😂, `cha` ☕). All 1,914 Unicode 17 emojis, with skin tones. |
 | **Fits your hands** | One-handed mode, split keys in landscape and on tablets, adjustable height and position. |
+
+## Themes
+
+33 themes to type on, from Rickshaw and Jamdani to Clover Jelly and Comic Doodle, plus a theme builder and your own photo behind the keys. A few of them:
+
+| | | |
+|---|---|---|
+| <img src="docs/themes/rickshaw.webp" width="260" alt="The Rickshaw theme keyboard, full keyboard with space bar and Return key"><br>**Rickshaw** | <img src="docs/themes/krishnachura.webp" width="260" alt="The Krishnachura theme keyboard, full keyboard with space bar and Return key"><br>**Krishnachura** | <img src="docs/themes/shapla.webp" width="260" alt="The Shapla theme keyboard, full keyboard with space bar and Return key"><br>**Shapla** |
+| <img src="docs/themes/clover-jelly.webp" width="260" alt="The Clover Jelly theme keyboard, full keyboard with space bar and Return key"><br>**Clover Jelly** | <img src="docs/themes/bubblegum.webp" width="260" alt="The Bubblegum theme keyboard, full keyboard with space bar and Return key"><br>**Bubblegum** | <img src="docs/themes/candy-pastel.webp" width="260" alt="The Candy Pastel theme keyboard, full keyboard with space bar and Return key"><br>**Candy Pastel** |
+| <img src="docs/themes/comic-doodle.webp" width="260" alt="The Comic Doodle theme keyboard, full keyboard with space bar and Return key"><br>**Comic Doodle** | <img src="docs/themes/plush-pink.webp" width="260" alt="The Plush Pink theme keyboard, full keyboard with space bar and Return key"><br>**Plush Pink** | <img src="docs/themes/aurora.webp" width="260" alt="The Aurora theme keyboard, full keyboard with space bar and Return key"><br>**Aurora** |
+| <img src="docs/themes/liquid-glass-dark.webp" width="260" alt="The Liquid Glass Dark theme keyboard, full keyboard with space bar and Return key"><br>**Liquid Glass Dark** | <img src="docs/themes/keyora-day.webp" width="260" alt="The Keyora Day theme keyboard, full keyboard with space bar and Return key"><br>**Keyora Day** | |
 
 ## Features
 
