@@ -23,9 +23,9 @@
 [![License: GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-blue)](LICENSE)
 
 <p align="center">
-  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/1.png" width="32%" alt="Typing Spanish: the strip offers mañana, and the space bar says Español">
-  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/2.png" width="32%" alt="Holding the space bar and swiping: one language name slides out as the next slides in">
-  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/5.png" width="32%" alt="The clipboard panel in the Clover Jelly theme, with saved text, a link and a photo">
+  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/9.png" width="32%" alt="Typing Kemon ach in the Rickshaw theme, with acho suggested above the keys">
+  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/10.png" width="32%" alt="Typing আমি বাংলায় লিখি with Avro phonetic in the Jamdani theme">
+    <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/5.png" width="32%" alt="The clipboard panel in the Clover Jelly theme, with saved text, a link and a photo">
 </p>
 
 **Keyora is a free, open-source Android keyboard (GPL-3.0) that types in more than 30 languages, offline.** Add the languages you use, and switch by holding the space bar and swiping. It learns your words on your phone, and the whole app is about 2 MB.
@@ -54,6 +54,11 @@ Already installed? Go to **Settings → About → Check for updates** to downloa
 | **Fits your hands** | One-handed mode, split keys in landscape and on tablets, adjustable height and position. |
 
 ## Languages
+
+<p align="center">
+  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/1.png" width="32%" alt="Typing Spanish: the strip offers mañana, and the space bar says Español">
+  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/2.png" width="32%" alt="Holding the space bar and swiping: one language name slides out as the next slides in">
+</p>
 
 | | |
 |---|---|
