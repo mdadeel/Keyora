@@ -3,7 +3,7 @@ package com.keyora.ime.features
 import java.io.BufferedReader
 import kotlin.math.abs
 
-/** Offline word list: completion and spelling correction. Built from lines of "word<TAB>frequency", sorted by lowercase word. */
+/** Offline word list, English or বাংলা: completion and spelling correction. Built from lines of "word<TAB>frequency", sorted by lowercase word. */
 class Dictionary(reader: BufferedReader, learned: Collection<String> = emptyList()) {
     private val words: Array<String>
     private val lower: Array<String>

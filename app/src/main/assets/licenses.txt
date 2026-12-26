@@ -97,4 +97,10 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 ----
 English word list: Android Open Source Project, LatinIME en_US word list. Licensed under the Apache License, Version 2.0 (https://www.apache.org/licenses/LICENSE-2.0).
 
+Bangla word list: made from FrequencyWords by Hermit Dave (https://github.com/hermitdave/FrequencyWords), based on OpenSubtitles 2018. Licensed under CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0/). Changed: cleaned, cut to 20,000 words and rescaled.
+
+Banglish spellings: made from the word list above and the Dakshina dataset by Google (https://github.com/google-research-datasets/dakshina). Licensed under CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0/). Changed: matched to common words, with more spellings added by rule.
+
+Next words in English, Bangla and Banglish: counted from sentences by the contributors of Tatoeba (https://tatoeba.org). Licensed under CC BY 2.0 FR (https://creativecommons.org/licenses/by/2.0/fr/). Changed: only which words follow each other was kept.
+
 Emoji names and order: Unicode emoji-test.txt 17.0. Copyright Unicode, Inc. Licensed under the Unicode License v3 (https://www.unicode.org/license.txt).

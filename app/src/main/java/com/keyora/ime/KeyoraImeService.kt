@@ -63,6 +63,8 @@ class KeyoraImeService : InputMethodService(), KeyoraKeyboardListener, DrawerAct
     private var suggestJob: Job? = null
     private var noticeJob: Job? = null
     private var dictionary: Dictionary? = null
+    private var bangla: Dictionary? = null
+    private var nextWords: Map<String, String> = emptyMap()
     private var emoji: EmojiData? = null
     private var model: UserModel? = null
     /** Avro: the Latin letters of the word being composed, shown as বাংলা until it ends. */
@@ -116,6 +118,8 @@ class KeyoraImeService : InputMethodService(), KeyoraKeyboardListener, DrawerAct
             }
             refresh()
             model = withContext(Dispatchers.IO) { UserModel.applyPacks(this@KeyoraImeService, prefs.banglish) }
+            bangla = withContext(Dispatchers.IO) { Dictionary(assets.open("bangla.txt").bufferedReader()) }
+            nextWords = withContext(Dispatchers.IO) { assets.open("next.txt").bufferedReader().useLines(WordSuggestions::readNext) }
             emoji = withContext(Dispatchers.IO) { EmojiData(this@KeyoraImeService) }
         }
     }
@@ -200,7 +204,7 @@ class KeyoraImeService : InputMethodService(), KeyoraKeyboardListener, DrawerAct
     /** Phonetic বাংলা: Latin letters composed into Bangla. Probhat keys type Bangla directly and skip this. */
     private fun avroOn() = prefs.avro && !prefs.probhat && smartField
 
-    private fun avroBest(): String = model?.choiceFor(avroBuf) ?: Avro.convert(avroBuf)
+    private fun avroBest(): String = WordSuggestions.avroBest(avroBuf, bangla, model)
 
     /** Keeps the বাংলা word being composed as it is and learns it. */
     private fun finishAvro() {
@@ -717,8 +721,7 @@ class KeyoraImeService : InputMethodService(), KeyoraKeyboardListener, DrawerAct
         notice?.let { return view.setStrip(Strip.Notice(it)) }
 
         if (avroBuf.isNotEmpty()) {
-            val picks = listOfNotNull(model?.choiceFor(avroBuf)) + Avro.alternatives(avroBuf) +
-                model?.complete(Avro.convert(avroBuf), 2, TextRules.previousWord(before().removeSuffix(avroBest()))).orEmpty() + avroBuf
+            val picks = WordSuggestions.avro(avroBuf, bangla, model, TextRules.previousWord(before().removeSuffix(avroBest()))) + avroBuf
             return view.setStrip(Strip.Suggestions(picks.distinct(), 0, null))
         }
         val before = before()
@@ -737,7 +740,7 @@ class KeyoraImeService : InputMethodService(), KeyoraKeyboardListener, DrawerAct
         if (!smartField || !prefs.wordSuggestions || before.isBlank()) return view.setStrip(Strip.Tools)
         suggestJob = scope.launch {
             val s = withContext(Dispatchers.Default) {
-                val words = WordSuggestions.suggest(before, dictionary, model, prefs.textShortcuts)
+                val words = WordSuggestions.suggest(before, dictionary, model, prefs.textShortcuts, next = nextWords, bangla = bangla)
                 // The word with its emoji takes the third place: tapping it keeps the word and adds the emoji
                 val typed = TextRules.trailingWord(before)
                 val pick = typed.takeIf { prefs.emojiSuggestions && words.replaceLength > 0 }?.let { emoji?.forWord(it) }

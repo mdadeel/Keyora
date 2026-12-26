@@ -14,6 +14,8 @@ class UserModel(private val file: File?) {
     private val pairs = HashMap<String, HashMap<String, Int>>()
     private val packWords = java.util.TreeMap<String, Int>()
     private val packPairs = HashMap<String, HashMap<String, Int>>()
+    /** Banglish spelling to বাংলা word, for Avro: "korchi" is করছি. Loaded with or without the Banglish pack. */
+    private val spelled = HashMap<String, String>()
     /** Avro: the বাংলা spelling the user last picked for a Latin word. */
     private val choices = HashMap<String, String>()
     /** How the user writes a word that isn't all lowercase: "shuvo" is "Shuvo". */
@@ -34,18 +36,32 @@ class UserModel(private val file: File?) {
         }
     }
 
-    /** Loads "word<TAB>weight" and "word next<TAB>weight" lines. */
-    @Synchronized fun loadPack(lines: Sequence<String>) {
+    /**
+     * Loads "word<TAB>weight", "word next<TAB>weight" and "word<TAB>weight<TAB>বাংলা" lines; the first file to list
+     * a word decides its weight. Weight 0 is known but never offered, -1 only gives Avro its বাংলা word.
+     */
+    @Synchronized fun loadPack(lines: Sequence<String>, spellingsOnly: Boolean = false) {
         lines.filter { it.isNotBlank() && !it.startsWith("#") }.forEach { line ->
-            val key = line.substringBefore('\t').trim().lowercase()
-            val weight = line.substringAfter('\t', "1").trim().toIntOrNull() ?: 1
-            val parts = key.split(' ')
-            if (parts.size == 2) packPairs.getOrPut(parts[0]) { HashMap() }[parts[1]] = weight
-            else packWords[key] = weight
+            val p = line.split('\t')
+            val key = p[0].trim().lowercase()
+            val weight = p.getOrNull(1)?.trim()?.toIntOrNull() ?: 1
+            p.getOrNull(2)?.let { spelled[key] = it }
+            if (spellingsOnly || weight < 0) return@forEach
+            val space = key.indexOf(' ')
+            if (space > 0) packPairs.getOrPut(key.substring(0, space)) { HashMap() }[key.substring(space + 1)] = weight
+            else packWords.putIfAbsent(key, weight)
         }
     }
 
+    @Synchronized fun banglaFor(latin: String): String? = spelled[latin]
+
+    /** The বাংলা words whose Banglish spelling starts with [latin], commonest first. */
+    @Synchronized fun banglaStarting(latin: String, max: Int): List<String> =
+        packWords.subMap(latin, latin + '\uffff').entries.filter { it.value > 0 && it.key != latin }
+            .sortedByDescending { it.value }.mapNotNull { spelled[it.key] }.distinct().take(max)
+
     @Synchronized fun clearPack() {
+        spelled.clear()
         packWords.clear()
         packPairs.clear()
     }
@@ -139,7 +155,8 @@ class UserModel(private val file: File?) {
         val after = previous?.lowercase()
         val mine = pairs[after].orEmpty()
         val pack = packPairs[after].orEmpty()
-        return score(words.subMap(p, end).keys + packWords.subMap(p, end).keys, { (mine[it] ?: 0) * CONTEXT_WEIGHT + (pack[it] ?: 0) }) { it != p && isKnown(it) }
+        val listed = packWords.subMap(p, end).filterValues { it > 0 }.keys
+        return score(words.subMap(p, end).keys + listed, { (mine[it] ?: 0) * CONTEXT_WEIGHT + (pack[it] ?: 0) }) { it != p && (uses(it) >= KNOWN_AFTER || it in listed) }
             .take(max).map { Dictionary.matchCase(prefix, written(it)) }
     }
 
@@ -171,9 +188,15 @@ class UserModel(private val file: File?) {
         val until = (first + 1).toString()
         val mine = words.subMap(from, until).filter { it.value >= KNOWN_AFTER && it.key.all { c -> c in 'a'..'z' || c == '\'' } }
             .map { (w, c) -> w to (170 + 20 * (31 - Integer.numberOfLeadingZeros(c))).coerceAtMost(255) }
-        val pack = packWords.subMap(from, until).filter { ' ' !in it.key }.map { (w, c) -> w to 110 + c }
+        val pack = packWords.subMap(from, until).filterValues { it > 0 }.map { (w, c) -> w to rank(c) }
         return mine + pack
     }
+
+    /** How common a pack word is, on the dictionary's scale; 0 when it isn't one. */
+    @Synchronized fun packFrequency(word: String): Int = packWords[word.lowercase()]?.let(::rank) ?: 0
+
+    /** Everyday Banglish ranks with common English words, the long tail of the pack with rare ones. */
+    private fun rank(weight: Int) = minOf(110 + weight, 60 + 5 * weight)
 
     /** Words the user has typed, most used first. */
     @Synchronized fun learned(): List<Pair<String, Int>> = words.entries.sortedByDescending { it.value }.map { written(it.key) to it.value }
@@ -236,10 +259,14 @@ class UserModel(private val file: File?) {
             instance ?: UserModel(File(context.applicationContext.filesDir, "user_words.tsv")).also { instance = it }
         }
 
-        /** Loads or drops the bundled Banglish pack on the shared model. */
+        /** Loads or drops the bundled Banglish words on the shared model; their বাংলা spellings always load, for Avro. */
         fun applyPacks(context: Context, banglish: Boolean): UserModel = shared(context).apply {
-            clearPack()
-            if (banglish) context.assets.open("banglish.txt").bufferedReader().useLines(::loadPack)
+            synchronized(this) {
+                clearPack()
+                // The hand-kept list first: its weights win
+                for (file in listOf("banglish.txt", "romanized.txt"))
+                    context.assets.open(file).bufferedReader().useLines { loadPack(it, spellingsOnly = !banglish) }
+            }
         }
 
         /** Typed this often, a word is the user's own and never "corrected". */

@@ -19,7 +19,7 @@ class SpeedTest {
 
     private fun heavyUser(): UserModel {
         val model = UserModel(null)
-        model.loadPack(File("src/main/assets/banglish.txt").readLines().asSequence())
+        for (list in listOf("banglish", "romanized")) model.loadPack(File("src/main/assets/$list.txt").readLines().asSequence())
         val r = Random(7)
         val letters = "abcdefghijklmnopqrstuvwxyz"
         var prev: String? = null
@@ -47,6 +47,15 @@ class SpeedTest {
         println("per key: suggest %.0f µs, correction %.0f µs".format(suggest, correct))
         assertTrue("suggestions take $suggest µs a key", suggest < 1500)
         assertTrue("correction takes $correct µs a key", correct < 1500)
+    }
+
+    @Test fun typingBanglaTheAvroWay() {
+        val model = heavyUser()
+        val bangla = Dictionary(File("src/main/assets/bangla.txt").bufferedReader())
+        val prefixes = listOf("bangladesher", "korchilam", "bhalobasha").flatMap { w -> w.indices.map { w.substring(0, it + 1) } }
+        val micros = microsPer(40) { prefixes.forEach { WordSuggestions.avro(it, bangla, model) } } / prefixes.size
+        println("avro per key %.0f µs".format(micros))
+        assertTrue("Avro takes $micros µs a key", micros < 1500)
     }
 
     @Test fun swipeDecoding() {
