@@ -80,19 +80,25 @@ class ByokAiClient(context: Context) {
             conn.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
             val code = conn.responseCode
             val stream = if (code in 200..299) conn.inputStream else conn.errorStream
-            val raw = stream.bufferedReader(Charsets.UTF_8).readText()
+            val raw = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
             if (code == 401 || code == 403) {
                 Result.failure(KeyRefused("${URL(baseUrl).host} refused your API key (error $code). Check it in Keyora's settings."))
             } else if (code !in 200..299) {
-                Result.failure(RuntimeException("AI HTTP $code: ${raw.take(180)}"))
+                Result.failure(RuntimeException("AI HTTP $code${if (raw.isNotBlank()) ": ${raw.take(180)}" else ""}"))
             } else {
                 val content = JSONObject(raw)
-                    .getJSONArray("choices")
-                    .getJSONObject(0)
-                    .getJSONObject("message")
-                    .getString("content")
-                    .trim()
-                Result.success(content)
+                    .optJSONArray("choices")
+                    ?.optJSONObject(0)
+                    ?.optJSONObject("message")
+                    // A JSON null would come out as the word "null"
+                    ?.takeUnless { it.isNull("content") }
+                    ?.optString("content")
+                    ?.trim()
+                if (content.isNullOrEmpty()) {
+                    Result.failure(RuntimeException("The provider returned an empty reply."))
+                } else {
+                    Result.success(content)
+                }
             }
         } catch (e: Exception) {
             Result.failure(e)

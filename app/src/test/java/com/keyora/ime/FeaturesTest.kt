@@ -7,8 +7,11 @@ import com.keyora.ime.features.InlineCalc
 import com.keyora.ime.features.KeyFeedback
 import com.keyora.ime.features.TextRules
 import com.keyora.ime.features.WordSuggestions
+import com.keyora.ime.theme.KeyoraPrefs
 import com.keyora.ime.theme.KeyoraThemes
 import com.keyora.ime.ui.KeyDecor
+import com.keyora.ime.ui.barCentres
+import com.keyora.ime.ui.barSlot
 import com.keyora.ime.updates.UpdateChecker
 import com.keyora.ime.updates.UpdateInstaller
 import org.junit.Assert.assertEquals
@@ -114,6 +117,31 @@ class FeaturesTest {
         for (s in listOf("hello", "hello  ", "hello. ", "", " ")) assertFalse("'$s'", TextRules.isDoubleSpace(s))
     }
 
+    @Test fun suggestsWordsInTextAndNameBoxesOnly() {
+        assertTrue(KeyoraImeService.takesWords(0x1))
+        assertTrue("Google Contacts name", KeyoraImeService.takesWords(0x202060))
+        assertFalse("password", KeyoraImeService.takesWords(0x81))
+        assertFalse("password without the text class", KeyoraImeService.takesWords(0x80))
+        assertFalse("email", KeyoraImeService.takesWords(0x21))
+        assertFalse("number", KeyoraImeService.takesWords(0x2))
+        assertFalse("number that shares the name bits", KeyoraImeService.takesWords(0x62))
+        assertFalse("terminal", KeyoraImeService.takesWords(0))
+    }
+
+    @Test fun editPadFindsWords() {
+        val s = "so, আমি বাংলায়  ok"
+        assertEquals("আমি", s.substring(TextRules.wordAt(s, 5)!!))
+        assertEquals("so", s.substring(TextRules.wordAt(s, 2)!!))
+        assertNull(TextRules.wordAt("a  b", 2))
+        assertNull(TextRules.wordAt("", 0))
+        assertEquals(s.length - 2, TextRules.wordLeft(s, s.length))
+        assertEquals(4, TextRules.wordLeft(s, 7))
+        assertEquals(3, TextRules.wordRight(s, 0))
+        assertEquals(7, TextRules.wordRight(s, 3))
+        assertEquals(s.length, TextRules.wordRight(s, s.length))
+        assertEquals(0, TextRules.wordLeft(s, 0))
+    }
+
     @Test fun neverTouchesNamesTagsAndLinks() {
         for (s in listOf("teh", "see teh", "(teh")) assertTrue(s, TextRules.isPlainWord(s))
         for (s in listOf("@teh", "#teh", "site.teh", "a/teh", "4teh", "x_teh", "", "teh ")) assertFalse(s, TextRules.isPlainWord(s))
@@ -121,6 +149,8 @@ class FeaturesTest {
 
     @Test fun calculatorStillWorks() {
         assertEquals("360", InlineCalc.evaluateIfTriggered("24*15="))
+        assertEquals("0.3", InlineCalc.evaluateIfTriggered("0.1+0.2="))
+        assertEquals("100.5", InlineCalc.evaluateIfTriggered("1.005*100="))
         assertNull(InlineCalc.evaluateIfTriggered("1/0="))
         assertNull(InlineCalc.evaluateIfTriggered("(2+3="))
         assertEquals("10", InlineCalc.evaluateIfTriggered("(2+3)*2="))
@@ -171,6 +201,15 @@ class FeaturesTest {
         for (nonOtp in listOf("123", "123456789", "abcd", "")) {
             assertFalse(nonOtp, ClipboardVaultDb.isOtpCode(nonOtp))
         }
+        // High-confidence sensitive tokens
+        assertTrue(ClipboardVaultDb.isSensitive("-----BEGIN RSA PRIVATE KEY-----\nabc"))
+        assertTrue(ClipboardVaultDb.isSensitive("Authorization: Bearer abcdefghijklmnopqrstuvwxyz123456"))
+        assertTrue(ClipboardVaultDb.isSensitive("sk-1234567890abcdefghijklmnop"))
+        assertTrue(ClipboardVaultDb.isSensitive("ghp_1234567890abcdefghij123456"))
+        assertTrue(ClipboardVaultDb.isSensitive("AKIAIOSFODNN7EXAMPLE"))
+        assertFalse(ClipboardVaultDb.isSensitive("Meet me at the subway station for a token"))
+        assertFalse(ClipboardVaultDb.isSensitive("Follow the footpath to the shop"))
+        assertTrue(ClipboardVaultDb.isSensitive("your OTP is on its way"))
     }
 
     @Test fun replaceLearnedClearsStaleDictionaryEntries() {
@@ -253,5 +292,40 @@ class FeaturesTest {
         val html = "&lt;p&gt;Intro.&lt;/p&gt;\n&lt;p&gt;&lt;strong&gt;Fixes&lt;/strong&gt;&lt;/p&gt;\n&lt;ul&gt;\n&lt;li&gt;One&lt;/li&gt;\n&lt;li&gt;Two&lt;/li&gt;\n&lt;/ul&gt;\n&lt;h2&gt;Install&lt;/h2&gt;\n&lt;p&gt;By hand&lt;/p&gt;"
         val feed = """<feed xmlns="http://www.w3.org/2005/Atom"><entry><link rel="alternate" href="https://github.com/mdadeel/Keyora/releases/tag/v9.0"/><content type="html">$html</content></entry></feed>"""
         assertEquals("Intro.\n\nFixes\n• One\n• Two", UpdateChecker.parse(feed)!!.notes)
+    }
+
+    @Test fun toolbarMovesAddsAndKeepsTools() {
+        val bar = listOf("tools", "vault", "voice")
+        assertEquals(listOf("tools", "voice", "vault"), KeyoraPrefs.placeSmartbar(bar, "vault", 2))
+        assertEquals(listOf("vault", "voice", "tools"), KeyoraPrefs.placeSmartbar(bar, "tools", 9))
+        assertEquals(listOf("tools", "emoji", "vault", "voice"), KeyoraPrefs.placeSmartbar(bar, "emoji", 1))
+        val full = KeyoraPrefs.DEFAULT_SMARTBAR_PINNED
+        assertNull(KeyoraPrefs.placeSmartbar(full, "emoji", 0))
+        assertEquals("ai", KeyoraPrefs.placeSmartbar(full, "ai", 0)!!.first())
+
+        // Saved before Tools could move, emptied, damaged, or too long
+        assertEquals(listOf("tools", "ai", "vault"), KeyoraPrefs.cleanSmartbar(listOf("ai", "vault")))
+        assertEquals(listOf("tools"), KeyoraPrefs.cleanSmartbar(listOf("")))
+        assertEquals(listOf("ai", "tools"), KeyoraPrefs.cleanSmartbar(listOf("ai", "nope", "tools", "ai")))
+        assertEquals(6, KeyoraPrefs.cleanSmartbar(full + "emoji" + "theme").size)
+        assertEquals(full.drop(1) + "tools", KeyoraPrefs.cleanSmartbar(full.drop(1) + "emoji" + "tools"))
+    }
+
+    @Test fun toolbarKeepsCornersAndGroupsTheRest() {
+        assertEquals(listOf(26f), barCentres(1, 400f, 26f, 60f))
+        assertEquals(listOf(26f, 374f), barCentres(2, 400f, 26f, 60f))
+        assertEquals(listOf(26f, 200f, 374f), barCentres(3, 400f, 26f, 60f))
+        assertEquals(listOf(26f, 170f, 230f, 374f), barCentres(4, 400f, 26f, 60f))
+        assertEquals(listOf(26f, 110f, 170f, 230f, 290f, 374f), barCentres(6, 400f, 26f, 60f))
+        // Too narrow for the gap
+        assertEquals(listOf(26f, 66f, 106f, 146f, 186f, 226f), barCentres(6, 252f, 26f, 60f))
+        assertEquals(listOf(0, 0, 1, 2, 2), listOf(-50f, 119f, 160f, 279f, 900f).map { barSlot(it, 100f, 60f, 3) })
+    }
+
+    @Test fun whatsNewOnlyShowsOnUpgrade() {
+        assertFalse(KeyoraPrefs.shouldShowWhatsNew(0, 9))
+        assertFalse(KeyoraPrefs.shouldShowWhatsNew(9, 9))
+        assertFalse(KeyoraPrefs.shouldShowWhatsNew(10, 9))
+        assertTrue(KeyoraPrefs.shouldShowWhatsNew(6, 9))
     }
 }

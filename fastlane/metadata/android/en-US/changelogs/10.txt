@@ -1,0 +1,7 @@
+• Banglish writes Bangla the Avro way: ami gives আমি
+• বাংলা is the Probhat keyboard, now with every Bangla letter
+• Keys show what holding them gives, in every language
+• Hold the space bar, slide to a language and let go
+• Hold a toolbar icon to move it
+• New Edit panel, spoken punctuation and grammar suggestions
+• Export and import your learned words

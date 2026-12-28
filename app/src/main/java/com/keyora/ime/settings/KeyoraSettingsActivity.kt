@@ -82,6 +82,7 @@ enum class SettingsRoute(val key: String) {
     FEEDBACK("feedback"),
     VAULT("vault"),
     AI("ai"),
+    PRIVACY("privacy"),
     ABOUT("about");
 
     companion object {
@@ -105,6 +106,28 @@ class KeyoraSettingsActivity : AppCompatActivity() {
         runCatching { contentResolver.openOutputStream(uri)?.use { it.write(Backup.export(this, backupClips).toByteArray()) } }
             .onSuccess { Toast.makeText(this, "Backup saved", Toast.LENGTH_SHORT).show() }
             .onFailure { Toast.makeText(this, "Couldn't save the backup", Toast.LENGTH_LONG).show() }
+    }
+
+    private val exportWords = registerForActivityResult(ActivityResultContracts.CreateDocument("text/tab-separated-values")) { uri ->
+        uri ?: return@registerForActivityResult
+        runCatching { contentResolver.openOutputStream(uri)?.use { it.write(UserModel.shared(this).export().toByteArray(Charsets.UTF_8)) } }
+            .onSuccess { Toast.makeText(this, "Words exported", Toast.LENGTH_SHORT).show() }
+            .onFailure { Toast.makeText(this, "Couldn't export words", Toast.LENGTH_LONG).show() }
+    }
+
+    private val importWords = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        uri ?: return@registerForActivityResult
+        runCatching {
+            val text = contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
+                ?: error("Couldn't open that file")
+            UserModel.shared(this).mergeImport(text)
+        }.onSuccess { count ->
+            val msg = if (count > 0) "Imported $count word${if (count == 1) "" else "s"}" else "No valid words found in that file"
+            Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
+            if (currentRoute == SettingsRoute.WORDS) renderRoute()
+        }.onFailure {
+            Toast.makeText(this, it.message ?: "Couldn't read that file", Toast.LENGTH_LONG).show()
+        }
     }
 
     private val pickPhoto = registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
@@ -388,6 +411,7 @@ class KeyoraSettingsActivity : AppCompatActivity() {
                     SettingsRoute.FEEDBACK -> buildFeedbackRoute(content)
                     SettingsRoute.VAULT -> buildVaultRoute(content)
                     SettingsRoute.AI -> buildAiRoute(content)
+                    SettingsRoute.PRIVACY -> buildPrivacyRoute(content)
                     else -> buildAboutRoute(content)
                 }
                 null
@@ -413,6 +437,7 @@ class KeyoraSettingsActivity : AppCompatActivity() {
         SettingsRoute.FEEDBACK -> "Sound & vibration"
         SettingsRoute.VAULT -> "Clipboard"
         SettingsRoute.AI -> "Quiet AI"
+        SettingsRoute.PRIVACY -> "Privacy"
         SettingsRoute.ABOUT -> "About"
     }
 
@@ -460,15 +485,11 @@ class KeyoraSettingsActivity : AppCompatActivity() {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
         setBackgroundColor(bg)
-        addView(TextView(context).apply {
-            text = "‹"
-            textSize = 28f
-            gravity = Gravity.CENTER
+        addView(KeyoraIcons.ToolIconView(context, "prev", textMain).apply {
             contentDescription = "Back"
-            setTextColor(textMain)
-            background = rounded(secondaryBg, 99f)
-            layoutParams = LinearLayout.LayoutParams(dp(38), dp(38)).apply { rightMargin = dp(12) }
-            setPadding(0, 0, dp(2), dp(3))
+            // Looks 38dp wide but answers over the full 48dp
+            background = android.graphics.drawable.InsetDrawable(rounded(secondaryBg, 99f), dp(5))
+            layoutParams = LinearLayout.LayoutParams(dp(48), dp(48)).apply { leftMargin = -dp(5); rightMargin = dp(7) }
             setOnClickListener { navigateBack() }
         })
         addView(TextView(context).apply {
@@ -714,11 +735,8 @@ class KeyoraSettingsActivity : AppCompatActivity() {
             })
         })
 
-        addView(TextView(context).apply {
-            text = "›"
-            textSize = 20f
-            setTextColor(textMuted)
-            setPadding(dp(8), 0, dp(2), dp(2))
+        addView(KeyoraIcons.ToolIconView(context, "next", textMuted).apply {
+            layoutParams = LinearLayout.LayoutParams(dp(16), dp(16)).apply { leftMargin = dp(8) }
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
         })
     }
@@ -738,9 +756,64 @@ class KeyoraSettingsActivity : AppCompatActivity() {
     private fun buildHomeRoute(root: LinearLayout) {
         val enabled = isKeyoraEnabled()
         val selected = isKeyoraSelected()
+        val versionCode = currentVersionCode()
+        val lastSeen = prefs.lastSeenVersionCode
+        val clips = vault.count()
+        val learnedCount = UserModel.shared(this).learned().size
 
-        showingSetup = !(enabled && selected)
-        if (showingSetup) return buildSetup(root, enabled)
+        if (!(enabled && selected)) {
+            showingSetup = true
+            return buildSetup(root, enabled)
+        }
+
+        // Returning users who already set up Keyora before guided onboarding existed skip straight to Home
+        if (lastSeen == 0 && (learnedCount > 0 || clips > 0)) prefs.onboardingDone = true
+        // 1.6.0 and older didn't note their version, but Android knows an update from a first install
+        val updated = lastSeen == 0 && runCatching { packageManager.getPackageInfo(packageName, 0).run { lastUpdateTime > firstInstallTime } }.getOrDefault(false)
+        if (lastSeen == 0 && !updated && versionCode > 0) prefs.lastSeenVersionCode = versionCode
+        val showWhatsNew = updated || KeyoraPrefs.shouldShowWhatsNew(lastSeen, versionCode)
+        if (showWhatsNew) prefs.onboardingDone = true
+
+        showingSetup = !prefs.onboardingDone
+        if (showingSetup) return buildOnboardingFinish(root)
+
+        if (showWhatsNew) {
+            root.addView(card(16, 14).apply {
+                addView(sectionLabel("Updated to ${currentVersion()}"))
+                addView(TextView(context).apply {
+                    text = "Your learned words ($learnedCount), clipboard pins, theme and settings stayed intact."
+                    textSize = 13.5f
+                    setTextColor(textMain)
+                    setPadding(dp(4), dp(2), dp(4), dp(8))
+                })
+                listOf(
+                    "Banglish now writes Bangla: type ami for আমি (Avro)",
+                    "To keep Bangla in English letters, type it on the English keyboard",
+                    "বাংলা is the Probhat keyboard, with every Bangla letter",
+                    "Small hints on the keys show what holding them gives",
+                    "Hold a toolbar icon to rearrange the bar"
+                ).forEach { line ->
+                    addView(TextView(context).apply {
+                        text = "•  $line"
+                        textSize = 12.5f
+                        setTextColor(textMuted)
+                        setPadding(dp(4), dp(2), dp(4), dp(2))
+                    })
+                }
+                addView(LinearLayout(context).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    setPadding(0, dp(10), 0, 0)
+                    addView(pillButton("Dismiss", true) {
+                        prefs.lastSeenVersionCode = versionCode
+                        renderRoute()
+                    }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(8) })
+                    addView(pillButton("Your words", false) {
+                        prefs.lastSeenVersionCode = versionCode
+                        navigateTo(SettingsRoute.WORDS)
+                    }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                })
+            })
+        }
 
         root.addView(card(14, 12).apply {
             addView(sectionLabel("Try it"))
@@ -750,42 +823,69 @@ class KeyoraSettingsActivity : AppCompatActivity() {
             })
         })
 
-        // Main Gboard-style navigation group
-        val clips = vault.count()
+        // Grouped navigation cards in Keyora's default design language
         val typingStatus = buildList {
             add(if (prefs.autoCorrect) "Autocorrect on" else "Autocorrect off")
             add(if (prefs.glideTyping) "Swipe on" else "Swipe off")
         }.joinToString(" · ")
-        val rows = listOf(
-            Triple("theme", SettingsRoute.THEME, if (prefs.themeId == KeyoraThemes.AUTO) "Follows your phone" else prefs.theme.name),
-            Triple("num_row", SettingsRoute.PREFERENCES, if (prefs.showNumberRow) "Number row on" else "Number row off"),
-            Triple("edit_pad", SettingsRoute.TYPING, typingStatus),
-            Triple("avro", SettingsRoute.LANGUAGES, prefs.languages.joinToString(" · ") { Languages.name(this, it) }),
-            Triple("words", SettingsRoute.WORDS, UserModel.shared(this).learned().size.let { if (prefs.learnWords) "$it learned" else "Learning off, $it kept" }),
-            Triple("sound", SettingsRoute.FEEDBACK, listOf(
-                if (prefs.keySound) KeyFeedback.SOUNDS.getValue(prefs.keySoundName) + " sound" else "Sound off",
-                if (prefs.hapticEnabled) "Vibration on" else "Vibration off"
-            ).joinToString(" · ")),
-            Triple("vault", SettingsRoute.VAULT, if (prefs.incognito) "Paused, $clips saved" else "$clips saved"),
-            Triple("ai", SettingsRoute.AI, if (ai.isConfigured) "Ready" else "Needs your API key"),
-            Triple("keyboard", SettingsRoute.ABOUT,
-                if (UpdateChecker.isNewer(prefs.lastNotifiedUpdate, currentVersion())) "Update ${prefs.lastNotifiedUpdate} is available" else "Version, privacy and licences")
+        val soundStatus = listOf(
+            if (prefs.keySound) KeyFeedback.SOUNDS.getValue(prefs.keySoundName) + " sound" else "Sound off",
+            if (prefs.hapticEnabled) "Vibration on" else "Vibration off"
+        ).joinToString(" · ")
+        val groups = listOf(
+            listOf(
+                Triple("theme", SettingsRoute.THEME, if (prefs.themeId == KeyoraThemes.AUTO) "Follows your phone" else prefs.theme.name),
+                Triple("num_row", SettingsRoute.PREFERENCES, if (prefs.showNumberRow) "Number row on" else "Number row off"),
+                Triple("sound", SettingsRoute.FEEDBACK, soundStatus)
+            ),
+            listOf(
+                Triple("avro", SettingsRoute.LANGUAGES, prefs.languages.joinToString(" · ") { Languages.name(this, it) }),
+                Triple("edit_pad", SettingsRoute.TYPING, typingStatus),
+                Triple("words", SettingsRoute.WORDS, learnedCount.let { if (prefs.learnWords) "$it learned" else "Learning off, $it kept" }),
+                Triple("vault", SettingsRoute.VAULT, if (prefs.incognito) "Paused, $clips saved" else "$clips saved")
+            ),
+            listOf(
+                Triple("ai", SettingsRoute.AI, if (ai.isConfigured) "Ready" else "Needs your API key")
+            ),
+            listOf(
+                Triple("incog", SettingsRoute.PRIVACY, "Offline · No ads · No tracking"),
+                Triple("keyboard", SettingsRoute.ABOUT,
+                    if (UpdateChecker.isNewer(prefs.lastNotifiedUpdate, currentVersion())) "Update ${prefs.lastNotifiedUpdate} is available" else "Version, updates and licences")
+            )
         )
-        root.addView(card(0, 4).apply {
-            rows.forEachIndexed { i, (icon, route, status) ->
-                if (i > 0) addView(divider())
-                addView(makeNavRow(icon, routeTitle(route), status) { navigateTo(route) })
-            }
-        })
+        groups.forEach { rows ->
+            root.addView(card(0, 4).apply {
+                rows.forEachIndexed { i, (icon, route, status) ->
+                    if (i > 0) addView(divider())
+                    addView(makeNavRow(icon, routeTitle(route), status) { navigateTo(route) })
+                }
+            })
+        }
     }
 
     private fun buildSetup(root: LinearLayout, enabled: Boolean) {
         root.addView(TextView(this).apply {
-            text = if (enabled) "One more step" else "Two quick steps"
-            textSize = 30f
+            text = "Type Bangla and English without fighting autocorrect"
+            textSize = 26f
             typeface = KeyoraType.of(context, 700)
             setTextColor(textMain)
-            setPadding(dp(4), dp(12), dp(4), dp(14))
+            setPadding(dp(4), dp(12), dp(4), dp(8))
+        })
+        root.addView(LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(dp(4), 0, dp(4), dp(14))
+            listOf("Offline", "No ads", "No account").forEachIndexed { i, label ->
+                addView(TextView(context).apply {
+                    text = label
+                    textSize = 12f
+                    typeface = KeyoraType.of(context, 600)
+                    setTextColor(accentInk)
+                    background = rounded(secondaryBg, 99f)
+                    setPadding(dp(12), dp(5), dp(12), dp(5))
+                }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                    if (i > 0) marginStart = dp(8)
+                })
+            }
         })
         root.addView(card(8, 8).apply { addView(keyboardPreview()) })
 
@@ -811,6 +911,105 @@ class KeyoraSettingsActivity : AppCompatActivity() {
         })
         root.addView(step(false, enabled, "Choose Keyora", "Pick Keyora from the list to start typing with it.", "Choose keyboard") {
             (getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager).showInputMethodPicker()
+        })
+    }
+
+    private fun buildOnboardingFinish(root: LinearLayout) {
+        root.addView(LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(4), dp(8), dp(4), dp(10))
+            addView(TextView(context).apply {
+                text = "You are set"
+                textSize = 26f
+                typeface = KeyoraType.of(context, 700)
+                setTextColor(textMain)
+            }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            addView(TextView(context).apply {
+                text = "Skip"
+                textSize = 14f
+                typeface = KeyoraType.of(context, 600)
+                setTextColor(accentInk)
+                setPadding(dp(12), dp(8), dp(4), dp(8))
+                setOnClickListener {
+                    prefs.onboardingDone = true
+                    renderRoute()
+                }
+            })
+        })
+
+        root.addView(card(14, 12).apply {
+            addView(sectionLabel("Try mixed typing"))
+            addView(TextView(context).apply {
+                text = "On the English keyboard, mix in Bangla in English letters. Try “ami kal office e jabo, meeting ta importnat”: only the English typo is fixed, and one backspace undoes it."
+                textSize = 13f
+                setTextColor(textMuted)
+                setPadding(dp(4), 0, dp(4), dp(8))
+            })
+            addView(makeInput("Tap here to test Keyora", "").apply {
+                inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+            })
+        })
+
+        root.addView(card(14, 12).apply {
+            addView(sectionLabel("Type in Bangla"))
+            addView(TextView(context).apply {
+                text = "Banglish: English letters, type ami for আমি (Avro). বাংলা: Bangla letters on the keys (Probhat). Hold the space bar to switch."
+                textSize = 12.5f
+                setTextColor(textMuted)
+                setPadding(dp(4), 0, dp(4), dp(8))
+            })
+        })
+
+        root.addView(card(12, 12).apply {
+            addView(sectionLabel("Pick a theme"))
+            val preview = keyboardPreview()
+            addView(preview, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(10) })
+            val starterIds = listOf(KeyoraThemes.AUTO, "keyora-day", "liquid-glass-dark", "shapla", "arc-armor", "clover-jelly")
+            addView(HorizontalScrollView(context).apply {
+                isHorizontalScrollBarEnabled = false
+                addView(LinearLayout(context).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    starterIds.forEachIndexed { i, id ->
+                        val label = if (id == KeyoraThemes.AUTO) "Auto" else KeyoraThemes.byId(id).name
+                        val selected = prefs.themeId == id
+                        addView(TextView(context).apply {
+                            text = label
+                            textSize = 12.5f
+                            typeface = KeyoraType.of(context, if (selected) 700 else 500)
+                            setTextColor(if (selected) accentInk else textMain)
+                            background = rounded(if (selected) secondaryBg else cardBg, 99f, if (selected) accent else cardStroke, 1f)
+                            setPadding(dp(12), dp(7), dp(12), dp(7))
+                            setOnClickListener {
+                                prefs.themeId = id
+                                renderRoute()
+                            }
+                        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                            if (i > 0) marginStart = dp(6)
+                        })
+                    }
+                })
+            })
+        })
+
+        root.addView(pillButton("Finish & open settings", true) {
+            prefs.onboardingDone = true
+            renderRoute()
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+            bottomMargin = dp(8)
+        })
+
+        root.addView(LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            addView(pillButton("Your words", false) {
+                prefs.onboardingDone = true
+                navigateTo(SettingsRoute.WORDS)
+            }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(8) })
+            addView(pillButton("Why it's private", false) {
+                prefs.onboardingDone = true
+                navigateTo(SettingsRoute.PRIVACY)
+            }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         })
     }
 
@@ -844,7 +1043,7 @@ class KeyoraSettingsActivity : AppCompatActivity() {
 
     /** Fills the theme tiles one picture at a time while the page is idle, so scrolling stays smooth. */
     private fun fillThumbs(tiles: List<Pair<KeyoraTheme, ImageView>>, width: Int) {
-        val look = with(prefs) { "$width $showNumberRow $keyHeightDp $themeCharms $language $languages $probhat $splitWide ${effectiveFontScale(this@KeyoraSettingsActivity)}" }
+        val look = with(prefs) { "$width $showNumberRow $keyHeightDp $themeCharms $language $languages $splitWide ${effectiveFontScale(this@KeyoraSettingsActivity)}" }
         if (look != thumbLook) { thumbs.clear(); thumbLook = look }
         val left = ArrayDeque(tiles)
         android.os.Looper.myQueue().addIdleHandler {
@@ -997,7 +1196,7 @@ class KeyoraSettingsActivity : AppCompatActivity() {
                         clipToOutline = true
                         adjustViewBounds = true
                         thumbViews += theme to this
-                        layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, thumbH).apply { bottomMargin = dp(8) }
+                        layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, thumbH).apply { bottomMargin = dp(6) }
                     })
                     // Label + checkmark row
                     addView(LinearLayout(context).apply {
@@ -1022,11 +1221,11 @@ class KeyoraSettingsActivity : AppCompatActivity() {
                         addView(TextView(context).apply {
                             tag = "sound"
                             text = "Use ${KeyFeedback.SOUNDS.getValue(sound)} sound"
-                            textSize = 12.5f
+                            textSize = 12f
                             typeface = KeyoraType.of(context, 600)
                             setTextColor(accentInk)
                             gravity = Gravity.CENTER_VERTICAL
-                            minHeight = dp(44)
+                            minHeight = dp(38)
                             setOnClickListener {
                                 prefs.keySound = true
                                 prefs.keySoundName = sound
@@ -1126,7 +1325,7 @@ class KeyoraSettingsActivity : AppCompatActivity() {
             addView(sectionLabel("Keys"))
             addView(makeToggleRow("Popup on press", "Show the letter above your finger", prefs.keyPopup) { prefs.keyPopup = it })
             addView(fullDivider())
-            addView(makeToggleRow("Shortcut hints", "Small undo, cut, copy, paste and all labels on the keys", prefs.showShortcutHints) { prefs.showShortcutHints = it; preview.refreshAppearance() })
+            addView(makeToggleRow("Key hints", "Small letters, numbers and shortcuts on the keys, showing what holding them gives", prefs.showShortcutHints) { prefs.showShortcutHints = it; preview.refreshAppearance() })
             addView(fullDivider())
             addView(makeToggleRow("Theme charms", "Stickers and faces, in themes that have them", prefs.themeCharms) { prefs.themeCharms = it; preview.refreshAppearance() })
             addView(fullDivider())
@@ -1230,8 +1429,9 @@ class KeyoraSettingsActivity : AppCompatActivity() {
             val rows = listOf(
                 "Hold a key" to "Accents, numbers and symbols. Z, X, C, V and A also offer undo, cut, copy, paste and select all",
                 "Spacebar slide" to "Slide left or right to move the cursor",
-                "Hold the spacebar, then slide" to "Switches language. The next one glides in as you slide",
+                "Hold the spacebar, then slide" to "Shows your languages above the bar. Slide to one and let go to switch",
                 "Backspace drag" to "Slide left from backspace to select letter by letter, slide back to select less, lift to delete",
+                "Hold a toolbar icon" to "Lifts it so you can drag it. Move it along the bar, or drop it below to take it off",
                 "Hold a suggestion" to "Forgets a word Keyora learned, like a typo that keeps coming back"
             )
             rows.forEachIndexed { idx, (key, desc) ->
@@ -1273,7 +1473,7 @@ class KeyoraSettingsActivity : AppCompatActivity() {
         val picked = prefs.languages
         root.addView(card().apply {
             addView(sectionLabel("Your languages"))
-            if (picked.size > 1) addView(note("Hold the space bar, then swipe left or right to switch."))
+            if (picked.size > 1) addView(note("Hold the space bar, then slide to a language and let go."))
             picked.forEachIndexed { i, code ->
                 if (i > 0) addView(fullDivider())
                 val language = Languages.of(context, code)
@@ -1289,8 +1489,6 @@ class KeyoraSettingsActivity : AppCompatActivity() {
         root.addView(card().apply {
             addView(sectionLabel("Letters"))
             addView(actionRow("Letter layout", true) { pickLayoutLanguage() })
-            addView(fullDivider())
-            addView(makeToggleRow("Probhat keys", "Bangla letters on the keys. Off: Avro phonetic, type ami for আমি", prefs.probhat) { prefs.probhat = it })
         })
 
         root.addView(card().apply {
@@ -1305,7 +1503,11 @@ class KeyoraSettingsActivity : AppCompatActivity() {
         })
     }
 
-    private fun builtIn(code: String) = if (code == "banglish") "Bangla in English letters · Built in" else "Built in"
+    private fun builtIn(code: String) = when (code) {
+        "banglish" -> "English letters, writes Bangla (Avro): ami is আমি · Built in"
+        "bn" -> "Bangla letters on the keys (Probhat) · Built in"
+        else -> "Built in"
+    }
 
     private fun languageRow(name: String, detail: String, action: String, onTap: (() -> Unit)?) = LinearLayout(this).apply {
         orientation = LinearLayout.HORIZONTAL
@@ -1386,8 +1588,8 @@ class KeyoraSettingsActivity : AppCompatActivity() {
         (hostContainer.getChildAt(0) as? ViewGroup)?.let { page -> (0 until page.childCount).firstNotNullOfOrNull { page.getChildAt(it) as? ScrollView } }
 
     private fun pickLayoutLanguage() {
-        // Banglish and Avro type on the English letters
-        val codes = prefs.languages.map { if (Languages.of(this, it) == null) "en" else it }.distinct()
+        // Banglish types on the English letters; বাংলা has only its own
+        val codes = (prefs.languages - "bn").ifEmpty { listOf("en") }.map { if (Languages.of(this, it) == null) "en" else it }.distinct()
         if (codes.size == 1) return pickLayout(codes[0])
         AlertDialog.Builder(this)
             .setTitle("Letter layout for")
@@ -1412,33 +1614,25 @@ class KeyoraSettingsActivity : AppCompatActivity() {
     private fun buildWordsRoute(root: LinearLayout) {
         val model = UserModel.shared(this)
         val learned = model.learned()
-        root.addView(card().apply {
+        root.addView(card(14, 12).apply {
             addView(sectionLabel("Learning"))
+            addView(makeToggleRow("Learn new words", "Off: words already learned stay, nothing new is added", prefs.learnWords) { prefs.learnWords = it })
             addView(TextView(context).apply {
-                text = "Keyora learns the words you use, how you write them and what you type next, in any language. " +
-                    "It stays on this phone, and stops in password fields, in private tabs and while the clipboard is paused."
+                text = "Everything stays on this phone and stops in password fields and private tabs. Hold a suggestion above the keys to forget it."
                 textSize = 12.5f
                 setTextColor(textMuted)
-                setPadding(dp(4), 0, dp(4), dp(8))
+                setPadding(dp(4), dp(8), dp(4), dp(4))
             })
-            addView(makeToggleRow("Learn new words", "Off: words already learned stay, nothing new is added", prefs.learnWords) { prefs.learnWords = it })
-            addView(fullDivider())
             addView(TextView(context).apply {
                 text = "Words: ${learned.size} · Word pairs: ${model.pairCount()}"
-                textSize = 14f
+                textSize = 13.5f
                 typeface = KeyoraType.of(context, 600)
                 setTextColor(accentInk)
-                setPadding(dp(4), dp(12), dp(4), dp(4))
-            })
-            addView(TextView(context).apply {
-                text = "A word is suggested from the second time you type it. Hold a suggestion above the keys to forget it."
-                textSize = 12.5f
-                setTextColor(textMuted)
-                setPadding(dp(4), 0, dp(4), dp(4))
+                setPadding(dp(4), dp(10), dp(4), dp(2))
             })
         })
 
-        root.addView(card().apply {
+        root.addView(card(14, 12).apply {
             addView(sectionLabel("Words"))
             val search = makeInput("Search your words…", "")
             val list = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
@@ -1452,7 +1646,7 @@ class KeyoraSettingsActivity : AppCompatActivity() {
                         gravity = Gravity.CENTER_VERTICAL
                         addView(TextView(context).apply {
                             text = word
-                            textSize = 15f
+                            textSize = 14.5f
                             setTextColor(textMain)
                             setPadding(dp(4), dp(10), dp(4), dp(10))
                         }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
@@ -1461,12 +1655,8 @@ class KeyoraSettingsActivity : AppCompatActivity() {
                             textSize = 12.5f
                             setTextColor(textMuted)
                         })
-                        addView(TextView(context).apply {
-                            text = "✕"
-                            textSize = 14f
-                            gravity = Gravity.CENTER
+                        addView(KeyoraIcons.ToolIconView(context, "close", textMuted).apply {
                             contentDescription = "Forget $word"
-                            setTextColor(textMuted)
                             setOnClickListener {
                                 model.forget(word)
                                 model.save()
@@ -1486,7 +1676,7 @@ class KeyoraSettingsActivity : AppCompatActivity() {
                     text = note
                     textSize = 12.5f
                     setTextColor(textMuted)
-                    setPadding(dp(4), dp(12), dp(4), dp(8))
+                    setPadding(dp(4), dp(10), dp(4), dp(4))
                 })
             }
             search.addTextChangedListener(object : TextWatcher {
@@ -1495,7 +1685,13 @@ class KeyoraSettingsActivity : AppCompatActivity() {
                 override fun afterTextChanged(s: Editable?) = Unit
             })
             addView(actionRow("Add a word", true, accentInk) { showAddWord() })
-            if (learned.isNotEmpty()) addView(search)
+            addView(actionRow("Export words", learned.isNotEmpty(), accentInk) { exportWords.launch("keyora-words.tsv") })
+            addView(actionRow("Import words", true) { importWords.launch(arrayOf("text/tab-separated-values", "text/plain", "application/octet-stream")) })
+            if (learned.isNotEmpty()) addView(search.apply {
+                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                    topMargin = dp(8); bottomMargin = dp(4)
+                }
+            })
             populate()
             addView(list)
         })
@@ -1787,28 +1983,20 @@ class KeyoraSettingsActivity : AppCompatActivity() {
                         setPadding(0, dp(2), 0, 0)
                     })
                 })
-                row.addView(TextView(this).apply {
-                    text = if (clip.pinned) "★" else "☆"
-                    textSize = 18f
+                row.addView(KeyoraIcons.ToolIconView(this, if (clip.pinned) "unpin" else "pin", if (clip.pinned) accentInk else textMuted).apply {
                     contentDescription = if (clip.pinned) "Unpin clip" else "Pin clip"
-                    setTextColor(if (clip.pinned) accentInk else textMuted)
-                    setPadding(dp(10), dp(6), dp(8), dp(6))
                     setOnClickListener {
                         vault.togglePin(clip.id, !clip.pinned)
                         populate(searchBox.text.toString())
                     }
-                })
-                row.addView(TextView(this).apply {
-                    text = "✕"
-                    textSize = 14f
+                }, LinearLayout.LayoutParams(dp(44), dp(44)))
+                row.addView(KeyoraIcons.ToolIconView(this, "trash", textMuted).apply {
                     contentDescription = "Delete clip"
-                    setTextColor(textMuted)
-                    setPadding(dp(8), dp(6), dp(6), dp(6))
                     setOnClickListener {
                         vault.delete(clip.id)
                         populate(searchBox.text.toString())
                     }
-                })
+                }, LinearLayout.LayoutParams(dp(44), dp(44)))
                 listHost.addView(row)
             }
         }
@@ -2042,23 +2230,8 @@ class KeyoraSettingsActivity : AppCompatActivity() {
             ) { toggleUpdateAlerts(it) })
         })
 
-        root.addView(card().apply {
-            addView(sectionLabel("Privacy"))
-            listOf(
-                "No tracking, analytics or Keyora servers",
-                "Copied text and photos stay on this phone",
-                "Quiet AI shows you the text first, then sends it straight to your provider when you pick a style",
-                "Voice typing listens only after you tap Voice. Your phone's speech service turns it into text and may use the internet",
-                "GitHub is contacted only for update checks, downloads and alerts you ask for",
-                "Your API key is stored encrypted"
-            ).forEach { bullet ->
-                addView(TextView(context).apply {
-                    text = "•  $bullet"
-                    textSize = 13.5f
-                    setTextColor(textMain)
-                    setPadding(dp(4), dp(5), dp(4), dp(5))
-                })
-            }
+        root.addView(card(0, 4).apply {
+            addView(makeNavRow("incog", "Why Keyora is private", "Offline · No ads · No tracking") { navigateTo(SettingsRoute.PRIVACY) })
         })
 
         root.addView(pillButton("Open-source licences", false) {
@@ -2091,7 +2264,6 @@ class KeyoraSettingsActivity : AppCompatActivity() {
                     prefs.glideTyping = true
                     prefs.languages = listOf("en", "banglish", "bn")
                     prefs.language = "en"
-                    prefs.probhat = false
                     prefs.latinLayout = "qwerty"
                     prefs.keySound = false
                     prefs.resetLayoutDefaults()
@@ -2116,8 +2288,77 @@ class KeyoraSettingsActivity : AppCompatActivity() {
         })
     }
 
+    // ===== Dedicated Privacy Summary =====
+
+    private fun buildPrivacyRoute(root: LinearLayout) {
+        fun bullets(items: List<String>, target: LinearLayout) {
+            items.forEach { bullet ->
+                target.addView(TextView(target.context).apply {
+                    text = "•  $bullet"
+                    textSize = 13.5f
+                    setTextColor(textMain)
+                    setLineSpacing(0f, 1.18f)
+                    setPadding(dp(4), dp(4), dp(4), dp(4))
+                })
+            }
+        }
+
+        root.addView(card(14, 12).apply {
+            addView(sectionLabel("Why Keyora is private"))
+            bullets(listOf(
+                "Core typing (English, Banglish, বাংলা, swipe, autocorrect) works 100% offline",
+                "No ads, no account, no analytics, and no Keyora servers",
+                "Open source under GPL-3.0 so anyone can inspect the code",
+                "Android cloud backup is turned off for Keyora data"
+            ), this)
+        })
+
+        root.addView(card(14, 12).apply {
+            addView(sectionLabel("What stays on this phone"))
+            bullets(listOf(
+                "Learned words and Avro choices stay in a local file you can export or delete",
+                "Learning stops in password fields, private tabs, and when paused",
+                "Copied text and photos stay on this phone until you delete them",
+                "One-time codes, passwords and API keys it recognises aren't saved to the clipboard, unless you turn that off"
+            ), this)
+        })
+
+        root.addView(card(14, 12).apply {
+            addView(sectionLabel("Optional network uses"))
+            bullets(listOf(
+                "Downloading an extra language word list from GitHub (SHA-256 verified, then offline)",
+                "Checking GitHub for updates when you tap Check for updates or turn on update alerts",
+                "Voice typing, which uses your phone's speech service only after you tap Voice",
+                "Quiet AI, which shows your text first and sends it directly to your provider with your encrypted API key"
+            ), this)
+            addView(TextView(context).apply {
+                text = "Keyora only uses the internet when you trigger one of the optional actions above."
+                textSize = 12.5f
+                setTextColor(textMuted)
+                setPadding(dp(4), dp(8), dp(4), dp(2))
+            })
+        })
+
+        root.addView(card(0, 4).apply {
+            addView(sectionLabel("Manage").apply { setPadding(dp(16), dp(14), dp(16), dp(2)) })
+            addView(makeNavRow("words", "Your words", "Export, import or forget learned words") { navigateTo(SettingsRoute.WORDS) })
+            addView(divider())
+            addView(makeNavRow("vault", "Clipboard", "Retention, OTP skipping and clearing") { navigateTo(SettingsRoute.VAULT) })
+            addView(divider())
+            addView(makeNavRow("ai", "Quiet AI", "BYOK API key and provider URL") { navigateTo(SettingsRoute.AI) })
+            addView(divider())
+            addView(makeNavRow("keyboard", "About", "Version, updates and licences") { navigateTo(SettingsRoute.ABOUT) })
+        })
+    }
+
     private fun currentVersion(): String =
         runCatching { packageManager.getPackageInfo(packageName, 0).versionName }.getOrNull().orEmpty()
+
+    @Suppress("DEPRECATION")
+    private fun currentVersionCode(): Int = runCatching {
+        val info = packageManager.getPackageInfo(packageName, 0)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) info.longVersionCode.toInt() else info.versionCode
+    }.getOrDefault(0)
 
     private fun restorePendingUpdate(state: Bundle?): UpdateInfo? {
         val tag = state?.getString(STATE_UPDATE_TAG) ?: return null

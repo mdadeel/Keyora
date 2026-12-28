@@ -4,10 +4,11 @@ import com.keyora.ime.data.WordLists
 import com.keyora.ime.features.Dictionary
 import com.keyora.ime.features.GlideDecoder
 import com.keyora.ime.features.Languages
+import com.keyora.ime.theme.KeyoraPrefs
 import com.keyora.ime.features.Letters
 import com.keyora.ime.features.UserModel
 import com.keyora.ime.features.WordSuggestions
-import com.keyora.ime.ui.switchStep
+import com.keyora.ime.ui.railIndex
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -174,23 +175,34 @@ class LanguagesTest {
         dir.deleteRecursively()
     }
 
-    @Test fun `in Banglish the first word is already Banglish`() {
-        val en = list("en")
-        val model = UserModel(null).apply { loadPack(File(assets, "banglish.txt").readLines().asSequence()) }
-        fun words(typed: String, on: Boolean) = WordSuggestions.suggest(typed, en, model, inBanglish = on).words
-        assertEquals("Ami", words("", true).first())
-        assertTrue("${words("kem", true)}", words("kem", true).first().startsWith("kem") && WordSuggestions.isBanglish(words("kem", true).first(), en, model))
-        // A short slip is left alone in Banglish, where spelling is free, and fixed in English
-        assertEquals(null, WordSuggestions.correction("teh", en, model, inBanglish = true))
-        assertEquals("the", WordSuggestions.correction("teh", en, model))
-        assertEquals("tomorrow", WordSuggestions.correction("tomorow", en, model, inBanglish = true))
+    @Test fun `Avro moves to Banglish and Probhat stays with Bangla`() {
+        fun split(picked: String, language: String, probhat: Boolean) =
+            KeyoraPrefs.splitBangla(picked.split(' '), language, probhat).let { (l, now) -> l.joinToString(" ") to now }
+        assertEquals("en banglish bn" to "banglish", split("en banglish bn", "bn", false))
+        assertEquals("en banglish bn" to "en", split("en banglish bn", "en", false))
+        assertEquals("en banglish es" to "banglish", split("en bn es", "bn", false))
+        assertEquals("en bn" to "bn", split("en bn", "bn", true))
+    }
+
+    @Test fun `every Bangla letter has a key`() {
+        val rows = File(assets, "layouts/probhat.txt").readLines().filterNot { it.startsWith("#") }
+            .map { line -> line.split('|').map { it.trim().split(' ') } }
+        for ((plain, shift) in rows) assertEquals(plain.size, shift.size)
+        val keys = rows.flatten().flatten()
+        assertEquals(keys.size, keys.toSet().size)
+        // The modern Bangla alphabet in Unicode's CLDR; ড় ঢ় য় are written as two characters, as the word list does
+        val letters = "অ আ ই ঈ উ ঊ ঋ এ ঐ ও ঔ ং ঃ ঁ ক ক্ষ খ গ ঘ ঙ চ ছ জ ঝ ঞ ট ঠ ড ড\u09bc ঢ ঢ\u09bc ণ ত ৎ থ দ ধ ন প ফ ব ভ ম য য\u09bc র ল শ ষ স হ া ি ী ু ূ ৃ ে ৈ ো ৌ ্"
+        assertEquals(emptySet<String>(), letters.split(' ').toSet() - keys.toSet())
     }
 
     @Test fun `the space bar switches only after a real slide`() {
-        assertEquals(0, switchStep(0f, 400f))
-        assertEquals(0, switchStep(-130f, 400f))
-        assertEquals(1, switchStep(-150f, 400f))
-        assertEquals(-1, switchStep(150f, 400f))
+        assertEquals(1, railIndex(1, 0f, 30f, 4))
+        assertEquals(1, railIndex(1, 14f, 30f, 4))
+        assertEquals(2, railIndex(1, 20f, 30f, 4))
+        assertEquals(0, railIndex(1, -20f, 30f, 4))
+        // Never past either end
+        assertEquals(3, railIndex(1, 900f, 30f, 4))
+        assertEquals(0, railIndex(1, -900f, 30f, 4))
     }
 
     @Test fun `typing stays fast in every language`() {

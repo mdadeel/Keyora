@@ -27,6 +27,34 @@ object TextRules {
     /** True when a second space should become ". ". */
     fun isDoubleSpace(before: CharSequence): Boolean = DOUBLE_SPACE.containsMatchIn(before)
 
+    /** Where the word before [at] starts. */
+    fun wordLeft(text: CharSequence, at: Int): Int {
+        var i = at
+        while (i > 0 && text[i - 1].isWhitespace()) i--
+        while (i > 0 && !text[i - 1].isWhitespace()) i--
+        return i
+    }
+
+    /** Where the word after [at] ends. */
+    fun wordRight(text: CharSequence, at: Int): Int {
+        var i = at
+        while (i < text.length && text[i].isWhitespace()) i++
+        while (i < text.length && !text[i].isWhitespace()) i++
+        return i
+    }
+
+    /** The word [at] touches, without the punctuation around it; null between words. */
+    fun wordAt(text: CharSequence, at: Int): IntRange? {
+        var start = at
+        var end = at
+        while (start > 0 && inWord(text[start - 1])) start--
+        while (end < text.length && inWord(text[end])) end++
+        return if (start == end) null else start until end
+    }
+
+    /** Letters, digits, vowel signs and the invisible joiners Bangla conjuncts use. */
+    private fun inWord(c: Char) = c.isLetterOrDigit() || c in "'\u200C\u200D" || c.category.code[0] == 'M'
+
     /** False inside @names, #tags, links and codes, where a "fix" would do damage. */
     fun isPlainWord(before: CharSequence): Boolean {
         val word = trailingWord(before)

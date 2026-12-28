@@ -144,16 +144,24 @@ class ClipboardVaultDb(context: Context) : SQLiteOpenHelper(context, "keyora_vau
         else -> "text"
     }
 
-    private fun looksSensitive(text: String): Boolean {
-        return isOtpCode(text) ||
-            Regex("password|otp|secret", RegexOption.IGNORE_CASE).containsMatchIn(text)
-    }
+    private fun looksSensitive(text: String): Boolean = isSensitive(text)
 
     companion object {
         private val OTP_REGEX = Regex("""(?i)\b(?:code|otp|pin|passcode|verification)\s*[:#-]?\s*(\d{4,8})\b""")
+        private val SECRET_REGEX = Regex(
+            """(?i)password|\botp\b|secret|-----BEGIN [A-Z ]*PRIVATE KEY-----|""" +
+                """\bbearer\s+[a-z0-9._\-]{20,}|""" +
+                """\b(?:sk|pk)_[a-z0-9]{16,}|\bsk-[a-z0-9_\-]{20,}|""" +
+                """\b(?:ghp|gho|ghu|ghs|ghr)_[a-z0-9]{20,}|""" +
+                """\bglpat-[a-z0-9_\-]{20,}|\bAKIA[0-9A-Z]{16}\b"""
+        )
+
         fun isOtpCode(text: String): Boolean {
             val trimmed = text.trim()
             return OTP_REGEX.containsMatchIn(trimmed) || Regex("^\\d{4,8}$").matches(trimmed)
         }
+
+        internal fun isSensitive(text: String): Boolean =
+            isOtpCode(text) || SECRET_REGEX.containsMatchIn(text)
     }
 }

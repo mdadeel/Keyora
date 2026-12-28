@@ -308,26 +308,49 @@ class KeyoraPrefs(private val context: Context) {
         get() = sp.getBoolean("auto_capitals", true)
         set(v) = sp.edit().putBoolean("auto_capitals", v).apply()
 
-    /** Suggest Banglish words and never autocorrect them into English. */
+    /** Suggest Banglish words in English sentences and never autocorrect them. */
     val banglish: Boolean get() = "banglish" in languages
 
     /** The languages the user picked, in the order swiping the space bar goes through them: "en", "banglish", "bn" and codes from languages.txt. */
     var languages: List<String>
-        get() = sp.getString("languages", null)?.split(' ')?.filter { it.isNotEmpty() }?.ifEmpty { null }.let { saved ->
+        get() {
+            splitBanglaOnce()
+            return savedLanguages()
+        }
+        set(v) = sp.edit().putString("languages", v.joinToString(" ")).putBoolean("banglish", "banglish" in v).apply()
+
+    private fun savedLanguages(): List<String> =
+        sp.getString("languages", null)?.split(' ')?.filter { it.isNotEmpty() }?.ifEmpty { null }.let { saved ->
             val picked = saved ?: listOf("en", "bn")
             // Before 1.6.0 Banglish was a switch, on unless turned off, and not in the list
             if ("banglish" in picked || !sp.getBoolean("banglish", true)) picked
             else (picked.indexOf("en") + 1).let { picked.take(it) + "banglish" + picked.drop(it) }
         }
-        set(v) = sp.edit().putString("languages", v.joinToString(" ")).putBoolean("banglish", "banglish" in v).apply()
 
-    /** The one being typed now. Before 1.6.0 "avro" said whether that was বাংলা. */
+    /** The one being typed now. */
     var language: String
-        get() = (sp.getString("language", null) ?: if (sp.getBoolean("avro", false)) "bn" else "en").takeIf { it in languages } ?: languages.first()
+        get() = languages.let { picked -> sp.getString("language", null)?.takeIf { it in picked } ?: picked.first() }
         set(v) = sp.edit().putString("language", v).apply()
 
-    /** Typing বাংলা now, with Avro or Probhat keys. */
-    val avro: Boolean get() = language == "bn"
+    /** Up to 1.6.0 বাংলা was typed with Avro unless a "probhat" switch was on; settings from then, also in backups, are moved once. */
+    private fun splitBanglaOnce() {
+        if (sp.getBoolean("bangla_split", false)) return
+        val picked = savedLanguages()
+        // Before 1.6.0 "avro" said whether বাংলা was in use
+        val inUse = (sp.getString("language", null) ?: if (sp.getBoolean("avro", false)) "bn" else "en").takeIf { it in picked } ?: picked.first()
+        val (languages, language) = splitBangla(picked, inUse, sp.getBoolean("probhat", false))
+        sp.edit().putString("languages", languages.joinToString(" ")).putString("language", language)
+            .putBoolean("bangla_split", true).remove("probhat").remove("avro").apply()
+    }
+
+    /** Banglish: English letters on the keys, বাংলা in the text ("ami" is আমি), the Avro way. */
+    val avro: Boolean get() = language == "banglish"
+
+    /** বাংলা: Bangla letters on the keys, the Probhat way. */
+    val probhat: Boolean get() = language == "bn"
+
+    /** What is typed now comes out in Bangla letters. */
+    val bangla: Boolean get() = language in BANGLA
 
     /** The letter layout for [language]; null is English, Banglish or বাংলা. */
     fun layoutOf(language: Language?): String =
@@ -341,11 +364,6 @@ class KeyoraPrefs(private val context: Context) {
     var glideTyping: Boolean
         get() = sp.getBoolean("glide_typing", true)
         set(v) = sp.edit().putBoolean("glide_typing", v).apply()
-
-    /** How বাংলা is typed: false = Avro phonetic (Latin letters), true = Probhat keys (Bangla letters on the keys). */
-    var probhat: Boolean
-        get() = sp.getBoolean("probhat", false)
-        set(v) = sp.edit().putBoolean("probhat", v).apply()
 
     var keySound: Boolean
         get() = sp.getBoolean("key_sound", false)
@@ -400,6 +418,16 @@ class KeyoraPrefs(private val context: Context) {
         get() = sp.getString("last_notified_update", "").orEmpty()
         set(v) = sp.edit().putString("last_notified_update", v).apply()
 
+    /** True once the user finishes or skips the guided first-open onboarding steps. */
+    var onboardingDone: Boolean
+        get() = sp.getBoolean("onboarding_done", false)
+        set(v) = sp.edit().putBoolean("onboarding_done", v).apply()
+
+    /** Last app versionCode seen on Settings Home; used to show a one-time What's new card after upgrades. */
+    var lastSeenVersionCode: Int
+        get() = sp.getInt("last_seen_version_code", 0)
+        set(v) = sp.edit().putInt("last_seen_version_code", v).apply()
+
     /** Stickers on the keys and faces on the space bar, in themes that have them. */
     var themeCharms: Boolean
         get() = sp.getBoolean("theme_charms", true)
@@ -438,41 +466,10 @@ class KeyoraPrefs(private val context: Context) {
         get() = sp.getStringSet("learned_words", emptySet()).orEmpty().toSet()
         set(v) = sp.edit().putStringSet("learned_words", v).apply()
 
+    /** The toolbar from left to right. Always holds "tools", which can be moved but not taken off. */
     var smartbarPinned: List<String>
-        get() {
-            val raw = sp.getString("smartbar_pinned", null) ?: return DEFAULT_SMARTBAR_PINNED
-            if (raw.isBlank()) return emptyList()
-            return raw.split(",")
-                .map { it.trim() }
-                .filter { it in ALLOWED_SMARTBAR_IDS }
-                .distinct()
-                .take(MAX_SMARTBAR_PINNED)
-        }
-        set(v) {
-            val cleaned = v.filter { it in ALLOWED_SMARTBAR_IDS }.distinct().take(MAX_SMARTBAR_PINNED)
-            sp.edit().putString("smartbar_pinned", cleaned.joinToString(",")).apply()
-        }
-
-    /** Adds or removes a tool from the Smartbar Strip. Returns false only if max capacity is already reached. */
-    fun toggleSmartbarItem(id: String): Boolean {
-        if (id !in ALLOWED_SMARTBAR_IDS) return false
-        val current = smartbarPinned.toMutableList()
-        return if (current.contains(id)) {
-            current.remove(id)
-            smartbarPinned = current
-            true
-        } else if (current.size < MAX_SMARTBAR_PINNED) {
-            current.add(id)
-            smartbarPinned = current
-            true
-        } else {
-            false
-        }
-    }
-
-    fun resetSmartbarDefaults() {
-        smartbarPinned = DEFAULT_SMARTBAR_PINNED
-    }
+        get() = sp.getString("smartbar_pinned", null)?.let { cleanSmartbar(it.split(',')) } ?: DEFAULT_SMARTBAR_PINNED
+        set(v) = sp.edit().putString("smartbar_pinned", cleanSmartbar(v).joinToString(",")).apply()
 
     fun resetLayoutDefaults() {
         sp.edit()
@@ -506,11 +503,39 @@ class KeyoraPrefs(private val context: Context) {
         const val MAX_LANGUAGES = 7
         val LATIN_LAYOUTS = listOf("qwerty", "qwertz", "azerty")
         const val PHOTO_FILE = "keyboard_bg.jpg"
+        /** Besides the Tools button. */
         const val MAX_SMARTBAR_PINNED = 5
-        val DEFAULT_SMARTBAR_PINNED = listOf("vault", "voice", "ctrl", "edit_pad", "ai")
+        val DEFAULT_SMARTBAR_PINNED = listOf("tools", "vault", "ctrl", "edit_pad", "ai", "voice")
         private val ALLOWED_SMARTBAR_IDS = setOf(
             "vault", "voice", "avro", "ctrl", "edit_pad", "ai", "emoji",
             "num_row", "adjust", "theme", "hints", "undo", "incog", "settings"
         )
+
+        /** The languages that write Bangla letters. */
+        val BANGLA = setOf("banglish", "bn")
+
+        /** Whoever typed বাংলা with Avro finds it under Banglish; with [probhat] keys on, nothing moves. */
+        internal fun splitBangla(picked: List<String>, language: String, probhat: Boolean): Pair<List<String>, String> {
+            if (probhat) return picked to language
+            fun moved(code: String) = if (code == "bn") "banglish" else code
+            return (if ("banglish" in picked) picked else picked.map(::moved)) to moved(language)
+        }
+
+        /** Drops unknown and repeated tools and any past the limit. Bars saved before Tools could move start with it. */
+        internal fun cleanSmartbar(ids: List<String>): List<String> {
+            val picked = ids.map { it.trim() }.filter { it == "tools" || it in ALLOWED_SMARTBAR_IDS }.distinct()
+            val fits = (picked - "tools").take(MAX_SMARTBAR_PINNED)
+            return if ("tools" in picked) picked.filter { it == "tools" || it in fits } else listOf("tools") + fits
+        }
+
+        /** Moves [id] to [toIndex], or adds it there. Null if the bar is full. */
+        internal fun placeSmartbar(current: List<String>, id: String, toIndex: Int): List<String>? {
+            val rest = current - id
+            if (id !in current && rest.size > MAX_SMARTBAR_PINNED) return null
+            return rest.toMutableList().apply { add(toIndex.coerceIn(0, size), id) }
+        }
+
+        /** True only for returning users upgrading from an older versionCode (never on fresh install). */
+        internal fun shouldShowWhatsNew(lastSeen: Int, current: Int): Boolean = lastSeen in 1 until current
     }
 }

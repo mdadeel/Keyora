@@ -39,7 +39,13 @@ internal object UpdateChecker {
     }
 
     internal fun parse(feed: String): UpdateInfo? = runCatching {
-        val factory = DocumentBuilderFactory.newInstance().apply { isNamespaceAware = true }
+        val factory = DocumentBuilderFactory.newInstance().apply {
+            isNamespaceAware = true
+            runCatching { setFeature("http://apache.org/xml/features/disallow-doctype-decl", true) }
+            runCatching { setFeature("http://xml.org/sax/features/external-general-entities", false) }
+            runCatching { setFeature("http://xml.org/sax/features/external-parameter-entities", false) }
+            isExpandEntityReferences = false
+        }
         val doc = factory.newDocumentBuilder().parse(InputSource(StringReader(feed)))
         val entries = doc.getElementsByTagNameNS(ATOM_NS, "entry")
         // The feed is sorted by date and also lists test releases, so pick the highest finished version

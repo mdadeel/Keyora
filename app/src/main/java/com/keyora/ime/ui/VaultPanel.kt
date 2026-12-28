@@ -50,9 +50,16 @@ class VaultPanel(
             }, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.MATCH_PARENT).apply { rightMargin = dp(6) })
         }
         body.removeAllViews()
-        // shortcut: newest 80 clips as plain views, use RecyclerView if this ever feels slow
-        val clips = vault.list(query, limit = 80, filter = filter)
-        body.addView(if (clips.isEmpty()) emptyState() else cards(clips))
+        val activeFilter = filter
+        // Capture current query + filter so a fast chip tap discards stale IO results
+        scope.launch {
+            val clips = withContext(Dispatchers.IO) {
+                vault.list(query, limit = 80, filter = activeFilter)
+            }
+            if (activeFilter != filter) return@launch
+            body.removeAllViews()
+            body.addView(if (clips.isEmpty()) emptyState() else cards(clips))
+        }
     }
 
     private fun emptyState(): View {
@@ -135,15 +142,15 @@ class VaultPanel(
             holder.removeView(this)
             content.visibility = View.VISIBLE
         }
-        fun add(label: String, active: Boolean, run: () -> Unit) = addView(
-            kit.button(label, 13f, active) {
+        fun add(icon: String, spoken: String, active: Boolean, run: () -> Unit) = addView(
+            kit.icon(icon, spoken, active) {
                 run()
                 render()
-            }.apply { setPadding(dp(4), 0, dp(4), 0) },
-            LayoutParams(0, dp(34), 1f).apply { setMargins(dp(4), 0, dp(4), 0) }
+            },
+            LayoutParams(0, dp(38), 1f).apply { setMargins(dp(4), 0, dp(4), 0) }
         )
-        add(if (clip.pinned) "Unpin" else "Pin", true) { vault.togglePin(clip.id, !clip.pinned) }
-        add("Delete", false) { vault.delete(clip.id) }
+        add(if (clip.pinned) "unpin" else "pin", if (clip.pinned) "Unpin" else "Pin", true) { vault.togglePin(clip.id, !clip.pinned) }
+        add("trash", "Delete", false) { vault.delete(clip.id) }
     }
 
     private companion object {

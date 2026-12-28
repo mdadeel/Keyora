@@ -239,6 +239,66 @@ class UserModel(private val file: File?) {
         save()
     }
 
+    /**
+     * Merges a Keyora word file (TSV from [export]) or a plain one-word-per-line list without wiping existing words.
+     * Returns how many word entries were imported.
+     */
+    @Synchronized fun mergeImport(text: String): Int {
+        var importedWords = 0
+        var changed = false
+        for (rawLine in text.lineSequence()) {
+            val line = rawLine.trimEnd('\r')
+            if (line.isBlank() || line.startsWith("#")) continue
+            val p = line.split('\t')
+            when {
+                p.size == 3 && p[0] == "u" -> {
+                    val key = clean(p[1]) ?: continue
+                    val count = p[2].toIntOrNull()?.takeIf { it > 0 } ?: continue
+                    val next = maxOf(words[key] ?: 0, count)
+                    if (words[key] != next) {
+                        words[key] = next
+                        changed = true
+                    }
+                    importedWords++
+                }
+                p.size == 4 && p[0] == "b" -> {
+                    val prev = clean(p[1]) ?: continue
+                    val word = clean(p[2]) ?: continue
+                    val count = p[3].toIntOrNull()?.takeIf { it > 0 } ?: continue
+                    val bucket = pairs.getOrPut(prev) { HashMap() }
+                    val next = maxOf(bucket[word] ?: 0, count)
+                    if (bucket[word] != next) {
+                        bucket[word] = next
+                        changed = true
+                    }
+                }
+                p.size == 3 && p[0] == "c" && p[1].isNotBlank() && p[2].isNotBlank() -> {
+                    if (choices[p[1]] != p[2]) {
+                        choices[p[1]] = p[2]
+                        changed = true
+                    }
+                }
+                p.size == 3 && p[0] == "n" && p[1].isNotBlank() && p[2].isNotBlank() -> {
+                    val key = clean(p[1]) ?: continue
+                    if (cased[key] != p[2]) {
+                        cased[key] = p[2]
+                        changed = true
+                    }
+                }
+                p.size == 1 -> if (add(line.trim())) {
+                    importedWords++
+                    changed = true
+                }
+            }
+        }
+        if (changed) {
+            if (words.size > MAX_WORDS) prune()
+            dirty = true
+            save()
+        }
+        return importedWords
+    }
+
     private fun write(out: Appendable) {
         words.forEach { (w, c) -> out.append("u\t$w\t$c\n") }
         pairs.forEach { (p, next) -> next.forEach { (w, c) -> out.append("b\t$p\t$w\t$c\n") } }

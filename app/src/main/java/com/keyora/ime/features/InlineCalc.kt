@@ -24,7 +24,7 @@ object InlineCalc {
             val parser = Parser(tokens)
             val result = parser.parseExpr()
             if (parser.pos != tokens.size || !result.isFinite()) return null
-            BigDecimal(result).setScale(6, RoundingMode.HALF_UP).stripTrailingZeros().toPlainString()
+            BigDecimal.valueOf(result).setScale(6, RoundingMode.HALF_UP).stripTrailingZeros().toPlainString()
         } catch (_: Exception) {
             null
         }

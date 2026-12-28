@@ -50,9 +50,13 @@ object Backup {
         val root = runCatching { JSONObject(text) }.getOrNull()
         require(root != null && root.optInt("keyora_backup") in 1..FORMAT) { "This isn't a Keyora backup" }
         val prefs = root.optJSONObject("prefs") ?: throw IllegalArgumentException("Backup is missing settings")
-        val edit = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().clear()
-        prefs.keys().forEach { key ->
-            val v = prefs.getJSONObject(key)
+        // Validate every entry before modifying local preferences
+        val entries = prefs.keys().asSequence().map { key -> key to prefs.getJSONObject(key) }.toList()
+        val sp = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val localLastClipAt = sp.getLong("last_clip_copy_at", 0L)
+        val edit = sp.edit().clear()
+        entries.forEach { (key, v) ->
+            if (key == "last_clip_copy_at") return@forEach
             when {
                 v.has("b") -> edit.putBoolean(key, v.getBoolean("b"))
                 v.has("i") -> edit.putInt(key, v.getInt("i"))
@@ -62,6 +66,7 @@ object Backup {
                 v.has("set") -> v.getJSONArray("set").let { a -> edit.putStringSet(key, (0 until a.length()).map(a::getString).toSet()) }
             }
         }
+        if (localLastClipAt > 0L) edit.putLong("last_clip_copy_at", localLastClipAt)
         edit.apply()
         UserModel.shared(context).import(root.optString("words"))
         // Copied text is added to what is already here, never replacing it

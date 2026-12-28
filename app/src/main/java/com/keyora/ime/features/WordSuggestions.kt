@@ -12,7 +12,7 @@ object WordSuggestions {
     private val starterWords = listOf("I", "Hi", "Hey", "Yes", "No", "Okay", "Thanks", "The")
 
     private val banglishStarters = listOf("Ami", "Tumi", "Ki", "Accha", "Ha", "Na")
-    private val banglaStarters = listOf("আমি", "তুমি", "কি", "আচ্ছা", "হ্যাঁ", "না")
+    val banglaStarters = listOf("আমি", "তুমি", "কি", "আচ্ছা", "হ্যাঁ", "না")
 
     /** Reads next.txt: "word<TAB>next next next", most likely first. */
     fun readNext(lines: Sequence<String>): Map<String, String> =
@@ -22,7 +22,6 @@ object WordSuggestions {
      * [model] holds what this user types (any language, incl. Banglish). Their own words rank first, and a word
      * they use is never "corrected" into English. In a Banglish sentence only clear English typos are.
      * [dictionary] is the language in use, [others] the other languages the user picked, [starters] how its sentences begin.
-     * [inBanglish] is true when the user switched to Banglish, so nothing has to be guessed from the sentence.
      */
     fun suggest(
         before: String,
@@ -33,15 +32,14 @@ object WordSuggestions {
         next: Map<String, String> = emptyMap(),
         bangla: Dictionary? = null,
         starters: List<String>? = null,
-        others: Collection<Dictionary> = emptyList(),
-        inBanglish: Boolean = false
+        others: Collection<Dictionary> = emptyList()
     ): SuggestionResult {
         val typed = TextRules.trailingWord(before)
         val previous = TextRules.previousWord(before)?.let(Letters::lower)
         if (typed.isEmpty()) {
             val mine = previous?.let { model?.next(it, max) }.orEmpty()
             val inBangla = before.lastOrNull(Char::isLetter)?.let(::isBangla) == true
-            val banglish = inBanglish || isBanglishText(before, dictionary, model) == true
+            val banglish = isBanglishText(before, dictionary, model) == true
             // Another language's starters are common words anywhere, but only a new sentence gives them a capital
             val ofLanguage = if (previous == null) starters else starters?.map { Letters.lower(it) }
             val starters = if (inBangla) banglaStarters else ofLanguage ?: if (banglish) banglishStarters else starterWords
@@ -60,7 +58,7 @@ object WordSuggestions {
             val words = model?.complete(typed, 2, previous).orEmpty() + bangla?.complete(typed, max).orEmpty()
             return SuggestionResult((listOfNotNull(expansion) + words).distinct().take(max), typed.length)
         }
-        val banglish = if (inBanglish) true else isBanglishText(before.dropLast(typed.length), dictionary, model)
+        val banglish = isBanglishText(before.dropLast(typed.length), dictionary, model)
         val fix = fix(typed, banglish, dictionary, model, others)
         val correction = fix?.takeIf { it.sure }?.word
         val known = model?.complete(typed, max * 2, previous).orEmpty().filterNot { isForeign(it, dictionary, others) }
@@ -74,15 +72,26 @@ object WordSuggestions {
         }
         // Offer the exact typed word next to a correction so one tap keeps it. A guess waits behind the best word
         val sure = if (correction != null) listOf(correction, typed) else emptyList()
-        val list = listOfNotNull(expansion) + sure + (words.take(1) + listOfNotNull(fix?.word) + words.drop(1)).distinctBy { Letters.lower(it) }
-        return SuggestionResult(list.distinct().take(max), typed.length, correction)
+        val merged = (listOfNotNull(expansion) + sure + (words.take(1) + listOfNotNull(fix?.word) + words.drop(1)).distinctBy { Letters.lower(it) }).distinct()
+        val final = if (merged.take(max).any { it == typed }) {
+            merged.take(max)
+        } else if (max > 0) {
+            // Keep the literal word reachable so the user can always accept what they typed
+            val keepAt = if (fix != null && correction == null && merged.size >= 2) 2 else max - 1
+            val without = merged.filterNot { it == typed }
+            val slot = keepAt.coerceAtMost(without.size)
+            (without.take(slot) + typed + without.drop(slot)).take(max)
+        } else {
+            emptyList()
+        }
+        return SuggestionResult(final, typed.length, correction)
     }
 
     /** What autocorrect should turn the word before the cursor into, or null to leave it. */
-    fun correction(before: String, dictionary: Dictionary?, model: UserModel?, others: Collection<Dictionary> = emptyList(), inBanglish: Boolean = false): String? {
+    fun correction(before: String, dictionary: Dictionary?, model: UserModel?, others: Collection<Dictionary> = emptyList()): String? {
         val typed = TextRules.trailingWord(before)
         if (typed.isEmpty()) return null
-        return fix(typed, if (inBanglish) true else isBanglishText(before.dropLast(typed.length), dictionary, model), dictionary, model, others)?.takeIf { it.sure }?.word
+        return fix(typed, isBanglishText(before.dropLast(typed.length), dictionary, model), dictionary, model, others)?.takeIf { it.sure }?.word
     }
 
     /** A better spelling; only a [sure] one is put in without asking. */
@@ -104,7 +113,11 @@ object WordSuggestions {
         }
         // A slip on one of the user's own words, e.g. "shuov" for "shuvo"; never turns a real English word into one
         val word = dictionary?.correct(typed) ?: if (dictionary?.isKnown(typed) != true) model?.closest(typed) else null
-        return word?.let { Fix(it, dictionary?.isSure(typed, it) != false) }
+        return word?.let {
+            // When Banglish is active, don't force lowercase words into different capitalized proper nouns (e.g. "ashle" -> "Ashley")
+            val isProperNounGuess = model?.packOn == true && it[0].isUpperCase() && typed[0].isLowerCase() && !it.equals(typed, ignoreCase = true)
+            Fix(it, !isProperNounGuess && dictionary?.isSure(typed, it) != false)
+        }
     }
 
     /** One of the user's own words that belongs to another language they picked. */

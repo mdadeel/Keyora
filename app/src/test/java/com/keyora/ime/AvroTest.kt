@@ -38,4 +38,13 @@ class AvroTest {
         m.record("আমি", "যাব")
         assertEquals(listOf("যাব"), m.next("আমি", 3))
     }
+
+    @Test fun joinsLettersTheWayBanglaDoes() {
+        val cases = mapOf(
+            "porikkha" to "পরিক্ষা", "ponjika" to "পঞ্জিকা", "onchol" to "অঞ্চল", "banchha" to "বাঞ্ছা",
+            "dia" to "দিয়া", "bhaia" to "ভাইয়া", "jua" to "জুয়া", "maa" to "মাআ"
+        )
+        assertEquals(cases, cases.mapValues { Avro.convert(it.key) })
+        assertTrue("আইনজিবি" in Avro.alternatives("ainjibi"))
+    }
 }

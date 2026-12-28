@@ -14,6 +14,10 @@ import android.speech.SpeechRecognizer
 class VoiceInput(private val context: Context, private val events: Events) {
 
     interface Events {
+        /** The microphone is on. */
+        fun onVoiceReady()
+        /** How loud the voice is, 0 to 1. */
+        fun onVoiceLevel(level: Float)
         /** What was heard so far; it may still change until [onVoiceEnd]. */
         fun onVoiceText(text: String)
         /** Listening is over. [error] is a SpeechRecognizer error, or 0. */
@@ -80,9 +84,14 @@ class VoiceInput(private val context: Context, private val events: Events) {
             end(0)
         }
         override fun onError(error: Int) = end(error)
-        override fun onReadyForSpeech(params: Bundle?) = Unit
+        override fun onReadyForSpeech(params: Bundle?) {
+            if (owner === recognizer) events.onVoiceReady()
+        }
         override fun onBeginningOfSpeech() = Unit
-        override fun onRmsChanged(rmsdB: Float) = Unit
+        override fun onRmsChanged(rmsdB: Float) {
+            // Speech services report about -2 (silence) to 10 dB
+            if (owner === recognizer) events.onVoiceLevel(((rmsdB + 2f) / 12f).coerceIn(0f, 1f))
+        }
         override fun onBufferReceived(buffer: ByteArray?) = Unit
         override fun onEndOfSpeech() = Unit
         override fun onEvent(eventType: Int, params: Bundle?) = Unit
@@ -97,6 +106,71 @@ class VoiceInput(private val context: Context, private val events: Events) {
             !context.packageManager.getApplicationInfo(GOOGLE_SPEECH, 0).enabled
         } catch (_: PackageManager.NameNotFoundException) {
             false
+        }
+
+        /** Not when it is spoken about: "a long period of time", "came to a full stop", "colon cancer". */
+        private fun mark(words: String) = Regex(
+            """(?i)(?<!\b(?:a|an|the|this|that|my|your|his|her|each|every|any|same|long|short|time|trial|grace|full|first|last|second|third) )""" +
+                """\b(?:$words)\b(?! (?:of|between|from|when|cancer)\b)"""
+        )
+
+        private val EN_PUNCT = listOf(
+            mark("""question\s+mark""") to "?",
+            mark("""exclamation\s+(?:mark|point)""") to "!",
+            mark("""full\s+stop""") to ".",
+            mark("period") to ".",
+            mark("comma") to ",",
+            mark("semicolon") to ";",
+            mark("colon") to ":",
+            Regex("""(?i)\bnew\s+line\b""") to "\n",
+            Regex("""(?i)\bnewline\b""") to "\n"
+        )
+
+        /** A whole word only: দাঁড়িয়ে holds দাঁড়ি and কমানো holds কমা. \b doesn't see Bangla vowel signs. */
+        private fun spoken(words: String) = Regex("""(?<![\p{L}\p{M}])(?:$words)(?![\p{L}\p{M}])""", RegexOption.IGNORE_CASE)
+
+        private val BN_PUNCT = listOf(
+            spoken("""প্রশ্নবোধক(?:\s+চিহ্ন)?""") to "?",
+            spoken("""বিস্ময়সূচক(?:\s+চিহ্ন)?""") to "!",
+            spoken("""দাঁ(?:ড়|ড়)ি|dari""") to "।",
+            spoken("""কমা""") to ",",
+            spoken("""নতুন\s+লাইন""") to "\n"
+        )
+
+        /**
+         * Turns spoken punctuation phrases into real , . ? ! । and newlines in real time,
+         * removes stray spaces before punctuation, and capitalizes after sentence ends (English).
+         */
+        fun formatTranscript(raw: String, bangla: Boolean = false, english: Boolean = !bangla): String {
+            var out = raw.trim()
+            if (out.isEmpty()) return ""
+            // "colon" and "period" are ordinary words in other languages
+            val rules = if (bangla) BN_PUNCT else if (english) EN_PUNCT else emptyList()
+            for ((pattern, mark) in rules) {
+                out = out.replace(pattern, mark)
+            }
+            out = out
+                .replace(Regex("""[ \t]+([,.?!;:।])"""), "$1")
+                .replace(Regex("""[ \t]*\n[ \t]*"""), "\n")
+                .replace(Regex("""[ \t]{2,}"""), " ")
+                .trim(' ')
+            if (!bangla) {
+                out = buildString(out.length) {
+                    var capNext = false
+                    for (c in out) {
+                        // Not inside "google.com"
+                        if (capNext && c.isLetter() && last().isWhitespace()) {
+                            append(c.uppercaseChar())
+                            capNext = false
+                        } else {
+                            append(c)
+                            if (c in ".?!\n") capNext = true
+                            else if (!c.isWhitespace()) capNext = false
+                        }
+                    }
+                }
+            }
+            return out
         }
     }
 }

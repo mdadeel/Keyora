@@ -1,8 +1,10 @@
 package com.keyora.ime.ui
 
 import android.content.Context
-import android.graphics.Typeface
+import android.content.res.ColorStateList
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.InsetDrawable
+import android.graphics.drawable.RippleDrawable
 import android.view.Gravity
 import android.view.View
 import android.view.animation.PathInterpolator
@@ -11,6 +13,7 @@ import android.widget.GridLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import androidx.core.graphics.ColorUtils
 import com.keyora.ime.ai.ByokAiClient
 import com.keyora.ime.data.ClipItem
 import com.keyora.ime.data.ClipboardVaultDb
@@ -45,6 +48,8 @@ interface DrawerActions {
     fun onClose()
     fun onVoiceInput()
     fun onSwitchLanguage(step: Int)
+    fun hasSelection(): Boolean
+    fun onHaptic()
 }
 
 /** Panels that open over the keyboard: tools, clipboard, emoji, text editing and Quiet AI. */
@@ -92,8 +97,9 @@ class KeyoraDrawerOverlay(
     private var currentDrawer: DrawerType? = null
     private var bottomClearPx = 0
     private var query = ""
-    private var editingSmartbar = false
-    private var editHintMessage: String? = null
+    private var tools: ToolsPanel? = null
+    /** Edit pad buttons that do nothing without a selection. */
+    private val needSelection = mutableListOf<View>()
 
     init {
         orientation = VERTICAL
@@ -108,7 +114,7 @@ class KeyoraDrawerOverlay(
         super.onMeasure(widthMeasureSpec, if (exact) heightMeasureSpec else MeasureSpec.makeMeasureSpec(0, MeasureSpec.EXACTLY))
     }
 
-    fun show(type: DrawerType, bottomPx: Int = bottomClearPx, query: String = "") {
+    fun show(type: DrawerType, bottomPx: Int = bottomClearPx, query: String = "", editBar: Boolean = false) {
         val opening = visibility != View.VISIBLE
         currentDrawer = type
         bottomClearPx = bottomPx
@@ -116,13 +122,16 @@ class KeyoraDrawerOverlay(
         if (query.isNotEmpty() && type == DrawerType.EMOJI) currentMediaTab = "emoji"
         kit = PanelKit(context, prefs.theme)
         removeAllViews()
+        val page = tools?.currentPage ?: 0
+        tools = null
         background = android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM, theme.bgColors)
-        setPadding(dp(10), dp(8), dp(10), bottomClearPx)
+        // Tools draws the toolbar where the keyboard has it, so it goes edge to edge
+        if (type == DrawerType.TOOLS) setPadding(0, 0, 0, bottomClearPx) else setPadding(dp(10), dp(8), dp(10), bottomClearPx)
         visibility = View.VISIBLE
         requestLayout()
 
         when (type) {
-            DrawerType.TOOLS -> buildTools()
+            DrawerType.TOOLS -> buildTools(page, editBar)
             DrawerType.VAULT -> buildVault()
             DrawerType.EMOJI -> buildEmoji()
             DrawerType.EDIT_PAD -> buildEditPad()
@@ -130,10 +139,12 @@ class KeyoraDrawerOverlay(
         }
         if (opening) {
             alpha = 0f
-            translationY = dpF(24f)
-            scaleX = 0.985f
-            scaleY = 0.985f
-            animate().alpha(1f).translationY(0f).scaleX(1f).scaleY(1f).setDuration(280).setInterpolator(PathInterpolator(0.2f, 0f, 0f, 1f)).start()
+            // The toolbar stays put while the tools fade in under it
+            val still = type == DrawerType.TOOLS
+            translationY = if (still) 0f else dpF(24f)
+            scaleX = if (still) 1f else 0.985f
+            scaleY = scaleX
+            animate().alpha(1f).translationY(0f).scaleX(1f).scaleY(1f).setDuration(if (type == DrawerType.TOOLS) 140 else 280).setInterpolator(PathInterpolator(0.2f, 0f, 0f, 1f)).start()
         }
     }
 
@@ -148,10 +159,30 @@ class KeyoraDrawerOverlay(
         }
     }
 
+    /** Opens the bar editor from the keyboard, with [id] already lifted under the finger. */
+    fun editBar(bottomPx: Int, id: String?, x: Float, y: Float) {
+        show(DrawerType.TOOLS, bottomPx, editBar = true)
+        if (id != null) tools?.beginDrag(id, x, y)
+    }
+
+    fun dragBar(x: Float, y: Float) { tools?.dragTo(x, y) }
+    fun dropBar(cancelled: Boolean) { tools?.endDrag(cancelled) }
+
+    /** Cut and Copy answer only while something is selected. */
+    fun refreshEditPad() {
+        if (currentDrawer != DrawerType.EDIT_PAD) return
+        val on = actions.hasSelection()
+        needSelection.forEach {
+            it.isEnabled = on
+            it.alpha = if (on) 1f else 0.38f
+        }
+    }
+
     fun hide() {
+        scope.coroutineContext.cancelChildren()
         currentDrawer = null
-        editingSmartbar = false
-        editHintMessage = null
+        needSelection.clear()
+        tools = null
         visibility = View.GONE
         removeAllViews()
     }
@@ -160,286 +191,99 @@ class KeyoraDrawerOverlay(
         LinearLayout(context).apply {
             orientation = HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(4), 0, 0, dp(8))
+            setPadding(dp(4), 0, 0, dp(2))
             addView(kit.text(title, 17f, weight = 700), LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
             val close = kit.icon("keyboard", "Back to keyboard") { actions.onClose() }
             (trailing.toList() + close).forEach { v ->
-                addView(v, LayoutParams(if (v is TextView) LayoutParams.WRAP_CONTENT else dp(42), dp(36)).apply { leftMargin = dp(6) })
+                // Looks 36dp tall but answers over the full 48dp
+                val side = v.paddingLeft
+                v.background = InsetDrawable(v.background, dp(3), dp(6), dp(3), dp(6))
+                v.setPadding(side + dp(3), 0, side + dp(3), 0)
+                addView(v, LayoutParams(if (v is TextView) LayoutParams.WRAP_CONTENT else dp(48), dp(48)))
             }
+        }
+
+    /** The tile every panel uses: the icon first, its name small underneath. */
+    private fun iconTile(id: String, label: String, fg: Int = theme.keyText, fill: Int = theme.keyBg, stroke: Int = theme.divider, onClick: () -> Unit): FrameLayout =
+        FrameLayout(context).apply {
+            background = RippleDrawable(ColorStateList.valueOf(theme.keyActive), rounded(fill, 10f, stroke), rounded(-1, 10f))
+            contentDescription = label
+            addView(LinearLayout(context).apply {
+                orientation = VERTICAL
+                gravity = Gravity.CENTER
+                importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+                addView(KeyoraIcons.ToolIconView(context, id, fg), LayoutParams(dp(20), dp(20)).apply { bottomMargin = dp(3) })
+                addView(kit.text(label, 10f, ColorUtils.setAlphaComponent(fg, 200)).apply {
+                    maxLines = 1
+                    gravity = Gravity.CENTER
+                })
+            }, FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
+            setOnClickListener { onClick() }
         }
 
     private fun cardBtn(label: String, textSizeSp: Float = 13f, onClick: () -> Unit): TextView =
         kit.button(label, textSizeSp, onClick = onClick).apply { setPadding(dp(6), dp(14), dp(6), dp(14)) }
 
-    // ===== 1. Quick Tools (compact icon + text tiles, Gboard-style Smartbar editor) =====
-    private fun buildTools() {
-        val pinned = prefs.smartbarPinned
-        val editBtn = kit.button(if (editingSmartbar) "Done" else "Edit bar", active = editingSmartbar) {
-            editingSmartbar = !editingSmartbar
-            editHintMessage = null
-            show(DrawerType.TOOLS)
+    // ===== 1. Tools =====
+    private fun buildTools(page: Int, editing: Boolean) {
+        // This view isn't laid out yet the first time; the keyboard under it is
+        val area = parent as View
+        tools = ToolsPanel(kit, prefs, actions, area.width, area.height - bottomClearPx, page, editing, ::runTool).also {
+            addView(it, LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f))
         }
-        addView(header(if (editingSmartbar) "Edit bar  ${pinned.size}/${KeyoraPrefs.MAX_SMARTBAR_PINNED}" else "Tools", editBtn))
+    }
 
-        // Live preview strip of currently pinned Smartbar icons when editing
-        if (editingSmartbar) {
-            val strip = LinearLayout(context).apply {
-                orientation = HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-                background = rounded(theme.keyFnBg, 10f, theme.divider)
-                setPadding(dp(8), dp(5), dp(8), dp(5))
-                layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
-                    bottomMargin = dp(6)
-                }
+    private fun runTool(id: String) {
+        when (id) {
+            "vault" -> show(DrawerType.VAULT)
+            "ctrl" -> {
+                actions.onActivateCtrl()
+                actions.onClose()
             }
-            // Locked Tools icon chip
-            strip.addView(FrameLayout(context).apply {
-                background = rounded(theme.keyBg, 7f, theme.divider)
-                layoutParams = LayoutParams(dp(30), dp(26)).apply { rightMargin = dp(5) }
-                alpha = 0.65f
-                addView(KeyoraIcons.ToolIconView(context, "tools", theme.keyText).apply {
-                    layoutParams = FrameLayout.LayoutParams(dp(16), dp(16), Gravity.CENTER)
-                })
-            })
-            if (pinned.isEmpty()) {
-                strip.addView(TextView(context).apply {
-                    text = "Tap any tool below to pin it"
-                    textSize = 10.5f
-                    setTextColor(theme.keySub)
-                    layoutParams = LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f).apply { leftMargin = dp(4) }
-                })
-            } else {
-                pinned.forEach { id ->
-                    strip.addView(FrameLayout(context).apply {
-                        background = rounded(theme.keyBg, 7f, theme.accent)
-                        layoutParams = LayoutParams(dp(42), dp(28)).apply { rightMargin = dp(6) }
-                        addView(KeyoraIcons.ToolIconView(context, id, theme.keyText).apply {
-                            layoutParams = FrameLayout.LayoutParams(dp(14), dp(14), Gravity.CENTER_VERTICAL or Gravity.START).apply {
-                                marginStart = dp(7)
-                            }
-                        })
-                        addView(TextView(context).apply {
-                            text = "×"
-                            textSize = 9.5f
-                            gravity = Gravity.CENTER
-                            setTextColor(theme.accentFg)
-                            background = rounded(theme.accent, 99f)
-                            layoutParams = FrameLayout.LayoutParams(dp(13), dp(13), Gravity.CENTER_VERTICAL or Gravity.END).apply {
-                                marginEnd = dp(4)
-                            }
-                        })
-                        setOnClickListener {
-                            prefs.toggleSmartbarItem(id)
-                            editHintMessage = null
-                            actions.onAppearanceChanged()
-                            show(DrawerType.TOOLS)
-                        }
-                    })
-                }
+            "ai" -> show(DrawerType.AI)
+            "voice" -> {
+                actions.onClose()
+                actions.onVoiceInput()
             }
-            addView(strip)
-
-            editHintMessage?.let { msg ->
-                addView(TextView(context).apply {
-                    text = msg
-                    textSize = 10f
-                    setTextColor(theme.accent)
-                    setPadding(dp(2), 0, dp(2), dp(4))
-                })
+            "avro" -> {
+                actions.onClose()
+                actions.onSwitchLanguage(1)
+            }
+            "edit_pad" -> show(DrawerType.EDIT_PAD)
+            "emoji" -> show(DrawerType.EMOJI)
+            "adjust" -> {
+                actions.onAdjust()
+                actions.onClose()
+            }
+            "num_row" -> {
+                prefs.showNumberRow = !prefs.showNumberRow
+                actions.onAppearanceChanged()
+                show(DrawerType.TOOLS)
+            }
+            "theme" -> {
+                prefs.themeId = KeyoraThemes.next(prefs.themeId)
+                actions.onAppearanceChanged()
+                show(DrawerType.TOOLS)
+            }
+            "hints" -> {
+                prefs.showShortcutHints = !prefs.showShortcutHints
+                actions.onAppearanceChanged()
+                show(DrawerType.TOOLS)
+            }
+            "undo" -> {
+                actions.onShortcut("undo")
+                actions.onClose()
+            }
+            "incog" -> {
+                prefs.incognito = !prefs.incognito
+                actions.onAppearanceChanged()
+                show(DrawerType.TOOLS)
+            }
+            "settings" -> {
+                actions.onClose()
+                actions.onOpenSettings("home")
             }
         }
-
-        val scroll = ScrollView(context).apply {
-            isVerticalScrollBarEnabled = false
-            layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f)
-        }
-        val grid = GridLayout(context).apply {
-            columnCount = 4
-            layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT)
-        }
-
-        fun handleToolAction(id: String) {
-            when (id) {
-                "vault" -> show(DrawerType.VAULT)
-                "ctrl" -> {
-                    actions.onActivateCtrl()
-                    actions.onClose()
-                }
-                "ai" -> show(DrawerType.AI)
-                "voice" -> {
-                    actions.onClose()
-                    actions.onVoiceInput()
-                }
-                "avro" -> {
-                    actions.onClose()
-                    actions.onSwitchLanguage(1)
-                }
-                "edit_pad" -> show(DrawerType.EDIT_PAD)
-                "emoji" -> show(DrawerType.EMOJI)
-                "adjust" -> {
-                    actions.onAdjust()
-                    actions.onClose()
-                }
-                "num_row" -> {
-                    prefs.showNumberRow = !prefs.showNumberRow
-                    actions.onAppearanceChanged()
-                    show(DrawerType.TOOLS)
-                }
-                "theme" -> {
-                    prefs.themeId = KeyoraThemes.next(prefs.themeId)
-                    actions.onAppearanceChanged()
-                    show(DrawerType.TOOLS)
-                }
-                "hints" -> {
-                    prefs.showShortcutHints = !prefs.showShortcutHints
-                    actions.onAppearanceChanged()
-                    show(DrawerType.TOOLS)
-                }
-                "undo" -> {
-                    actions.onShortcut("undo")
-                    actions.onClose()
-                }
-                "incog" -> {
-                    prefs.incognito = !prefs.incognito
-                    actions.onAppearanceChanged()
-                    show(DrawerType.TOOLS)
-                }
-                "settings" -> {
-                    actions.onClose()
-                    actions.onOpenSettings("home")
-                }
-            }
-        }
-
-        KeyoraIcons.PINNABLE_TOOLS.forEach { tool ->
-            val isPinned = tool.id in pinned
-            val isActive = !editingSmartbar && when (tool.id) {
-                "num_row" -> prefs.showNumberRow
-                "hints" -> prefs.showShortcutHints
-                "incog" -> prefs.incognito
-                "avro" -> prefs.avro
-                else -> false
-            }
-            val fg = if (isActive) theme.accentFg else theme.keyText
-            val bgFill = if (isActive) theme.accent else theme.keyBg
-            val stroke = when {
-                editingSmartbar && isPinned -> theme.accent
-                isActive -> 0
-                else -> theme.divider
-            }
-
-            val tile = FrameLayout(context).apply {
-                background = rounded(bgFill, 10f, stroke)
-                val lp = GridLayout.LayoutParams().apply {
-                    width = 0
-                    height = dp(50)
-                    columnSpec = GridLayout.spec(GridLayout.UNDEFINED, 1f)
-                    setMargins(dp(3), dp(3), dp(3), dp(3))
-                }
-                layoutParams = lp
-
-                val inner = LinearLayout(context).apply {
-                    orientation = VERTICAL
-                    gravity = Gravity.CENTER
-                    layoutParams = FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT)
-                    addView(KeyoraIcons.ToolIconView(context, tool.id, fg).apply {
-                        layoutParams = LayoutParams(dp(18), dp(18)).apply { bottomMargin = dp(2) }
-                    })
-                    addView(TextView(context).apply {
-                        text = tool.label
-                        textSize = 9.8f
-                        maxLines = 1
-                        gravity = Gravity.CENTER
-                        typeface = KeyoraType.of(context, 600)
-                        setTextColor(fg)
-                    })
-                }
-                addView(inner)
-
-                if (editingSmartbar) {
-                    addView(TextView(context).apply {
-                        text = if (isPinned) "−" else "+"
-                        textSize = 10f
-                        gravity = Gravity.CENTER
-                        typeface = Typeface.DEFAULT_BOLD
-                        setTextColor(if (isPinned) theme.accentFg else theme.keyText)
-                        background = rounded(if (isPinned) theme.accent else theme.keyFnBg, 99f)
-                        layoutParams = FrameLayout.LayoutParams(dp(15), dp(15), Gravity.TOP or Gravity.END).apply {
-                            topMargin = dp(3)
-                            marginEnd = dp(3)
-                        }
-                    })
-                } else if (isPinned) {
-                    addView(View(context).apply {
-                        background = rounded(if (isActive) theme.accentFg else theme.accent, 99f)
-                        alpha = 0.85f
-                        layoutParams = FrameLayout.LayoutParams(dp(5), dp(5), Gravity.TOP or Gravity.END).apply {
-                            topMargin = dp(5)
-                            marginEnd = dp(5)
-                        }
-                    })
-                }
-
-                setOnClickListener {
-                    if (editingSmartbar) {
-                        val ok = prefs.toggleSmartbarItem(tool.id)
-                        editHintMessage = if (ok) null else "Max ${KeyoraPrefs.MAX_SMARTBAR_PINNED} buttons pinned — remove one first"
-                        actions.onAppearanceChanged()
-                        show(DrawerType.TOOLS)
-                    } else {
-                        handleToolAction(tool.id)
-                    }
-                }
-                setOnLongClickListener {
-                    if (!editingSmartbar) {
-                        editingSmartbar = true
-                        editHintMessage = null
-                        show(DrawerType.TOOLS)
-                        true
-                    } else {
-                        false
-                    }
-                }
-            }
-            grid.addView(tile)
-        }
-
-        // 12th slot: quick Reset bar button while editing
-        if (editingSmartbar) {
-            val resetTile = LinearLayout(context).apply {
-                orientation = VERTICAL
-                gravity = Gravity.CENTER
-                background = rounded(theme.keyFnBg, 10f, theme.divider)
-                layoutParams = GridLayout.LayoutParams().apply {
-                    width = 0
-                    height = dp(50)
-                    columnSpec = GridLayout.spec(GridLayout.UNDEFINED, 1f)
-                    setMargins(dp(3), dp(3), dp(3), dp(3))
-                }
-                addView(TextView(context).apply {
-                    text = "↺"
-                    textSize = 14f
-                    gravity = Gravity.CENTER
-                    setTextColor(theme.keyText)
-                })
-                addView(TextView(context).apply {
-                    text = "Reset"
-                    textSize = 9.8f
-                    gravity = Gravity.CENTER
-                    setTextColor(theme.keyText)
-                })
-                setOnClickListener {
-                    prefs.resetSmartbarDefaults()
-                    editHintMessage = null
-                    actions.onAppearanceChanged()
-                    show(DrawerType.TOOLS)
-                }
-            }
-            grid.addView(resetTile)
-        }
-
-        scroll.addView(grid)
-        addView(scroll)
     }
 
     // ===== 2. Clipboard =====
@@ -528,32 +372,25 @@ class KeyoraDrawerOverlay(
         cell(kit.icon("backspace", "Delete") { actions.onBackspace() }, 0.9f)
     }
 
-    // ===== 4. Precision Editing Pad =====
+    // ===== 4. Text editing =====
     private fun buildEditPad() {
-        addView(header("Edit"))
-        val grid = GridLayout(context).apply {
-            columnCount = 2
-            layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f)
-        }
-        val btns = listOf(
-            "Select all" to { actions.onShortcut("selectall") },
-            "Undo" to { actions.onShortcut("undo") },
-            "Copy" to { actions.onShortcut("copy") },
-            "Cut" to { actions.onShortcut("cut") },
-            "Paste" to { actions.onShortcut("paste") },
-            "Delete word" to { actions.onDeleteWord() },
-            "‹ Left" to { actions.onMoveCursor(-1) },
-            "Right ›" to { actions.onMoveCursor(1) }
+        addView(header("Edit", kit.icon("vault", "Clipboard") { show(DrawerType.VAULT) }))
+        fun shortcut(id: String, label: String) = iconTile(id, label) { actions.onShortcut(id) }
+        needSelection.clear()
+        // One group per row: selection and clipboard, moving, moving by words, undoing and deleting
+        val tiles = listOf(
+            shortcut("selectall", "Select all"), shortcut("cut", "Cut").also { needSelection += it }, shortcut("copy", "Copy").also { needSelection += it }, shortcut("paste", "Paste"),
+            shortcut("home", "Line start"), iconTile("prev", "Left") { actions.onMoveCursor(-1) }, iconTile("next", "Right") { actions.onMoveCursor(1) }, shortcut("end", "Line end"),
+            shortcut("word_left", "Word left"), shortcut("selectword", "Select word"), shortcut("delete_word", "Delete word"), shortcut("word_right", "Word right"),
+            shortcut("undo", "Undo"), shortcut("redo", "Redo"), shortcut("delete_line", "Delete line"), iconTile("backspace", "Delete") { actions.onBackspace() }
         )
-        btns.forEach { (label, fn) ->
-            val lp = GridLayout.LayoutParams().apply {
-                width = 0
-                columnSpec = GridLayout.spec(GridLayout.UNDEFINED, 1f)
-                setMargins(dp(4), dp(4), dp(4), dp(4))
-            }
-            grid.addView(cardBtn(label, 13f, onClick = fn).apply { layoutParams = lp })
+        // Sideways there is width to spare and no height
+        tiles.chunked(if (resources.configuration.screenHeightDp < 480) 8 else 4).forEach { row ->
+            addView(LinearLayout(context).apply {
+                row.forEach { addView(it, LayoutParams(0, LayoutParams.MATCH_PARENT, 1f).apply { setMargins(dp(3), dp(3), dp(3), dp(3)) }) }
+            }, LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f))
         }
-        addView(grid)
+        refreshEditPad()
     }
 
     // ===== 5. Quiet AI (BYOK Direct) =====

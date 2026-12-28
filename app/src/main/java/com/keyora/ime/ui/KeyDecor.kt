@@ -218,8 +218,8 @@ class KeyDecor(private val density: Float) {
         }
     }
 
-    /** Up to three small charms on key corners, all one size, clear of the letters and any top-right [hinted] digits. */
-    fun stickers(canvas: Canvas, kind: String?, keys: List<RectF>, hinted: List<Boolean>) {
+    /** Up to three small charms on key corners, all one size, clear of the letters, in the top corner each key leaves free: 1 right, -1 left, 0 neither. */
+    fun stickers(canvas: Canvas, kind: String?, keys: List<RectF>, freeCorners: List<Int>) {
         val charms = CHARMS[kind] ?: return
         if (keys.size < 20) return
         val r = dp(4.4f)
@@ -227,7 +227,7 @@ class KeyDecor(private val density: Float) {
             val key = keys.getOrNull(i) ?: continue
             paint.style = Paint.Style.FILL
             paint.shader = null
-            val x = if (hinted[i]) key.left + dp(6f) else key.right - dp(6f)
+            val x = when (freeCorners[i]) { 1 -> key.right - dp(6f); -1 -> key.left + dp(6f); else -> continue }
             charm(canvas, what, x, key.top + dp(6f), r)
         }
     }

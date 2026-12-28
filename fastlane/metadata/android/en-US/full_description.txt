@@ -1,10 +1,10 @@
 Keyora is a free and open-source keyboard for more than 30 languages. It works offline, has no ads and doesn't track you.
 
 <b>Your languages, and only yours</b>
-Spanish, French, German, Italian, Portuguese, Dutch, Polish, Turkish, Indonesian, Malay, Swedish, Danish, Norwegian, Finnish, Czech, Romanian, Hungarian, Croatian, বাংলা and more. Add the ones you use; each word list is downloaded once, then works offline. Hold the space bar and swipe to switch. Added languages are in beta.
+Spanish, French, German, Italian, Portuguese, Dutch, Polish, Turkish, Indonesian, Malay, Swedish, Danish, Norwegian, Finnish, Czech, Romanian, Hungarian, Croatian, বাংলা and more. Add the ones you use; each word list is downloaded once, then works offline. Hold the space bar and slide to one to switch. Added languages are in beta.
 
 <b>বাংলা and Banglish</b>
-Avro phonetic: type "ami", get আমি. Or use Probhat, with Bangla letters on the keys. Type Banglish like "ami kal ashbo" and Keyora leaves it alone.
+Banglish (Avro): type "ami", get আমি. বাংলা (Probhat): Bangla letters on the keys. Type "ami kal ashbo" on the English keyboard and Keyora leaves it alone.
 
 <b>Typing</b>
 • Swipe typing in every language typed with Latin letters

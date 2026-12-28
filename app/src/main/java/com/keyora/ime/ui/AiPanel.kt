@@ -8,6 +8,7 @@ import android.widget.LinearLayout.LayoutParams
 import android.widget.ScrollView
 import android.widget.TextView
 import com.keyora.ime.ai.ByokAiClient
+import com.keyora.ime.voice.ReadAloud
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
@@ -30,7 +31,7 @@ class AiPanel(
     private var style = -1
     private fun dp(v: Int) = kit.dp(v)
 
-    private val chips = STYLES.mapIndexed { i, (label, _) -> kit.button(label, 12f) { rewrite(i) } }
+    private val chips = STYLES.mapIndexed { i, s -> kit.button(s.label, 12f) { rewrite(i) }.also { kit.lead(it, s.icon) } }
     private val words = kit.text("", 13f, weight = 400).apply {
         // Bangla vowel signs need the room above and below
         includeFontPadding = true
@@ -51,9 +52,11 @@ class AiPanel(
         maxLines = 2
         setPadding(0, dp(3), 0, 0)
     }
-    private val again = kit.button("Try again", 12f) { rewrite(style) }
-    private val copy: TextView = kit.button("Copy", 12f) { copyResult() }
-    private val replace = kit.button("Replace", 12f, active = true) { replaceText() }
+    private val listen = kit.button("Listen", 12f) { toggleListen() }.also { kit.lead(it, "sound") }
+    private val again = kit.button("Try again", 12f) { rewrite(style) }.also { kit.lead(it, "reset") }
+    private val copy: TextView = kit.button("Copy", 12f) { copyResult() }.also { kit.lead(it, "copy") }
+    private val replace = kit.button("Replace", 12f, active = true) { replaceText() }.also { kit.lead(it, "done", kit.theme.accentFg) }
+    private var reader: ReadAloud? = null
 
     init {
         orientation = VERTICAL
@@ -72,7 +75,7 @@ class AiPanel(
                 addView(status)
                 addView(note)
             }, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f).apply { leftMargin = dp(4) })
-            listOf(again, copy, replace).forEach { addView(it, LayoutParams(LayoutParams.WRAP_CONTENT, dp(34)).apply { leftMargin = dp(6) }) }
+            listOf(listen, again, copy, replace).forEach { addView(it, LayoutParams(LayoutParams.WRAP_CONTENT, dp(34)).apply { leftMargin = dp(6) }) }
         }, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(4) })
         keyButton.visibility = if (ai.isConfigured) View.GONE else View.VISIBLE
         showTarget(when {
@@ -80,6 +83,33 @@ class AiPanel(
             target.isBlank() -> NO_TEXT
             else -> "Pick a style"
         })
+    }
+
+    private fun toggleListen() {
+        val current = reader
+        if (current?.speaking == true) {
+            current.stop()
+            return
+        }
+        val text = words.text.toString()
+        if (text.isBlank()) return
+        val r = current ?: ReadAloud(context) { speaking, error ->
+            post {
+                listen.text = if (speaking) "Stop" else "Listen"
+                kit.lead(listen, if (speaking) "stop" else "sound")
+                if (error != null) status.text = error
+            }
+        }.also { reader = it }
+        listen.text = "Stop"
+        kit.lead(listen, "stop")
+        val lang = if (text.any { it in '\u0980'..'\u09FF' }) "bn-BD" else "en-US"
+        r.speak(text, lang)
+    }
+
+    override fun onDetachedFromWindow() {
+        reader?.release()
+        reader = null
+        super.onDetachedFromWindow()
     }
 
     private fun showTarget(message: String) {
@@ -91,6 +121,7 @@ class AiPanel(
         words.text = text
         scroller.scrollTo(0, 0)
         status.text = message
+        listen.visibility = if (text.isBlank()) View.GONE else View.VISIBLE
         val done = if (result.isEmpty()) View.GONE else View.VISIBLE
         again.visibility = done
         copy.visibility = done
@@ -104,7 +135,9 @@ class AiPanel(
         chips.forEachIndexed { i, chip ->
             val on = i == index
             chip.isSelected = on
-            chip.setTextColor(if (on) kit.theme.accentFg else kit.theme.keyText)
+            val ink = if (on) kit.theme.accentFg else kit.theme.keyText
+            chip.setTextColor(ink)
+            kit.lead(chip, STYLES[i].icon, ink)
             chip.background = kit.pressable(if (on) kit.theme.accent else kit.theme.keyBg, 11)
         }
     }
@@ -125,7 +158,7 @@ class AiPanel(
         showTarget("Rewriting…")
         chips.forEach { it.isEnabled = false }
         scope.launch {
-            ai.rewrite(target, STYLES[index].second).onSuccess {
+            ai.rewrite(target, STYLES[index].prompt).onSuccess {
                 result = it
                 show(it, if (it.isEmpty()) "Nothing came back. Try another style." else "")
             }.onFailure {
@@ -155,15 +188,18 @@ class AiPanel(
         actions.onClose()
     }
 
+    private class Style(val icon: String, val label: String, val prompt: String)
+
     private companion object {
         const val NO_TEXT = "Type or select some text first."
         val STYLES = listOf(
-            "Fix grammar" to "Fix grammar, spelling, and punctuation only.",
-            "Shorten" to "Make this concise and clear.",
-            "Professional" to "Rewrite in a polite, professional tone.",
-            "Casual" to "Rewrite in a warm, casual tone.",
-            "To Bangla" to "Translate naturally to Bangla.",
-            "Bullets" to "Summarize as short bullet points."
+            Style("done", "Fix grammar", "Fix grammar, spelling, and punctuation only."),
+            Style("shorten", "Shorten", "Make this concise and clear."),
+            Style("expand", "Expand", "Add a little more detail without inventing facts. Keep the tone."),
+            Style("work", "Professional", "Rewrite in a polite, professional tone."),
+            Style("chat", "Casual", "Rewrite in a warm, casual tone."),
+            Style("avro", "To Bangla", "Translate naturally to Bangla."),
+            Style("list", "Bullets", "Summarize as short bullet points.")
         )
     }
 }

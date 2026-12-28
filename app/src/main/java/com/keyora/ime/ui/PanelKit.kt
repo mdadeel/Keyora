@@ -44,9 +44,16 @@ class PanelKit(val context: Context, val theme: KeyoraTheme) {
             setOnClickListener { onClick() }
         }
 
-    fun icon(id: String, spoken: String, onClick: () -> Unit): View = KeyoraIcons.ToolIconView(context, id, theme.keyText).apply {
+    /** Puts the icon [id] before a button's label. */
+    fun lead(button: TextView, id: String, color: Int = theme.keyText) {
+        val side = dp(15)
+        button.setCompoundDrawablesRelative(KeyoraIcons.IconDrawable(id, density, color).apply { setBounds(0, 0, side, side) }, null, null, null)
+        button.compoundDrawablePadding = dp(5)
+    }
+
+    fun icon(id: String, spoken: String, active: Boolean = false, onClick: () -> Unit): View = KeyoraIcons.ToolIconView(context, id, if (active) theme.accentFg else theme.keyText).apply {
         contentDescription = spoken
-        background = pressable(theme.keyFnBg, 11)
+        background = pressable(if (active) theme.accent else theme.keyFnBg, 11)
         setOnClickListener { onClick() }
     }
 }

@@ -5,6 +5,9 @@ import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
+import android.graphics.ColorFilter
+import android.graphics.PixelFormat
+import android.graphics.drawable.Drawable
 import android.view.View
 
 /**
@@ -57,7 +60,146 @@ object KeyoraIcons {
             line(x2, y2, x2 - ux + uy, y2 - uy - ux)
         }
 
+        /** Straight line; points are in units of [r] from the centre. */
+        fun line(x1: Float, y1: Float, x2: Float, y2: Float) = canvas.drawLine(cx + x1 * r, cy + y1 * r, cx + x2 * r, cy + y2 * r, strokePaint)
+        /** "<" at [x] when [side] is -1, ">" when it is 1. */
+        fun chevron(x: Float, side: Float) {
+            line(x - side * 0.28f, -0.6f, x + side * 0.28f, 0f)
+            line(x + side * 0.28f, 0f, x - side * 0.28f, 0.6f)
+        }
+        fun clipboard() {
+            canvas.drawRoundRect(cx - r * 0.78f, cy - r * 0.72f, cx + r * 0.78f, cy + r * 0.98f, dp(2.5f), dp(2.5f), strokePaint)
+            canvas.drawRoundRect(cx - r * 0.36f, cy - r * 1.0f, cx + r * 0.36f, cy - r * 0.48f, dp(1.5f), dp(1.5f), fillPaint)
+        }
+
         when (id) {
+            "close" -> {
+                line(-0.62f, -0.62f, 0.62f, 0.62f)
+                line(-0.62f, 0.62f, 0.62f, -0.62f)
+            }
+            "add" -> {
+                line(-0.7f, 0f, 0.7f, 0f)
+                line(0f, -0.7f, 0f, 0.7f)
+            }
+            "pencil" -> {
+                canvas.drawPath(Path().apply {
+                    moveTo(cx - r * 0.9f, cy + r * 0.9f)
+                    lineTo(cx - r * 0.78f, cy + r * 0.3f)
+                    lineTo(cx + r * 0.42f, cy - r * 0.9f)
+                    lineTo(cx + r * 0.9f, cy - r * 0.42f)
+                    lineTo(cx - r * 0.3f, cy + r * 0.78f)
+                    close()
+                }, strokePaint)
+                line(0.12f, -0.6f, 0.6f, -0.12f)
+            }
+            "stop" -> canvas.drawRoundRect(cx - r * 0.6f, cy - r * 0.6f, cx + r * 0.6f, cy + r * 0.6f, dp(2f), dp(2f), fillPaint)
+            "download" -> {
+                arrow(0f, -0.9f, 0f, 0.4f)
+                line(-0.75f, 0.9f, 0.75f, 0.9f)
+            }
+            "trash" -> {
+                line(-0.85f, -0.58f, 0.85f, -0.58f)
+                line(-0.3f, -0.92f, 0.3f, -0.92f)
+                canvas.drawPath(Path().apply {
+                    moveTo(cx - r * 0.62f, cy - r * 0.58f)
+                    lineTo(cx - r * 0.5f, cy + r * 0.92f)
+                    lineTo(cx + r * 0.5f, cy + r * 0.92f)
+                    lineTo(cx + r * 0.62f, cy - r * 0.58f)
+                }, strokePaint)
+            }
+            "pin", "unpin" -> {
+                line(-0.5f, -0.9f, 0.5f, -0.9f)
+                canvas.drawPath(Path().apply {
+                    moveTo(cx - r * 0.32f, cy - r * 0.9f)
+                    lineTo(cx - r * 0.32f, cy - r * 0.2f)
+                    lineTo(cx - r * 0.68f, cy + r * 0.22f)
+                    lineTo(cx + r * 0.68f, cy + r * 0.22f)
+                    lineTo(cx + r * 0.32f, cy - r * 0.2f)
+                    lineTo(cx + r * 0.32f, cy - r * 0.9f)
+                }, strokePaint)
+                line(0f, 0.22f, 0f, 0.98f)
+                if (id == "unpin") line(-0.95f, -0.85f, 0.95f, 0.95f)
+            }
+            // Text editing
+            "prev" -> chevron(0f, -1f)
+            "next" -> chevron(0f, 1f)
+            "word_left" -> { chevron(-0.35f, -1f); chevron(0.4f, -1f) }
+            "word_right" -> { chevron(-0.4f, 1f); chevron(0.35f, 1f) }
+            "home" -> {
+                line(-0.95f, -0.75f, -0.95f, 0.75f)
+                arrow(0.95f, 0f, -0.55f, 0f)
+            }
+            "end" -> {
+                line(0.95f, -0.75f, 0.95f, 0.75f)
+                arrow(-0.95f, 0f, 0.55f, 0f)
+            }
+            "selectall" -> {
+                for (sx in floatArrayOf(-1f, 1f)) for (sy in floatArrayOf(-1f, 1f)) {
+                    line(sx * 0.95f, sy * 0.95f, sx * 0.45f, sy * 0.95f)
+                    line(sx * 0.95f, sy * 0.95f, sx * 0.95f, sy * 0.45f)
+                }
+                canvas.drawRoundRect(cx - r * 0.48f, cy - r * 0.48f, cx + r * 0.48f, cy + r * 0.48f, dp(1.5f), dp(1.5f), fillPaint)
+            }
+            "selectword" -> {
+                for (side in floatArrayOf(-1f, 1f)) {
+                    line(side * 0.95f, -0.85f, side * 0.95f, 0.85f)
+                    line(side * 0.95f, -0.85f, side * 0.65f, -0.85f)
+                    line(side * 0.95f, 0.85f, side * 0.65f, 0.85f)
+                }
+                canvas.drawRoundRect(cx - r * 0.58f, cy - r * 0.26f, cx + r * 0.58f, cy + r * 0.26f, dp(1.5f), dp(1.5f), fillPaint)
+            }
+            "cut" -> {
+                for (side in floatArrayOf(-1f, 1f)) {
+                    canvas.drawCircle(cx + side * r * 0.52f, cy + r * 0.62f, r * 0.32f, strokePaint)
+                    line(side * 0.33f, 0.36f, side * -0.58f, -0.95f)
+                }
+            }
+            "copy" -> {
+                canvas.drawRoundRect(cx - r * 0.55f, cy - r * 0.55f, cx + r * 0.85f, cy + r * 0.9f, dp(2.5f), dp(2.5f), strokePaint)
+                canvas.drawPath(Path().apply {
+                    moveTo(cx - r * 0.85f, cy + r * 0.45f)
+                    lineTo(cx - r * 0.85f, cy - r * 0.7f)
+                    quadTo(cx - r * 0.85f, cy - r * 0.9f, cx - r * 0.65f, cy - r * 0.9f)
+                    lineTo(cx + r * 0.45f, cy - r * 0.9f)
+                }, strokePaint)
+            }
+            "paste" -> {
+                clipboard()
+                arrow(0f, -0.25f, 0f, 0.68f)
+            }
+            "delete_word" -> {
+                line(-0.95f, 0.8f, 0.95f, 0.8f)
+                line(-0.42f, -0.75f, 0.42f, 0.2f)
+                line(-0.42f, 0.2f, 0.42f, -0.75f)
+            }
+            "delete_line" -> {
+                line(-0.95f, -0.8f, 0.95f, -0.8f)
+                line(-0.95f, 0.8f, 0.95f, 0.8f)
+                line(-0.95f, 0f, -0.05f, 0f)
+                line(0.35f, -0.3f, 0.95f, 0.3f)
+                line(0.35f, 0.3f, 0.95f, -0.3f)
+            }
+            // Quiet AI
+            "shorten" -> {
+                line(-0.95f, -0.45f, 0.95f, -0.45f)
+                line(-0.95f, 0.45f, 0.05f, 0.45f)
+            }
+            "expand" -> for (y in floatArrayOf(-0.8f, 0f, 0.8f)) line(-0.95f, y, 0.95f, y)
+            "work" -> {
+                canvas.drawRoundRect(cx - r * 0.98f, cy - r * 0.5f, cx + r * 0.98f, cy + r * 0.85f, dp(2.5f), dp(2.5f), strokePaint)
+                canvas.drawRoundRect(cx - r * 0.38f, cy - r * 0.9f, cx + r * 0.38f, cy - r * 0.5f, dp(1.5f), dp(1.5f), strokePaint)
+                line(-0.98f, 0.12f, 0.98f, 0.12f)
+            }
+            "chat" -> canvas.drawPath(Path().apply {
+                addRoundRect(cx - r * 0.98f, cy - r * 0.85f, cx + r * 0.98f, cy + r * 0.5f, dp(3.5f), dp(3.5f), Path.Direction.CW)
+                moveTo(cx - r * 0.45f, cy + r * 0.5f)
+                lineTo(cx - r * 0.45f, cy + r * 0.98f)
+                lineTo(cx + r * 0.05f, cy + r * 0.5f)
+            }, strokePaint)
+            "list" -> for (y in floatArrayOf(-0.7f, 0f, 0.7f)) {
+                canvas.drawCircle(cx - r * 0.85f, cy + y * r, dp(1.2f), fillPaint)
+                line(-0.4f, y, 0.95f, y)
+            }
             // Adjust mode
             "lower" -> {
                 arrow(0f, -0.95f, 0f, 0.5f)
@@ -148,14 +290,9 @@ object KeyoraIcons {
                 canvas.drawCircle(cx + g + s / 2f, cy + g + s / 2f, s / 2.1f, fillPaint)
             }
             "vault" -> {
-                canvas.drawRoundRect(cx - r * 0.55f, cy - r * 0.55f, cx + r * 0.85f, cy + r * 0.9f, dp(2.5f), dp(2.5f), strokePaint)
-                val back = Path().apply {
-                    moveTo(cx - r * 0.85f, cy + r * 0.45f)
-                    lineTo(cx - r * 0.85f, cy - r * 0.7f)
-                    quadTo(cx - r * 0.85f, cy - r * 0.9f, cx - r * 0.65f, cy - r * 0.9f)
-                    lineTo(cx + r * 0.45f, cy - r * 0.9f)
-                }
-                canvas.drawPath(back, strokePaint)
+                clipboard()
+                line(-0.36f, 0.02f, 0.36f, 0.02f)
+                line(-0.36f, 0.48f, 0.12f, 0.48f)
             }
             "ctrl" -> {
                 canvas.drawRoundRect(cx - r * 1.1f, cy - r * 0.95f, cx + r * 1.1f, cy + r * 0.95f, dp(3.5f), dp(3.5f), strokePaint)
@@ -218,7 +355,9 @@ object KeyoraIcons {
                 canvas.drawCircle(cx + r * 0.42f, cy - r * 0.32f, dp(1.5f), fillPaint)
                 canvas.drawLine(cx - r * 0.38f, cy + r * 0.32f, cx + r * 0.1f, cy + r * 0.32f, strokePaint)
             }
-            "undo" -> {
+            "undo", "redo" -> {
+                canvas.save()
+                if (id == "redo") canvas.scale(-1f, 1f, cx, cy)
                 val arc = RectF(cx - r * 0.65f, cy - r * 0.35f, cx + r * 0.85f, cy + r * 0.95f)
                 canvas.drawArc(arc, -155f, 195f, false, strokePaint)
                 val arrow = Path().apply {
@@ -227,6 +366,7 @@ object KeyoraIcons {
                     lineTo(cx - r * 0.22f, cy - r * 0.08f)
                 }
                 canvas.drawPath(arrow, strokePaint)
+                canvas.restore()
             }
             "incog" -> {
                 // Minimal hat & glasses silhouette
@@ -276,6 +416,24 @@ object KeyoraIcons {
                 }
             }
         }
+    }
+
+    /** The same icons beside a label, as a compound drawable. */
+    class IconDrawable(private val id: String, private val density: Float, private val color: Int) : Drawable() {
+        private val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeCap = Paint.Cap.ROUND
+            strokeJoin = Paint.Join.ROUND
+        }
+        private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+
+        override fun draw(canvas: Canvas) =
+            drawToolIcon(canvas, id, bounds.exactCenterX(), bounds.exactCenterY(), minOf(bounds.width(), bounds.height()) / 2f * 0.84f, density, color, strokePaint, fillPaint)
+
+        override fun setAlpha(alpha: Int) = Unit
+        override fun setColorFilter(filter: ColorFilter?) = Unit
+        @Deprecated("Deprecated in Java")
+        override fun getOpacity() = PixelFormat.TRANSLUCENT
     }
 
     class ToolIconView(

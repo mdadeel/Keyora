@@ -16,6 +16,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.ExtractedTextRequest
+import android.view.inputmethod.InputConnection
 import android.view.inputmethod.InputMethodManager
 import android.view.inputmethod.InputMethodSubtype
 import android.widget.FrameLayout
@@ -31,6 +32,7 @@ import com.keyora.ime.features.Avro
 import com.keyora.ime.features.Dictionary
 import com.keyora.ime.features.EmojiData
 import com.keyora.ime.features.GlideDecoder
+import com.keyora.ime.features.GrammarCheck
 import com.keyora.ime.features.Languages
 import com.keyora.ime.features.Letters
 import com.keyora.ime.features.InlineCalc
@@ -93,7 +95,7 @@ class KeyoraImeService : InputMethodService(), KeyoraKeyboardListener, DrawerAct
     private var smartField = false
     /**
      * False when the app sets "no suggestions". Chat apps (Instagram and others) set it only to stop autocorrect,
-     * so it turns off automatic fixes, not the strip, বাংলা or learning.
+     * so it turns off automatic fixes, not the strip, বাংলা or learning. Also false in name boxes that don't say they hold text.
      */
     private var correctable = false
     private var notice: String? = null
@@ -118,8 +120,8 @@ class KeyoraImeService : InputMethodService(), KeyoraKeyboardListener, DrawerAct
 
     /** The last autocorrect, while a backspace would still undo it. */
     private var lastFix: Fix? = null
-    /** True when the space before the cursor was added by us, so punctuation can replace it. */
-    private var autoSpace = false
+    /** The text before the cursor right after we added a space, so punctuation replaces that space and no other. */
+    private var autoSpace: String? = null
 
     private val clipListener = ClipboardManager.OnPrimaryClipChangedListener { onClipCopied() }
 
@@ -202,17 +204,18 @@ class KeyoraImeService : InputMethodService(), KeyoraKeyboardListener, DrawerAct
         val cls = type and InputType.TYPE_MASK_CLASS
         val variation = type and InputType.TYPE_MASK_VARIATION
         val isText = cls == InputType.TYPE_CLASS_TEXT
-        smartField = isText && variation !in PLAIN_VARIATIONS
-        correctable = smartField && type and InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS == 0
+        smartField = takesWords(type)
+        correctable = smartField && isText && type and InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS == 0
         val comma = when {
             isText && variation in EMAIL_VARIATIONS -> "@"
             isText && variation == InputType.TYPE_TEXT_VARIATION_URI -> "/"
             else -> ","
         }
         lastFix = null
-        autoSpace = false
+        autoSpace = null
         avroBuf = ""
         glided = null
+        selectAnchor = -1
         dictionary?.replaceLearned(prefs.learnedWords)
         // Picked other languages in Settings
         if (applied != languageState()) applyLanguage()
@@ -224,7 +227,9 @@ class KeyoraImeService : InputMethodService(), KeyoraKeyboardListener, DrawerAct
             notice = null
             drawer?.hide()
             matchSystemBar()
-            keyboardView?.startField(enterLabel(info), comma, cls == InputType.TYPE_CLASS_NUMBER || cls == InputType.TYPE_CLASS_PHONE || cls == InputType.TYPE_CLASS_DATETIME)
+            keyboardView?.startField(enterLabel(info), comma, cls == InputType.TYPE_CLASS_NUMBER || cls == InputType.TYPE_CLASS_PHONE || cls == InputType.TYPE_CLASS_DATETIME,
+                // Not web addresses: a browser takes searches in the same box
+                latinOnly = isText && variation in PLAIN_VARIATIONS && variation != InputType.TYPE_TEXT_VARIATION_URI)
             catchUpOnCopy()
         }
         refresh()
@@ -263,11 +268,12 @@ class KeyoraImeService : InputMethodService(), KeyoraKeyboardListener, DrawerAct
     override fun onFinishInput() {
         super.onFinishInput()
         avroBuf = ""
+        selectAnchor = -1
         model?.let { m -> scope.launch(Dispatchers.IO) { m.save() } }
     }
 
-    /** Phonetic বাংলা: Latin letters composed into Bangla. Probhat keys type Bangla directly and skip this. */
-    private fun avroOn() = prefs.avro && !prefs.probhat && smartField
+    /** Banglish: Latin letters composed into Bangla. The বাংলা keys type Bangla directly and skip this. */
+    private fun avroOn() = prefs.avro && smartField
 
     private fun avroBest(): String = WordSuggestions.avroBest(avroBuf, bangla, model)
 
@@ -296,6 +302,8 @@ class KeyoraImeService : InputMethodService(), KeyoraKeyboardListener, DrawerAct
                     else -> it
                 }
             }.distinct()
+            // A swipe while searching fills the search box, not the app behind it
+            if (search != null) return@launch onCommitText(words[0])
             val ic = currentInputConnection ?: return@launch
             val before = before()
             // A swipe right after a word gets its own space
@@ -303,7 +311,7 @@ class KeyoraImeService : InputMethodService(), KeyoraKeyboardListener, DrawerAct
             ic.commitText(lead + words[0] + " ", 1)
             lastFix = null
             clipOffer.clear()
-            autoSpace = true
+            autoSpace = before()
             glided = Glided(words[0], words)
             if (mayLearn()) model?.record(TextRules.previousWord(before + lead), words[0])
             refresh()
@@ -344,17 +352,17 @@ class KeyoraImeService : InputMethodService(), KeyoraKeyboardListener, DrawerAct
 
     private fun useLanguage(code: String) {
         finishAvro()
-        val wasBangla = prefs.avro
+        val wasBangla = prefs.bangla
         prefs.language = code
         applyLanguage()
-        if (prefs.avro) keyboardView?.clearShift()
+        if (prefs.bangla) keyboardView?.clearShift()
         keyboardView?.refreshAppearance()
-        if (wasBangla != prefs.avro) reportLanguage()
+        if (wasBangla != prefs.bangla) reportLanguage()
         if (!smartField) return refresh()
         val tip = when {
             Languages.of(this, code)?.let { WordLists.has(this, it) } == false -> "Download its words in Settings → Languages"
-            prefs.avro && !prefs.probhat -> "Type ami for আমি"
-            else -> "Hold space, then swipe to change"
+            prefs.avro -> "Type ami for আমি"
+            else -> "Hold space, then slide to change"
         }
         showNotice("${Languages.name(this, code)} on. $tip")
     }
@@ -368,7 +376,7 @@ class KeyoraImeService : InputMethodService(), KeyoraKeyboardListener, DrawerAct
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) return
         val imm = getSystemService(InputMethodManager::class.java)
         val self = imm.enabledInputMethodList.firstOrNull { it.packageName == packageName } ?: return
-        imm.getEnabledInputMethodSubtypeList(self, true).firstOrNull { it.locale.startsWith("bn") == prefs.avro }
+        imm.getEnabledInputMethodSubtypeList(self, true).firstOrNull { it.locale.startsWith("bn") == prefs.bangla }
             ?.let {
                 reportedAt = SystemClock.elapsedRealtime()
                 switchInputMethod(self.id, it)
@@ -381,7 +389,7 @@ class KeyoraImeService : InputMethodService(), KeyoraKeyboardListener, DrawerAct
         if (SystemClock.elapsedRealtime() - reportedAt < 1000) return
         @Suppress("DEPRECATION") // languageTag is empty for the subtypes declared with imeSubtypeLocale
         val bangla = newSubtype.locale.startsWith("bn")
-        if (bangla != prefs.avro) prefs.languages.firstOrNull { (it == "bn") == bangla }?.let(::useLanguage)
+        if (bangla != prefs.bangla) prefs.languages.firstOrNull { (it in KeyoraPrefs.BANGLA) == bangla }?.let(::useLanguage)
     }
 
     /** Holding a learned word on the strip forgets it: typos and names that shouldn't come back. */
@@ -421,6 +429,7 @@ class KeyoraImeService : InputMethodService(), KeyoraKeyboardListener, DrawerAct
             currentInputConnection?.finishComposingText()
             avroBuf = ""
         }
+        drawer?.refreshEditPad()
         refresh()
     }
 
@@ -466,7 +475,7 @@ class KeyoraImeService : InputMethodService(), KeyoraKeyboardListener, DrawerAct
 
     private fun before(n: Int = 64): String = currentInputConnection?.getTextBeforeCursor(n, 0)?.toString().orEmpty()
 
-    private fun hasSelection() = !currentInputConnection?.getSelectedText(0).isNullOrEmpty()
+    override fun hasSelection() = !currentInputConnection?.getSelectedText(0).isNullOrEmpty()
 
     override fun onCommitText(text: String) {
         search?.let {
@@ -488,7 +497,7 @@ class KeyoraImeService : InputMethodService(), KeyoraKeyboardListener, DrawerAct
             finishAvro()
         }
         // বাংলা writes the full stop as দাঁড়ি, except between digits (1.5)
-        if (prefs.avro && smartField && text == "." && before(1).lastOrNull()?.isDigit() != true) return onCommitTextPlain("।")
+        if (prefs.bangla && smartField && text == "." && before(1).lastOrNull()?.isDigit() != true) return onCommitTextPlain("।")
         onCommitTextPlain(text)
     }
 
@@ -500,11 +509,11 @@ class KeyoraImeService : InputMethodService(), KeyoraKeyboardListener, DrawerAct
         ic.beginBatchEdit()
         try {
             when {
-                text == " " && prefs.doubleSpacePeriod && smartField && TextRules.isDoubleSpace(before(3)) -> {
+                text == " " && prefs.doubleSpacePeriod && smartField && !hasSelection() && TextRules.isDoubleSpace(before(3)) -> {
                     ic.deleteSurroundingText(1, 0)
-                    ic.commitText(if (prefs.avro) "। " else ". ", 1)
+                    ic.commitText(if (prefs.bangla) "। " else ". ", 1)
                 }
-                autoSpace && text in CLOSING_PUNCTUATION && before(1) == " " -> {
+                text in CLOSING_PUNCTUATION && autoSpace?.endsWith(' ') == true && autoSpace == before() && !hasSelection() -> {
                     ic.deleteSurroundingText(1, 0)
                     ic.commitText(text, 1)
                 }
@@ -514,7 +523,7 @@ class KeyoraImeService : InputMethodService(), KeyoraKeyboardListener, DrawerAct
         } finally {
             ic.endBatchEdit()
         }
-        autoSpace = false
+        autoSpace = null
         TextRules.trailingWord(ending).takeIf { it.isNotEmpty() }?.let { typed ->
             model?.record(TextRules.previousWord(ending), lastFix?.inserted ?: typed)
         }
@@ -528,7 +537,7 @@ class KeyoraImeService : InputMethodService(), KeyoraKeyboardListener, DrawerAct
         val before = before()
         if (!TextRules.isPlainWord(before)) return false
         val typed = TextRules.trailingWord(before)
-        val fixed = WordSuggestions.correction(before, dictionary, model, otherDictionaries(), prefs.language == "banglish") ?: return false
+        val fixed = WordSuggestions.correction(before, dictionary, model, otherDictionaries()) ?: return false
         ic.deleteSurroundingText(typed.length, 0)
         ic.commitText(fixed + separator, 1)
         lastFix = Fix(typed, fixed, separator, TextRules.previousWord(before))
@@ -558,7 +567,7 @@ class KeyoraImeService : InputMethodService(), KeyoraKeyboardListener, DrawerAct
         }
         val fix = lastFix
         lastFix = null
-        autoSpace = false
+        autoSpace = null
         val before = before()
         // One delete takes back a whole swiped word
         liveGlide(before)?.let {
@@ -630,7 +639,7 @@ class KeyoraImeService : InputMethodService(), KeyoraKeyboardListener, DrawerAct
                 it.record(TextRules.previousWord(before), word)
             }
             avroBuf = ""
-            autoSpace = true
+            autoSpace = before()
             return refresh()
         }
         // Tapping the word exactly as typed means "leave it alone"
@@ -651,14 +660,14 @@ class KeyoraImeService : InputMethodService(), KeyoraKeyboardListener, DrawerAct
             ic.endBatchEdit()
         }
         lastFix = null
-        autoSpace = true
+        autoSpace = before()
         refresh()
     }
 
     override fun onInsertCalc(result: String) {
         finishAvro()
         currentInputConnection?.commitText("$result ", 1)
-        autoSpace = true
+        autoSpace = before()
         refresh()
     }
 
@@ -671,8 +680,45 @@ class KeyoraImeService : InputMethodService(), KeyoraKeyboardListener, DrawerAct
             "paste" -> pasteLatest()
             "undo" -> ic.performContextMenuAction(android.R.id.undo)
             "selectall" -> ic.performContextMenuAction(android.R.id.selectAll)
+            "redo" -> ic.performContextMenuAction(android.R.id.redo)
+            "home" -> sendDownUpKeyEvents(android.view.KeyEvent.KEYCODE_MOVE_HOME)
+            "end" -> sendDownUpKeyEvents(android.view.KeyEvent.KEYCODE_MOVE_END)
+            "word_left" -> select { text, start, _ -> TextRules.wordLeft(text, start).let { it to it } }
+            "word_right" -> select { text, _, end -> TextRules.wordRight(text, end).let { it to it } }
+            "selectword" -> select { text, start, _ -> TextRules.wordAt(text, start)?.let { it.first to it.last + 1 } }
+            "delete_word" -> onDeleteWord()
+            "delete_line" -> deleteLine(ic)
         }
         refresh()
+    }
+
+    /** Moves the cursor or selection to what [pick] makes of the text and the selection in it; null leaves it. */
+    private fun select(pick: (CharSequence, Int, Int) -> Pair<Int, Int>?) {
+        val ic = currentInputConnection ?: return
+        val extracted = ic.getExtractedText(ExtractedTextRequest(), 0) ?: return
+        val text = extracted.text ?: return
+        // Selected backwards, the start comes after the end
+        val from = minOf(extracted.selectionStart, extracted.selectionEnd).coerceIn(0, text.length)
+        val to = maxOf(extracted.selectionStart, extracted.selectionEnd).coerceIn(0, text.length)
+        val (start, end) = pick(text, from, to) ?: return
+        ic.setSelection(extracted.startOffset + start, extracted.startOffset + end)
+    }
+
+    /** Deletes the text between the line breaks around the cursor; on an empty line, the break before it. */
+    private fun deleteLine(ic: InputConnection) {
+        lastFix = null
+        ic.beginBatchEdit()
+        try {
+            if (hasSelection()) ic.commitText("", 1)
+            // shortcut: 2000 characters each way, a longer line takes a second tap
+            val before = before(2000)
+            val left = before.substringAfterLast('\n').length
+            val right = ic.getTextAfterCursor(2000, 0)?.toString().orEmpty().substringBefore('\n').length
+            if (left + right > 0) ic.deleteSurroundingText(left, right)
+            else if (before.isNotEmpty()) ic.deleteSurroundingText(1, 0)
+        } finally {
+            ic.endBatchEdit()
+        }
     }
 
     // ===== Clipboard =====
@@ -781,12 +827,11 @@ class KeyoraImeService : InputMethodService(), KeyoraKeyboardListener, DrawerAct
         }
     }
 
-    private fun showNotice(text: String, stay: Boolean = false, onTap: (() -> Unit)? = null) {
+    private fun showNotice(text: String, onTap: (() -> Unit)? = null) {
         notice = text
         noticeTap = onTap
         refresh()
         noticeJob?.cancel()
-        if (stay) return
         noticeJob = scope.launch {
             delay(4500)
             notice = null
@@ -802,12 +847,13 @@ class KeyoraImeService : InputMethodService(), KeyoraKeyboardListener, DrawerAct
         val ic = currentInputConnection
         val info = currentInputEditorInfo
         // Bangla has no capitals; on Probhat keys shift picks the other letters
-        view.setAutoShift(search == null && !(prefs.avro && smartField) && prefs.autoCapitals && ic != null && info != null && info.inputType != 0 && ic.getCursorCapsMode(info.inputType) != 0)
+        view.setAutoShift(search == null && !(prefs.bangla && smartField) && prefs.autoCapitals && ic != null && info != null && info.inputType != 0 && ic.getCursorCapsMode(info.inputType) != 0)
 
         search?.let {
             val hint = if (it.type == DrawerType.EMOJI) "Search emoji" else "Search clipboard"
             return view.setStrip(Strip.Search(it.query, hint, if (it.type == DrawerType.EMOJI) it.emoji else it.clips.map(ClipItem::label)))
         }
+        voiceState?.let { return view.setStrip(Strip.Voice(it, Languages.name(this, if (prefs.bangla) "bn" else prefs.language))) }
         notice?.let { return view.setStrip(Strip.Notice(it)) }
 
         if (avroBuf.isNotEmpty()) {
@@ -832,7 +878,14 @@ class KeyoraImeService : InputMethodService(), KeyoraKeyboardListener, DrawerAct
         val others = otherDictionaries()
         suggestJob = scope.launch {
             val s = withContext(Dispatchers.Default) {
-                val words = WordSuggestions.suggest(before, dictionary, model, prefs.textShortcuts, next = if (code == "en") nextWords else emptyMap(), bangla = bangla, starters = Languages.of(this@KeyoraImeService, code)?.starters, others = others, inBanglish = prefs.language == "banglish")
+                // Non-intrusive offline English grammar strip suggestion right after a space (never touches Banglish)
+                val grammar = if (code == "en" && correctable && !prefs.bangla && before.endsWith(' ') &&
+                    WordSuggestions.isBanglishText(before, dictionary, model) != true
+                ) GrammarCheck.check(before) else null
+                if (grammar != null) {
+                    return@withContext WordSuggestions.SuggestionResult(listOf(grammar.replacement, grammar.original), grammar.replaceLength, null)
+                }
+                val words = WordSuggestions.suggest(before, dictionary, model, prefs.textShortcuts, next = if (code == "en") nextWords else emptyMap(), bangla = bangla, starters = if (prefs.bangla) WordSuggestions.banglaStarters else Languages.of(this@KeyoraImeService, code)?.starters, others = others)
                 // The word with its emoji takes the third place: tapping it keeps the word and adds the emoji
                 val typed = TextRules.trailingWord(before)
                 val pick = typed.takeIf { code == "en" && prefs.emojiSuggestions && words.replaceLength > 0 }?.let { emoji?.forWord(it) }
@@ -901,9 +954,13 @@ class KeyoraImeService : InputMethodService(), KeyoraKeyboardListener, DrawerAct
     override fun replaceTargetText(newText: String) {
         val ic = currentInputConnection ?: return
         ic.beginBatchEdit()
-        if (!hasSelection()) ic.deleteSurroundingText(before(300).length, 0)
-        ic.commitText(newText, 1)
-        ic.endBatchEdit()
+        try {
+            if (!hasSelection()) ic.deleteSurroundingText(before(300).length, 0)
+            ic.commitText(newText, 1)
+        } finally {
+            ic.endBatchEdit()
+        }
+        lastFix = null
         refresh()
     }
 
@@ -918,6 +975,12 @@ class KeyoraImeService : InputMethodService(), KeyoraKeyboardListener, DrawerAct
     }
 
     override fun onOpenTools() = showDrawer(DrawerType.TOOLS)
+    override fun onEditBar(id: String?, x: Float, y: Float) {
+        val view = keyboardView ?: return
+        drawer?.editBar(view.bottomClearPx, id, x, y)
+    }
+    override fun onBarDrag(x: Float, y: Float) { drawer?.dragBar(x, y) }
+    override fun onBarDrop(cancelled: Boolean) { drawer?.dropBar(cancelled) }
     override fun onOpenVault() {
         catchUpOnCopy()
         showDrawer(DrawerType.VAULT)
@@ -957,6 +1020,8 @@ class KeyoraImeService : InputMethodService(), KeyoraKeyboardListener, DrawerAct
     /** A space when speaking right after a word. */
     private var voiceLead = ""
     private var voiceCaps = false
+    /** What the strip says while the microphone is in use; null when it isn't. */
+    private var voiceState: String? = null
 
     override fun onVoiceInput() {
         when {
@@ -984,13 +1049,33 @@ class KeyoraImeService : InputMethodService(), KeyoraKeyboardListener, DrawerAct
         heard = ""
         voiceLead = if (before.isNotEmpty() && !before.last().isWhitespace() && before.last() !in OPENERS) " " else ""
         voiceCaps = prefs.autoCapitals && ic.getCursorCapsMode(currentInputEditorInfo?.inputType ?: 0) != 0
-        if (!voice.start(if (prefs.avro) "bn-BD" else Languages.of(this, prefs.language)?.tag ?: "en-US")) return voiceUnavailable()
-        showNotice(if (prefs.avro) "শুনছি… Tap to stop" else "Listening… Tap to stop", stay = true) { stopVoice() }
+        if (!voice.start(if (prefs.bangla) "bn-BD" else Languages.of(this, prefs.language)?.tag ?: "en-US")) return voiceUnavailable()
+        voiceState = "Starting…"
+        notice = null
+        refresh()
+    }
+
+    override fun onVoiceReady() {
+        voiceState = "Listening"
+        refresh()
+    }
+
+    override fun onVoiceLevel(level: Float) {
+        keyboardView?.setVoiceLevel(level)
+    }
+
+    override fun onVoiceStop() = if (voiceState == FINISHING) endVoice() else stopVoice()
+
+    /** Stops listening and takes back what was heard. */
+    override fun onVoiceCancel() {
+        if (voice.listening && heard.isNotEmpty()) currentInputConnection?.commitText("", 1)
+        endVoice()
     }
 
     private fun stopVoice() {
         voice.stop()
-        showNotice("Finishing…", stay = true) { endVoice() }
+        voiceState = FINISHING
+        refresh()
     }
 
     /** Keeps what was heard and stops listening, e.g. when the user starts typing. */
@@ -998,20 +1083,22 @@ class KeyoraImeService : InputMethodService(), KeyoraKeyboardListener, DrawerAct
         if (!voice.listening) return
         voice.cancel()
         currentInputConnection?.finishComposingText()
-        notice = null
+        voiceState = null
         refresh()
     }
 
     override fun onVoiceText(text: String) {
-        heard = voiceLead + if (voiceCaps) Letters.capital(text) else text
+        val formatted = VoiceInput.formatTranscript(text, bangla = prefs.bangla, english = prefs.language == "en")
+        val lead = if (formatted.isNotEmpty() && formatted[0] in ",.?!;:।\n") "" else voiceLead
+        heard = lead + if (voiceCaps && !prefs.bangla) Letters.capital(formatted) else formatted
         currentInputConnection?.setComposingText(heard, 1)
     }
 
     override fun onVoiceEnd(error: Int) {
-        notice = null
+        voiceState = null
         if (heard.isNotEmpty()) {
-            currentInputConnection?.commitText("$heard ", 1)
-            autoSpace = true
+            currentInputConnection?.commitText(if (heard.endsWith('\n')) heard else "$heard ", 1)
+            autoSpace = before()
             lastFix = null
             return refresh()
         }
@@ -1035,8 +1122,8 @@ class KeyoraImeService : InputMethodService(), KeyoraKeyboardListener, DrawerAct
     }
 
     override fun onKeySound(action: com.keyora.ime.ui.KeyAction) {
-        // Any key takes over from the voice; the message itself stops it properly
-        if (action != com.keyora.ime.ui.KeyAction.NOTICE) endVoice()
+        // Any key takes over from the voice; its own two buttons stop it properly
+        if (action != com.keyora.ime.ui.KeyAction.VOICE_STOP && action != com.keyora.ime.ui.KeyAction.VOICE_CANCEL) endVoice()
         feedback.play(action)
     }
 
@@ -1049,10 +1136,11 @@ class KeyoraImeService : InputMethodService(), KeyoraKeyboardListener, DrawerAct
 
     override fun onHaptic() = feedback.buzz(keyboardView)
 
-    private companion object {
+    internal companion object {
         private const val OWN_LABEL = "Keyora"
         const val FRESH_MS = 3 * 60_000L
         const val OTP_MS = 60_000L
+        const val FINISHING = "Finishing…"
         const val WORD_ENDS = " .,!?;:)।\n"
         const val CLOSING_PUNCTUATION = ".,!?;:)।"
         const val OPENERS = "([{\"'“‘"
@@ -1062,6 +1150,16 @@ class KeyoraImeService : InputMethodService(), KeyoraKeyboardListener, DrawerAct
             InputType.TYPE_TEXT_VARIATION_PASSWORD, InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD,
             InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD, InputType.TYPE_TEXT_VARIATION_URI
         )
+
+        /** Google Contacts marks its name boxes as names but not as text. Only names: a password box can make the same slip. */
+        fun takesWords(inputType: Int): Boolean {
+            val variation = inputType and InputType.TYPE_MASK_VARIATION
+            return when (inputType and InputType.TYPE_MASK_CLASS) {
+                InputType.TYPE_CLASS_TEXT -> variation !in PLAIN_VARIATIONS
+                0 -> variation == InputType.TYPE_TEXT_VARIATION_PERSON_NAME
+                else -> false
+            }
+        }
     }
 }
 

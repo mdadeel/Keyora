@@ -28,7 +28,7 @@
     <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/5.png" width="32%" alt="The clipboard panel in the Clover Jelly theme, with saved text, a link and a photo">
 </p>
 
-**Keyora is a free, open-source Android keyboard (GPL-3.0) that types in more than 30 languages, offline.** Add the languages you use, and switch by holding the space bar and swiping. It learns your words on your phone, and the whole app is about 2 MB.
+**Keyora is a free, open-source Android keyboard (GPL-3.0) that types in more than 30 languages, offline.** Add the languages you use, and switch by holding the space bar and sliding to one. It learns your words on your phone, and the whole app is about 2 MB.
 
 ## Download
 
@@ -44,7 +44,7 @@ Already installed? Go to **Settings → About → Check for updates** to downloa
 |---|---|
 | **30+ languages** | Spanish, French, German, Portuguese, Turkish, Indonesian, Polish, বাংলা and more, each with its own suggestions and autocorrect. [See them all](#languages). |
 | **Only what you use** | Add or remove a language any time. Its word list is about 0.2 MB, downloaded once, then offline. |
-| **Switch on the space bar** | Hold it, then swipe. The next language glides in under your finger. |
+| **Switch on the space bar** | Hold it and your languages appear above it. Slide to one and let go. |
 | **Understands mixed typing** | Pick two languages and words from one aren't "corrected" into the other. |
 | **Swipe typing** | Slide across letters in any Latin-script language, and for your own words. One delete takes back the whole word. |
 | **Learns you, privately** | Your words, names and what you type next stay in one small file on your phone. See, add and delete them in Settings → Your words. |
@@ -67,9 +67,9 @@ Already installed? Go to **Settings → About → Check for updates** to downloa
 | **Central and Eastern Europe** | Polski · Čeština · Slovenčina · Slovenščina · Magyar · Română · Hrvatski · Bosanski · Srpski (Latin letters) · Shqip |
 | **Asia and Türkiye** | Türkçe · Bahasa Indonesia · Bahasa Melayu · বাংলা · Banglish |
 
-- English, বাংলা and Banglish (Bangla in English letters) are built in. Add the others in **Settings → Languages**, up to seven at a time, built-in ones included.
-- Each language has suggestions, autocorrect that puts back missing accents (`manana` becomes `mañana`), and swipe typing. বাংলা has suggestions and Avro phonetic.
-- Spanish, German, Turkish, the Nordic languages and Estonian have keys for their own letters. For the rest, hold a key: its accents come first.
+- English, Banglish (type `ami`, get আমি) and বাংলা (Bangla letters on the keys) are built in. Add the others in **Settings → Languages**, up to seven at a time, built-in ones included.
+- Each language has suggestions, autocorrect that puts back missing accents (`manana` becomes `mañana`), and swipe typing. Banglish and বাংলা have suggestions.
+- Spanish, German, Turkish, the Nordic languages and Estonian have keys for their own letters. For the rest, hold a key: its accents come first, and the first one is shown at the top of the key.
 - The 31 added languages are in **beta**. If a word reads wrong in yours, [tell us](https://github.com/mdadeel/Keyora/issues).
 - Languages in other scripts, such as Hindi, Arabic and Russian, aren't supported yet.
 
@@ -94,16 +94,15 @@ Already installed? Go to **Settings → About → Check for updates** to downloa
 - Text shortcuts: `addr` expands to your address.
 - Emoji suggestions while you type.
 - Voice typing in the language you are using, through your phone's speech service.
-- Hold the space bar, then swipe, to switch language. Slide without holding to move the cursor. Drag backspace left to select letter by letter, then lift to delete.
+- Hold the space bar, then slide to a language and let go to switch. Slide without holding to move the cursor. Drag backspace left to select letter by letter, then lift to delete.
 - Hold keys for accents, numbers and symbols, and a big number pad in number and phone fields.
 - Layouts: QWERTY, QWERTZ, AZERTY, Bangla Probhat, and Spanish, German, Turkish, Nordic and Estonian letters. Each layout is a small text file in [`app/src/main/assets/layouts`](app/src/main/assets/layouts).
 
 **Bangla and Banglish**
-- Thousands of Banglish words and spellings, plus the ones you add by using them. Keyora reads the whole sentence before it corrects anything.
+- **Banglish** has English letters on the keys and writes Bangla, the Avro way. It knows real words: `korchi` gives করছি. The letter-by-letter spelling stays on offer, and Keyora remembers the one you pick.
+- **বাংলা** is Bangla all the way: Probhat letters, numbers and `।` on the keys.
 - 20,000 বাংলা words to complete what you type, and next words in English, Banglish and বাংলা.
-- Avro phonetic that knows real words: `korchi` gives করছি. The letter-by-letter spelling stays on offer, and Keyora remembers the one you pick.
-- Probhat keys. `.` becomes `।` in বাংলা.
-- Banglish is a language of its own on the space bar. English typos are still fixed inside it: `ajke meetign` becomes `ajke meeting`.
+- Want Bangla in English letters, like `ami kal ashbo`? Type it on the English keyboard. Keyora knows thousands of those words, leaves them alone, and still fixes English typos: `ajke meetign` becomes `ajke meeting`.
 
 **Clipboard**
 - Text, links and photos. Tap to paste, hold to pin or delete.
@@ -150,13 +149,13 @@ No. Suggestions, learning, swipe typing, autocorrect and emoji suggestions all r
 More than 30, listed under [Languages](#languages): most languages written in Latin letters, plus বাংলা. Hindi, Arabic, Russian and other scripts aren't supported yet.
 
 **How do I add a language?**
-Go to Settings → Languages and tap Add. Keyora downloads its word list once, then works offline. Hold the space bar and swipe to switch to it.
+Go to Settings → Languages and tap Add. Keyora downloads its word list once, then works offline. Hold the space bar and slide to it to switch.
 
 **How do I type Bangla with Keyora?**
-বাংলা is on from the start: hold the space bar, then swipe, to reach it (you can remove it in Settings → Languages). Choose **Avro phonetic** to type `ami` for আমি, or **Probhat keys** for Bangla letters on the keys.
+Hold the space bar, then slide to **Banglish** to type `ami` for আমি (Avro), or to **বাংলা** for Bangla letters on the keys (Probhat). Both are on from the start; remove either in Settings → Languages.
 
-**What is Banglish, and why doesn't Keyora autocorrect it?**
-Banglish is Bangla written with English letters, like `kemon acho`. Most keyboards "fix" it into English words. Keyora recognises Banglish sentences and leaves them alone, and it learns the spellings you use.
+**Can I write Bangla in English letters without autocorrect changing it?**
+Yes, on the English keyboard. Most keyboards "fix" `kemon acho` into English words. Keyora recognises such sentences and leaves them alone, and it learns the spellings you use.
 
 **Does Keyora have swipe typing?**
 Yes. It's on by default and works in every language typed with Latin letters, and for your own words. Turn it off in Settings → Typing → Swipe typing.

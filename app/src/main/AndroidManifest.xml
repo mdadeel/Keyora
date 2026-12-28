@@ -13,8 +13,11 @@
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-feature android:name="android.hardware.microphone" android:required="false" />
 
-    <!-- Lets Keyora find the phone's speech service, and see when Google's is switched off -->
+    <!-- Lets Keyora find the phone's speech service and reading voice, and see when Google's is switched off -->
     <queries>
+        <intent>
+            <action android:name="android.intent.action.TTS_SERVICE" />
+        </intent>
         <intent>
             <action android:name="android.speech.RecognitionService" />
         </intent>
