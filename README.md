@@ -10,7 +10,9 @@
   <a href="#languages">Languages</a> ·
   <a href="#themes">Themes</a> ·
   <a href="#privacy">Privacy</a> ·
-  <a href="CHANGELOG.md">What's new</a>
+  <a href="CHANGELOG.md">What's new</a> ·
+  <a href="https://x.com/mdmoft">X</a> ·
+  <a href="https://www.threads.com/@shahnawas.adeel">Threads</a>
 </p>
 
 [![Latest release](https://img.shields.io/github/v/release/mdadeel/Keyora?label=download%20APK)](https://github.com/mdadeel/Keyora/releases/latest)
