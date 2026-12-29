@@ -16,10 +16,12 @@ jobs:
       - uses: actions/checkout@v7
       # Refuses a gradle-wrapper.jar that doesn't match an official Gradle release
       - uses: gradle/actions/wrapper-validation@v5
+      # Gradle's daemon runs on JetBrains JDK 25 (gradle/gradle-daemon-jvm.properties), so install that one
+      # rather than have Gradle download it on every uncached run
       - uses: actions/setup-java@v6
         with:
-          distribution: temurin
-          java-version: 17
+          distribution: jetbrains
+          java-version: 25
           cache: gradle
       - run: ./gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
 
@@ -33,7 +35,7 @@ jobs:
       - uses: gradle/actions/wrapper-validation@v5
       - uses: actions/setup-java@v6
         with:
-          distribution: temurin
-          java-version: 17
+          distribution: jetbrains
+          java-version: 25
           cache: gradle
       - run: ./gradlew :app:assembleRelease

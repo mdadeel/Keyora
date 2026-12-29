@@ -10,7 +10,7 @@ Thanks for helping. Bug reports, words in your language, translations, layouts, 
 
 ## Build and test
 
-You need JDK 17 or newer and the Android SDK (platform 37).
+You need the Android SDK (platform 37) and any JDK 17 or newer to start the wrapper. Gradle itself runs on JetBrains JDK 25, as `gradle/gradle-daemon-jvm.properties` asks, and downloads it on the first run if you don't have it. CI installs the same JDK.
 
 ```bash
 ./gradlew :app:testDebugUnitTest   # unit tests
