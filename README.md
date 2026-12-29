@@ -1,20 +1,16 @@
-<p align="center">
-<a href="https://github.com/mdadeel/Keyora/releases/latest"><img alt="Download APK" src="https://img.shields.io/badge/Download_APK-2ea44f?style=for-the-badge&logo=android&logoColor=white"></a>
-<a href="https://mdadeel.github.io/Keyora/"><img alt="Website" src="https://img.shields.io/badge/Website-2563eb?style=for-the-badge&logo=googlechrome&logoColor=white"></a>
-<a href="#languages"><img alt="Languages" src="https://img.shields.io/badge/Languages-7c3aed?style=for-the-badge&logo=googletranslate&logoColor=white"></a>
-<a href="#themes"><img alt="Themes" src="https://img.shields.io/badge/%F0%9F%8E%A8_Themes-db2777?style=for-the-badge"></a>
-<a href="#privacy"><img alt="Privacy" src="https://img.shields.io/badge/%F0%9F%94%92_Privacy-0f766e?style=for-the-badge"></a>
-<a href="CHANGELOG.md"><img alt="What's new" src="https://img.shields.io/badge/%E2%9C%A8_What%27s_new-f59e0b?style=for-the-badge"></a>
-<a href="https://x.com/mdmoft"><img alt="X" src="https://img.shields.io/badge/X-000000?style=for-the-badge&logo=x&logoColor=white"></a>
-<a href="https://www.threads.com/@shahnawas.adeel"><img alt="Threads" src="https://img.shields.io/badge/Threads-000000?style=for-the-badge&logo=threads&logoColor=white"></a>
-<a href="https://discord.gg/nWZ5sg7mXE"><img alt="Discord" src="https://img.shields.io/badge/Discord-5865F2?style=for-the-badge&logo=discord&logoColor=white"></a>
-</p>
-
 <p align="center"><img src="fastlane/metadata/android/en-US/images/icon.png" width="96" alt="Keyora icon"></p>
 
 <h1 align="center">Keyora: a private Android keyboard for 30+ languages</h1>
 
 <p align="center"><b>Swipe typing, autocorrect, a visual clipboard and 33 themes. Works offline. No ads, no tracking, no account.</b></p>
+
+<p align="center">
+<a href="https://github.com/mdadeel/Keyora/releases/latest"><img alt="Download APK" src="https://img.shields.io/badge/Download_APK-2ea44f?style=for-the-badge&logo=android&logoColor=white"></a>
+<a href="https://mdadeel.github.io/Keyora/"><img alt="Website" src="https://img.shields.io/badge/Website-2563eb?style=for-the-badge&logo=googlechrome&logoColor=white"></a>
+<a href="https://x.com/mdmoft"><img alt="X" src="https://img.shields.io/badge/X-000000?style=for-the-badge&logo=x&logoColor=white"></a>
+<a href="https://www.threads.com/@shahnawas.adeel"><img alt="Threads" src="https://img.shields.io/badge/Threads-000000?style=for-the-badge&logo=threads&logoColor=white"></a>
+<a href="https://discord.gg/nWZ5sg7mXE"><img alt="Discord" src="https://img.shields.io/badge/Discord-5865F2?style=for-the-badge&logo=discord&logoColor=white"></a>
+</p>
 
 [![Latest release](https://img.shields.io/github/v/release/mdadeel/Keyora?label=download%20APK)](https://github.com/mdadeel/Keyora/releases/latest)
 [![Downloads](https://img.shields.io/github/downloads/mdadeel/Keyora/total?label=downloads)](https://github.com/mdadeel/Keyora/releases)
@@ -34,6 +30,8 @@
 **Keyora is a free, open-source Android keyboard (GPL-3.0) that types in more than 30 languages, offline.** Add the languages you use, and switch by holding the space bar and sliding to one. It learns your words on your phone, and the whole app is about 2 MB.
 
 ## Download
+
+<a href="CHANGELOG.md"><img alt="What's new" src="https://img.shields.io/badge/%E2%9C%A8_What%27s_new-f59e0b?style=for-the-badge"></a>
 
 Get the APK from **[Releases](https://github.com/mdadeel/Keyora/releases/latest)**, install it, open **Keyora**, and follow the two setup steps (turn it on, then pick it as your keyboard).
 
@@ -58,6 +56,8 @@ Already installed? Go to **Settings → About → Check for updates** to downloa
 
 ## Languages
 
+<a href="#languages"><img alt="Languages" src="https://img.shields.io/badge/Languages-7c3aed?style=for-the-badge&logo=googletranslate&logoColor=white"></a>
+
 <p align="center">
   <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/1.png" width="32%" alt="Typing Spanish: the strip offers mañana, and the space bar says Español">
   <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/2.png" width="32%" alt="Holding the space bar and swiping: one language name slides out as the next slides in">
@@ -77,6 +77,8 @@ Already installed? Go to **Settings → About → Check for updates** to downloa
 - Languages in other scripts, such as Hindi, Arabic and Russian, aren't supported yet.
 
 ## Themes
+
+<a href="#themes"><img alt="Themes" src="https://img.shields.io/badge/%F0%9F%8E%A8_Themes-db2777?style=for-the-badge"></a>
 
 33 themes to type on, from Rickshaw and Jamdani to Clover Jelly and Comic Doodle, plus a theme builder and your own photo behind the keys. A few of them:
 
@@ -131,6 +133,8 @@ Already installed? Go to **Settings → About → Check for updates** to downloa
 - Or turn on update alerts to be notified about new GitHub releases; tapping the notification opens the same update flow.
 
 ## Privacy
+
+<a href="#privacy"><img alt="Privacy" src="https://img.shields.io/badge/%F0%9F%94%92_Privacy-0f766e?style=for-the-badge"></a>
 
 - Keyora has **no internet use by default**: no analytics, no crash reporting, no accounts.
 - Learned words, the clipboard and your photo stay in Keyora's private storage on the phone.
