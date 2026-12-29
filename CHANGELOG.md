@@ -19,6 +19,7 @@
 - `৳` (Taka) is now the primary currency key on Bangla and Banglish symbol pages (hold for `$`).
 - Banglish symbol digits now show `১–০` to match what gets typed.
 - Pinned the 1-tap language switcher globe on the default toolbar, and widened the space-bar slide step so switching doesn't accidentally skip a language.
+- Widened adjustable key height range from `38–54dp` to `32–68dp` in both Adjust mode and Settings → Layout.
 
 ## 1.7.0
 

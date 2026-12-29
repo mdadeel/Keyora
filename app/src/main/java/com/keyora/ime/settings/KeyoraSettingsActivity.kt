@@ -1289,10 +1289,10 @@ class KeyoraSettingsActivity : AppCompatActivity() {
                 "Key height",
                 null,
                 "${prefs.keyHeightDp.toInt()}dp",
-                16,
+                (KeyoraPrefs.MAX_KEY_HEIGHT_DP - KeyoraPrefs.MIN_KEY_HEIGHT_DP).toInt(),
                 (prefs.keyHeightDp - KeyoraPrefs.MIN_KEY_HEIGHT_DP).toInt()
             ) { p, tv ->
-                val v = 38 + p
+                val v = KeyoraPrefs.MIN_KEY_HEIGHT_DP.toInt() + p
                 prefs.keyHeightDp = v.toFloat()
                 tv.text = "${v}dp"
                 preview.refreshAppearance()

@@ -500,8 +500,8 @@ class KeyoraPrefs(private val context: Context) {
 
     companion object {
         const val MAX_LIFT_DP = 120f
-        const val MIN_KEY_HEIGHT_DP = 38f
-        const val MAX_KEY_HEIGHT_DP = 54f
+        const val MIN_KEY_HEIGHT_DP = 32f
+        const val MAX_KEY_HEIGHT_DP = 68f
         const val DEFAULT_KEY_HEIGHT_DP = 47f
         val RETENTION_OPTIONS = listOf(0, 1, 24)
         /** Each picked language keeps its word list in memory; Banglish and বাংলা share the English one. */
