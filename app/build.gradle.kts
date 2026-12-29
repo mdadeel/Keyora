@@ -25,7 +25,8 @@ android {
             storeFile = file(keystore.getProperty("storeFile"))
             storePassword = keystore.getProperty("storePassword")
             keyAlias = keystore.getProperty("keyAlias")
-            keyPassword = keystore.getProperty("storePassword")
+            // Keys made with the same password as the store leave keyPassword out, so fall back to it
+            keyPassword = keystore.getProperty("keyPassword") ?: keystore.getProperty("storePassword")
         }
     }
 
