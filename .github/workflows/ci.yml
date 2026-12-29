@@ -14,9 +14,26 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
+      # Refuses a gradle-wrapper.jar that doesn't match an official Gradle release
+      - uses: gradle/actions/wrapper-validation@v5
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: 17
           cache: gradle
       - run: ./gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
+
+  # R8 shrinking only runs on release builds, and 1.2.0 crashed for everyone because of it after the debug
+  # checks passed. Without keystore.properties the APK comes out unsigned, which is all this needs
+  release-build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: gradle/actions/wrapper-validation@v5
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 17
+          cache: gradle
+      - run: ./gradlew :app:assembleRelease
