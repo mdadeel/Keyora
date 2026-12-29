@@ -112,6 +112,7 @@ class KeyoraImeService : InputMethodService(), KeyoraKeyboardListener, DrawerAct
     /** What tapping the notice does besides closing it. */
     private var noticeTap: (() -> Unit)? = null
     private var search: Search? = null
+    private var searchJob: Job? = null
 
     private class Search(val type: DrawerType) {
         var query = ""
@@ -1178,10 +1179,21 @@ class KeyoraImeService : InputMethodService(), KeyoraKeyboardListener, DrawerAct
     }
 
     private fun updateSearch(s: Search) {
+        searchJob?.cancel()
         if (s.type == DrawerType.EMOJI) {
             s.emoji = emoji?.search(s.query, 12).orEmpty().map { it.withTone(prefs.skinTone) }
+        } else if (s.query.isBlank()) {
+            s.clips = emptyList()
         } else {
-            s.clips = if (s.query.isBlank()) emptyList() else vault.list(s.query, limit = 6)
+            // The vault can hold thousands of clips, so it is searched off the main thread, like in VaultPanel.
+            // The strip shows the new query at once; results that arrive after another key press are dropped
+            val query = s.query
+            searchJob = scope.launch {
+                val found = withContext(Dispatchers.IO) { vault.list(query, limit = 6) }
+                if (search !== s || s.query != query) return@launch
+                s.clips = found
+                refresh()
+            }
         }
         refresh()
     }
