@@ -1,19 +1,20 @@
+<p align="center">
+<a href="https://github.com/mdadeel/Keyora/releases/latest"><img alt="Download APK" src="https://img.shields.io/badge/Download_APK-2ea44f?style=for-the-badge&logo=android&logoColor=white"></a>
+<a href="https://mdadeel.github.io/Keyora/"><img alt="Website" src="https://img.shields.io/badge/Website-2563eb?style=for-the-badge&logo=googlechrome&logoColor=white"></a>
+<a href="#languages"><img alt="Languages" src="https://img.shields.io/badge/Languages-7c3aed?style=for-the-badge&logo=googletranslate&logoColor=white"></a>
+<a href="#themes"><img alt="Themes" src="https://img.shields.io/badge/%F0%9F%8E%A8_Themes-db2777?style=for-the-badge"></a>
+<a href="#privacy"><img alt="Privacy" src="https://img.shields.io/badge/%F0%9F%94%92_Privacy-0f766e?style=for-the-badge"></a>
+<a href="CHANGELOG.md"><img alt="What's new" src="https://img.shields.io/badge/%E2%9C%A8_What%27s_new-f59e0b?style=for-the-badge"></a>
+<a href="https://x.com/mdmoft"><img alt="X" src="https://img.shields.io/badge/X-000000?style=for-the-badge&logo=x&logoColor=white"></a>
+<a href="https://www.threads.com/@shahnawas.adeel"><img alt="Threads" src="https://img.shields.io/badge/Threads-000000?style=for-the-badge&logo=threads&logoColor=white"></a>
+<a href="https://discord.gg/nWZ5sg7mXE"><img alt="Discord" src="https://img.shields.io/badge/Discord-5865F2?style=for-the-badge&logo=discord&logoColor=white"></a>
+</p>
+
 <p align="center"><img src="fastlane/metadata/android/en-US/images/icon.png" width="96" alt="Keyora icon"></p>
 
 <h1 align="center">Keyora: a private Android keyboard for 30+ languages</h1>
 
 <p align="center"><b>Swipe typing, autocorrect, a visual clipboard and 33 themes. Works offline. No ads, no tracking, no account.</b></p>
-
-<p align="center">
-  <a href="https://github.com/mdadeel/Keyora/releases/latest"><b>Download the APK</b></a> ·
-  <a href="https://mdadeel.github.io/Keyora/">Website</a> ·
-  <a href="#languages">Languages</a> ·
-  <a href="#themes">Themes</a> ·
-  <a href="#privacy">Privacy</a> ·
-  <a href="CHANGELOG.md">What's new</a> ·
-  <a href="https://x.com/mdmoft">X</a> ·
-  <a href="https://www.threads.com/@shahnawas.adeel">Threads</a>
-</p>
 
 [![Latest release](https://img.shields.io/github/v/release/mdadeel/Keyora?label=download%20APK)](https://github.com/mdadeel/Keyora/releases/latest)
 [![Downloads](https://img.shields.io/github/downloads/mdadeel/Keyora/total?label=downloads)](https://github.com/mdadeel/Keyora/releases)
@@ -84,7 +85,7 @@ Already installed? Go to **Settings → About → Check for updates** to downloa
 | <img src="docs/themes/rickshaw.webp" width="260" alt="The Rickshaw theme keyboard, full keyboard with space bar and Return key"><br>**Rickshaw** | <img src="docs/themes/krishnachura.webp" width="260" alt="The Krishnachura theme keyboard, full keyboard with space bar and Return key"><br>**Krishnachura** | <img src="docs/themes/shapla.webp" width="260" alt="The Shapla theme keyboard, full keyboard with space bar and Return key"><br>**Shapla** |
 | <img src="docs/themes/clover-jelly.webp" width="260" alt="The Clover Jelly theme keyboard, full keyboard with space bar and Return key"><br>**Clover Jelly** | <img src="docs/themes/bubblegum.webp" width="260" alt="The Bubblegum theme keyboard, full keyboard with space bar and Return key"><br>**Bubblegum** | <img src="docs/themes/candy-pastel.webp" width="260" alt="The Candy Pastel theme keyboard, full keyboard with space bar and Return key"><br>**Candy Pastel** |
 | <img src="docs/themes/comic-doodle.webp" width="260" alt="The Comic Doodle theme keyboard, full keyboard with space bar and Return key"><br>**Comic Doodle** | <img src="docs/themes/plush-pink.webp" width="260" alt="The Plush Pink theme keyboard, full keyboard with space bar and Return key"><br>**Plush Pink** | <img src="docs/themes/aurora.webp" width="260" alt="The Aurora theme keyboard, full keyboard with space bar and Return key"><br>**Aurora** |
-| <img src="docs/themes/liquid-glass-dark.webp" width="260" alt="The Liquid Glass Dark theme keyboard, full keyboard with space bar and Return key"><br>**Liquid Glass Dark** | <img src="docs/themes/keyora-day.webp" width="260" alt="The Keyora Day theme keyboard, full keyboard with space bar and Return key"><br>**Keyora Day** | |
+| <img src="docs/themes/liquid-glass-dark.webp" width="260" alt="The Liquid Glass Dark theme keyboard, full keyboard with space bar and Return key"><br>**Liquid Glass Dark** | <img src="docs/themes/keyora-day.webp" width="260" alt="The Keyora Day theme keyboard, full keyboard with space bar and Return key"><br>**Keyora Day** | <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/3.png" width="260" alt="Keys from five of the 33 themes: Neon Tokyo, Shapla, Sundarban, Bubblegum and Comic Doodle"><br>**Neon Tokyo, Shapla, Sundarban, Bubblegum & Comic Doodle** |
 
 ## Features
 
