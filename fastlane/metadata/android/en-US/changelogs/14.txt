@@ -1,0 +1,3 @@
+• Fixed Avro suggestion tap and delete-word races that could drop or corrupt words mid-paragraph
+• Prevented stale suggestion replace lengths from deleting across word boundaries or newlines
+• Batched Enter actions, avoided redundant cursor reads, and cleared stale glide/fix state when moving the cursor

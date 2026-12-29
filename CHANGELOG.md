@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.8.3
+
+- Fixed Avro suggestion tap race: commits atomically while composing instead of deleting and reinserting when span updates lag.
+- Prevented stale async suggestion `replaceLength` from deleting across word boundaries or newlines.
+- Fixed `onDeleteWord()` Avro race when `getTextBeforeCursor` lags mid-paragraph.
+- Batched `onEnter()` editor actions, skipped `applyFix()` while Avro is active, reused a single `before()` snapshot in `onCommitTextPlain()`, and cleared stale `glided` / `lastFix` on external cursor moves.
+
 ## 1.8.2
 
 - Fixed Banglish (Avro) words disappearing during fast typing (such as `dhonnobad` → `ধন্যবাদ`) or at the end of a wrapped line: `showAvro()` now updates the active composing span atomically inside `beginBatchEdit`/`endBatchEdit` instead of calling `deleteSurroundingText()` between async `onUpdateSelection` callbacks.

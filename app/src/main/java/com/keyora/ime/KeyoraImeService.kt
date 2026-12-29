@@ -580,9 +580,13 @@ class KeyoraImeService : InputMethodService(), KeyoraKeyboardListener, DrawerAct
             } else {
                 updateAvroSpan(newSelStart, newSelEnd, candidatesStart, candidatesEnd)
             }
-        } else rawToken?.let { token ->
-            // A tap or selection elsewhere ends the URL/email token
-            if (newSelStart != newSelEnd || !before(token.length + 64).endsWith(token)) rawToken = null
+        } else {
+            glided = null
+            lastFix = null
+            rawToken?.let { token ->
+                // A tap or selection elsewhere ends the URL/email token
+                if (newSelStart != newSelEnd || !before(token.length + 64).endsWith(token)) rawToken = null
+            }
         }
         drawer?.refreshEditPad()
         refresh()
@@ -621,8 +625,15 @@ class KeyoraImeService : InputMethodService(), KeyoraKeyboardListener, DrawerAct
         val action = editorAction(currentInputEditorInfo)
         when {
             action != EditorInfo.IME_ACTION_NONE && action != EditorInfo.IME_ACTION_UNSPECIFIED -> {
-                finishAvro()
-                applyFix("")
+                rawToken = null
+                lastFix = null
+                ic.beginBatchEdit()
+                try {
+                    finishAvro()
+                    if (!avroOn()) applyFix("")
+                } finally {
+                    ic.endBatchEdit()
+                }
                 ic.performEditorAction(action)
             }
             currentInputEditorInfo?.inputType == InputType.TYPE_NULL -> {
@@ -703,8 +714,9 @@ class KeyoraImeService : InputMethodService(), KeyoraKeyboardListener, DrawerAct
     private fun onCommitTextPlain(text: String, raw: Boolean = false, learn: Boolean = true) {
         val ic = currentInputConnection ?: return
         lastFix = null
-        // The word this key ends, and the one before it, for learning
-        val ending = if (!raw && learn && (text in WORD_ENDS || text == "।") && mayLearn()) before() else ""
+        // Read cursor context once so autocorrect and learning share the same snapshot
+        val beforeSnap = if (!raw && (learn || text in WORD_ENDS || text == "।")) before() else ""
+        val ending = if (!raw && learn && (text in WORD_ENDS || text == "।") && mayLearn()) beforeSnap else ""
         ic.beginBatchEdit()
         try {
             when {
@@ -717,7 +729,7 @@ class KeyoraImeService : InputMethodService(), KeyoraKeyboardListener, DrawerAct
                     ic.deleteSurroundingText(1, 0)
                     ic.commitText(text, 1)
                 }
-                text in WORD_ENDS && applyFix(text) -> Unit
+                text in WORD_ENDS && !prefs.avro && applyFix(text, beforeSnap) -> Unit
                 else -> ic.commitText(text, 1)
             }
         } finally {
@@ -733,10 +745,10 @@ class KeyoraImeService : InputMethodService(), KeyoraKeyboardListener, DrawerAct
     }
 
     /** Autocorrects the word before the cursor and types [separator] after it; false when nothing needed fixing. */
-    private fun applyFix(separator: String): Boolean {
+    private fun applyFix(separator: String, snapshot: String? = null): Boolean {
         if (!prefs.autoCorrect || !correctable || hasSelection()) return false
         val ic = currentInputConnection ?: return false
-        val before = before()
+        val before = snapshot ?: before()
         if (!TextRules.isPlainWord(before)) return false
         val typed = TextRules.trailingWord(before)
         val fixed = WordSuggestions.correction(before, dictionary, model, otherDictionaries()) ?: return false
@@ -831,10 +843,8 @@ class KeyoraImeService : InputMethodService(), KeyoraKeyboardListener, DrawerAct
         lastFix = null
         val ic = currentInputConnection ?: return
         if (hasSelection()) return onBackspace()
-        if (avroBuf.isNotEmpty() && avroShown.isNotEmpty() && !avroShownIntact(avroShown)) {
-            val composing = avroComposing
+        if (!avroComposing && avroBuf.isNotEmpty() && avroShown.isNotEmpty() && !avroShownIntact(avroShown)) {
             resetAvroState()
-            if (composing) whileUpdatingAvro { ic.finishComposingText() }
         }
         if (avroBuf.isNotEmpty()) {
             cancelAvro()
@@ -863,7 +873,6 @@ class KeyoraImeService : InputMethodService(), KeyoraKeyboardListener, DrawerAct
             // Replaces the composed word; the pick is remembered for next time
             val shown = avroShown
             val composing = avroComposing
-            val span = avroSpanActive
             val intact = shown.isNotEmpty() && avroShownIntact(shown)
             val beforeAll = before(maxOf(shown.length, 1) + 64)
             val previous = if (intact) beforeAll.removeSuffix(shown) else beforeAll
@@ -874,19 +883,12 @@ class KeyoraImeService : InputMethodService(), KeyoraKeyboardListener, DrawerAct
                 ic.beginBatchEdit()
                 try {
                     when {
+                        composing -> ic.commitText("$word ", 1)
                         shown.isNotEmpty() && intact -> {
-                            if (composing && span) {
-                                ic.commitText("$word ", 1)
-                            } else {
-                                ic.deleteSurroundingText(shown.length, 0)
-                                ic.commitText("$word ", 1)
-                            }
-                            if (composing) ic.finishComposingText()
-                        }
-                        else -> {
-                            if (composing) ic.finishComposingText()
+                            ic.deleteSurroundingText(shown.length, 0)
                             ic.commitText("$word ", 1)
                         }
+                        else -> ic.commitText("$word ", 1)
                     }
                 } finally {
                     ic.endBatchEdit()
@@ -901,17 +903,24 @@ class KeyoraImeService : InputMethodService(), KeyoraKeyboardListener, DrawerAct
         }
         // Tapping the word exactly as typed means "leave it alone"
         val before = before()
+        val isGlideSwap = liveGlide(before)?.let { replaceLength == it.word.length + 1 } == true
+        // Guard against stale async replaceLength eating across a newline or into an unrelated word
+        val safeReplace = when {
+            replaceLength <= 0 -> 0
+            isGlideSwap -> replaceLength
+            else -> minOf(replaceLength, TextRules.trailingWord(before).length)
+        }
         // Swapping a swiped word: take back the one that was typed
-        liveGlide(before)?.takeIf { replaceLength == it.word.length + 1 }?.let {
-            if (mayLearn()) model?.unrecord(TextRules.previousWord(before.dropLast(replaceLength)), it.word)
+        if (isGlideSwap) {
+            if (mayLearn()) model?.unrecord(TextRules.previousWord(before.dropLast(safeReplace)), liveGlide(before)!!.word)
         }
         glided = null
         if (TextRules.trailingWord(before) == word && dictionary?.isKnown(word) == false) learn(word)
         // A shortcut expansion is not a word to learn
-        if (mayLearn() && ' ' !in word) model?.record(TextRules.previousWord(before.dropLast(replaceLength)), word)
+        if (mayLearn() && ' ' !in word) model?.record(TextRules.previousWord(before.dropLast(safeReplace)), word)
         ic.beginBatchEdit()
         try {
-            if (replaceLength > 0) ic.deleteSurroundingText(replaceLength, 0)
+            if (safeReplace > 0) ic.deleteSurroundingText(safeReplace, 0)
             ic.commitText("$word ", 1)
         } finally {
             ic.endBatchEdit()
