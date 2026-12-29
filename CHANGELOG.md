@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.8.2
+
+- Fixed Banglish (Avro) words disappearing during fast typing (such as `dhonnobad` → `ধন্যবাদ`) or at the end of a wrapped line: `showAvro()` now updates the active composing span atomically inside `beginBatchEdit`/`endBatchEdit` instead of calling `deleteSurroundingText()` between async `onUpdateSelection` callbacks.
+- Prevented stale `onUpdateSelection` and IPC `getTextBeforeCursor` snapshots from prematurely cancelling an active Avro composition.
+
 ## 1.8.1
 
 - Widened the adjustable key height range from `38–54dp` to `32–68dp` in both Adjust mode (bigger/smaller/drag/pinch) and Settings → Layout.

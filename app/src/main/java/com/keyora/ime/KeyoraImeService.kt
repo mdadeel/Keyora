@@ -316,18 +316,19 @@ class KeyoraImeService : InputMethodService(), KeyoraKeyboardListener, DrawerAct
         val ic = currentInputConnection ?: return
         val display = avroBest()
         val previous = avroShown
-        val intact = previous.isNotEmpty() && avroShownIntact(previous)
-        val direct = avroComposing && avroSpanActive && intact
+        val wasComposing = avroComposing
         avroShown = display
         avroComposing = true
-        avroSpanActive = false
         whileUpdatingAvro {
-            if (direct) {
+            ic.beginBatchEdit()
+            try {
+                // While composing, setComposingText replaces the active span atomically without delete races
+                if (!wasComposing && previous.isNotEmpty() && avroShownIntact(previous)) {
+                    ic.deleteSurroundingText(previous.length, 0)
+                }
                 ic.setComposingText(display, 1)
-            } else {
-                // The app may have ended its composing span, so remove the old shown word before inserting the new one
-                if (previous.isNotEmpty() && intact) ic.deleteSurroundingText(previous.length, 0)
-                ic.setComposingText(display, 1)
+            } finally {
+                ic.endBatchEdit()
             }
         }
     }
@@ -378,17 +379,21 @@ class KeyoraImeService : InputMethodService(), KeyoraKeyboardListener, DrawerAct
         resetAvroState()
         if (ic == null) return
         whileUpdatingAvro {
-            when {
-                shown.isNotEmpty() && intact -> {
-                    if (composing && span) {
+            ic.beginBatchEdit()
+            try {
+                when {
+                    composing && span -> {
                         ic.setComposingText("", 1)
                         ic.finishComposingText()
-                    } else {
+                    }
+                    shown.isNotEmpty() && intact -> {
                         ic.deleteSurroundingText(shown.length, 0)
                         if (composing) ic.finishComposingText()
                     }
+                    composing -> ic.finishComposingText()
                 }
-                composing -> ic.finishComposingText()
+            } finally {
+                ic.endBatchEdit()
             }
         }
     }
@@ -567,7 +572,7 @@ class KeyoraImeService : InputMethodService(), KeyoraKeyboardListener, DrawerAct
         if (avroBuf.isNotEmpty()) {
             val shown = avroShown
             val intact = shown.isEmpty() || avroShownIntact(shown)
-            if (!intact || newSelStart != newSelEnd) {
+            if (newSelStart != newSelEnd || (candidatesStart == -1 && !intact)) {
                 // A tap elsewhere, a selection, or the app ended/replaced our composed word
                 val composing = avroComposing
                 resetAvroState()
@@ -680,10 +685,8 @@ class KeyoraImeService : InputMethodService(), KeyoraKeyboardListener, DrawerAct
                         if (composing) ic.finishComposingText()
                         ic.commitText("", 1)
                     }
-                } else if (avroBuf.isNotEmpty() && avroShown.isNotEmpty() && !avroShownIntact(avroShown)) {
-                    val composing = avroComposing
+                } else if (!avroComposing && avroBuf.isNotEmpty() && avroShown.isNotEmpty() && !avroShownIntact(avroShown)) {
                     resetAvroState()
-                    if (composing) whileUpdatingAvro { ic.finishComposingText() }
                 }
                 avroBuf += text
                 showAvro()
@@ -779,10 +782,8 @@ class KeyoraImeService : InputMethodService(), KeyoraKeyboardListener, DrawerAct
             }
             return refresh()
         }
-        if (avroBuf.isNotEmpty() && avroShown.isNotEmpty() && !avroShownIntact(avroShown)) {
-            val composing = avroComposing
+        if (!avroComposing && avroBuf.isNotEmpty() && avroShown.isNotEmpty() && !avroShownIntact(avroShown)) {
             resetAvroState()
-            if (composing) whileUpdatingAvro { ic.finishComposingText() }
         }
         if (avroBuf.isNotEmpty()) {
             avroBuf = avroBuf.dropLast(1)
