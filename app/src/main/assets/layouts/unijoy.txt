@@ -1,0 +1,6 @@
+# Unijoy (ইউনিজয়) Bangla layout, adapted to a phone's three letter rows.
+# One line per row: plain keys | keys with shift. Keys are separated by spaces; both halves need the same count.
+# Decomposed nukta forms (য+়, ড+়, ঢ+়) match Keyora's Bangla word lists and Avro engine.
+ঙ য ড প ট চ জ হ গ ড় | ং য় ঢ ফ ঠ ছ ঝ ঞ ঘ ঢ়
+ৃ ু ি া ্ ব ক ত দ ো | ঋ ূ ী অ আ ভ খ থ ধ ৌ
+্র ে র ন স ম ল এ ঁ | ্য ৈ ও ণ ষ শ ঃ ৎ ক্ষ

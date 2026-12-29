@@ -55,8 +55,12 @@ object WordSuggestions {
         }
         val expansion = shortcuts[Letters.lower(typed)]
         if (isBangla(typed[0])) {
+            val conjuncts = if (typed.length >= 2 && typed.endsWith('\u09CD')) {
+                val base = typed.dropLast(2)
+                JUKTOBORNO_HINTS[typed[typed.length - 2]]?.map { base + it }.orEmpty()
+            } else emptyList()
             val words = model?.complete(typed, 2, previous).orEmpty() + bangla?.complete(typed, max).orEmpty()
-            return SuggestionResult((listOfNotNull(expansion) + words).distinct().take(max), typed.length)
+            return SuggestionResult((listOfNotNull(expansion) + conjuncts + words).distinct().take(max), typed.length)
         }
         val banglish = isBanglishText(before.dropLast(typed.length), dictionary, model)
         val fix = fix(typed, banglish, dictionary, model, others)
@@ -98,6 +102,8 @@ object WordSuggestions {
     private class Fix(val word: String, val sure: Boolean)
 
     private fun fix(typed: String, banglish: Boolean?, dictionary: Dictionary?, model: UserModel?, others: Collection<Dictionary>): Fix? {
+        // Bangla written directly (Probhat) or already committed by Avro is never an English typo
+        if (typed.any { it in '\u0980'..'\u09FF' }) return null
         if (model?.isKnown(typed) == true) return null
         // An everyday word of another language the user picked isn't a mistake
         if (others.any { it.frequency(typed) >= COMMON_ENGLISH }) return null
@@ -136,22 +142,32 @@ object WordSuggestions {
 
     /** The বাংলা word to write for Latin letters typed the Avro way: the user's own pick, or a real word before a mere spelling. */
     fun avroBest(latin: String, bangla: Dictionary?, model: UserModel?): String {
+        // The bundled word lists keep their keys lowercase; Avro.fold preserves the capitals Avro treats as keys
+        val key = Avro.fold(latin)
         model?.choiceFor(latin)?.let { return it }
+        if (key != latin) model?.choiceFor(key)?.let { return it }
+        model?.banglaFor(key)?.let { return it }
+        // A trailing punctuation key belongs outside the dictionary word ("bhalo," still finds ভালো + ",")
+        val end = latin.indexOfLast { it.isLetterOrDigit() || it == '`' || it == '^' } + 1
+        if (end in 1 until latin.length && latin.substring(end).all { it in ",:$" }) {
+            return avroBest(latin.substring(0, end), bangla, model) + Avro.convert(latin.substring(end))
+        }
         val spellings = Avro.alternatives(latin)
         fun real(word: String) = bangla?.isKnown(word) == true || model?.isKnown(word) == true
         return spellings[0].takeIf(::real)
-            // Capitals pick exact letters in Avro, so what they spell is meant
-            ?: model?.banglaFor(latin)
             ?: spellings.firstOrNull(::real) ?: spellings[0]
     }
 
     /** What to offer on the strip for Latin letters typed the Avro way, [avroBest] first. */
     fun avro(latin: String, bangla: Dictionary?, model: UserModel?, previous: String? = null): List<String> {
         val best = avroBest(latin, bangla, model)
-        val meant = model?.banglaFor(Letters.lower(latin))
+        val key = Avro.fold(latin)
+        val meant = model?.banglaFor(key)
         val spellings = Avro.alternatives(latin)
-        val longer = model?.complete(best, 2, previous).orEmpty() + model?.banglaStarting(Letters.lower(latin), 2).orEmpty() + bangla?.complete(best, 2).orEmpty()
-        return (listOfNotNull(best, meant) + spellings + longer).distinct()
+        val realAlt = spellings.filter { bangla?.isKnown(it) == true || model?.isKnown(it) == true }
+        val otherAlt = spellings.filterNot { it in realAlt }
+        val longer = model?.complete(best, 2, previous).orEmpty() + model?.banglaStarting(key, 2).orEmpty() + bangla?.complete(best, 2).orEmpty()
+        return (listOfNotNull(best, meant) + realAlt + longer + otherAlt).distinct()
     }
 
     /**
@@ -187,4 +203,26 @@ object WordSuggestions {
     private const val WORDS_JUDGED = 5
     private const val COMMON_ENGLISH = 100
     private const val COMMON_BANGLISH = 120
+
+    private val JUKTOBORNO_HINTS = mapOf(
+        'ক' to listOf("ক্ষ", "ক্র", "ক্ত", "ক্য", "ক্ল", "ক্স"),
+        'গ' to listOf("গ্র", "গ্ধ", "গ্ন", "গ্ল", "গ্য"),
+        'জ' to listOf("জ্ঞ", "জ্ব", "জ্য", "জ্জ", "জ্র"),
+        'ট' to listOf("ট্ট", "ট্র", "ট্য"),
+        'ড' to listOf("ড্ড", "ড্র", "ড্য"),
+        'ণ' to listOf("ণ্ট", "ণ্ড", "ণ্ণ", "ণ্ঠ", "ণ্ম"),
+        'ত' to listOf("ত্র", "ত্ত", "ত্ব", "ত্ম", "ত্ন", "ত্য", "ত্থ"),
+        'দ' to listOf("দ্ধ", "দ্ম", "দ্ব", "দ্র", "দ্য", "দ্ভ", "দ্দ"),
+        'ন' to listOf("ন্ত", "ন্দ", "ন্ধ", "ন্ন", "ন্ম", "ন্স", "ন্য", "ন্ট"),
+        'প' to listOf("প্র", "প্ত", "প্ন", "প্ল", "প্প", "প্য"),
+        'ব' to listOf("ব্র", "ব্দ", "ব্ধ", "ব্ব", "ব্ল", "ব্য"),
+        'ভ' to listOf("ভ্র", "ভ্য", "ভ্ল"),
+        'ম' to listOf("ম্প", "ম্ব", "ম্ভ", "ম্ম", "ম্ন", "ম্র", "ম্য", "ম্ল"),
+        'র' to listOf("র্", "র‍্য"),
+        'ল' to listOf("ল্প", "ল্ল", "ল্ট", "ল্ড", "ল্ম", "ল্য", "ল্ক"),
+        'শ' to listOf("শ্র", "শ্চ", "শ্ম", "শ্ল", "শ্য", "শ্ব"),
+        'ষ' to listOf("ষ্ট", "ষ্ঠ", "ষ্ণ", "ষ্ক", "ষ্প", "ষ্ম"),
+        'স' to listOf("স্ত", "স্থ", "স্ক", "স্প", "স্ন", "স্ম", "স্ব", "স্র", "স্য"),
+        'হ' to listOf("হ্ম", "হ্ন", "হ্ল", "হ্য", "হ্র")
+    )
 }

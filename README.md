@@ -96,11 +96,11 @@ Already installed? Go to **Settings → About → Check for updates** to downloa
 - Voice typing in the language you are using, through your phone's speech service.
 - Hold the space bar, then slide to a language and let go to switch. Slide without holding to move the cursor. Drag backspace left to select letter by letter, then lift to delete.
 - Hold keys for accents, numbers and symbols, and a big number pad in number and phone fields.
-- Layouts: QWERTY, QWERTZ, AZERTY, Bangla Probhat, and Spanish, German, Turkish, Nordic and Estonian letters. Each layout is a small text file in [`app/src/main/assets/layouts`](app/src/main/assets/layouts).
+- Layouts: QWERTY, QWERTZ, AZERTY, Bangla Probhat and Unijoy, and Spanish, German, Turkish, Nordic and Estonian letters. Each layout is a small text file in [`app/src/main/assets/layouts`](app/src/main/assets/layouts).
 
 **Bangla and Banglish**
-- **Banglish** has English letters on the keys and writes Bangla, the Avro way. It knows real words: `korchi` gives করছি. The letter-by-letter spelling stays on offer, and Keyora remembers the one you pick.
-- **বাংলা** is Bangla all the way: Probhat letters, numbers and `।` on the keys.
+- **Banglish** has English letters on the keys and writes Bangla, the Avro way, with full context rules, backtick escaping (`` ` ``), URL/email passthrough, and an offline **Avro typing guide** in Settings → Typing. It knows real words: `korchi` gives করছি. Alternate spellings stay on offer, and Keyora remembers the one you pick.
+- **বাংলা** is Bangla all the way: Probhat or Unijoy letters (pick either in Settings → Languages → Letter layout → বাংলা), `১–০`, `৳` and `।` on the keys, plus juktoborno suggestions in the strip after `্` (hasanta).
 - 20,000 বাংলা words to complete what you type, and next words in English, Banglish and বাংলা.
 - Want Bangla in English letters, like `ami kal ashbo`? Type it on the English keyboard. Keyora knows thousands of those words, leaves them alone, and still fixes English typos: `ajke meetign` becomes `ajke meeting`.
 
@@ -152,7 +152,7 @@ More than 30, listed under [Languages](#languages): most languages written in La
 Go to Settings → Languages and tap Add. Keyora downloads its word list once, then works offline. Hold the space bar and slide to it to switch.
 
 **How do I type Bangla with Keyora?**
-Hold the space bar, then slide to **Banglish** to type `ami` for আমি (Avro), or to **বাংলা** for Bangla letters on the keys (Probhat). Both are on from the start; remove either in Settings → Languages.
+Hold the space bar and slide (or tap the globe button on the toolbar) to switch to **Banglish** to type `ami` for আমি (Avro), or to **বাংলা** for Bangla letters on the keys (Probhat or Unijoy). Both are on from the start; remove either in Settings → Languages.
 
 **Can I write Bangla in English letters without autocorrect changing it?**
 Yes, on the English keyboard. Most keyboards "fix" `kemon acho` into English words. Keyora recognises such sentences and leaves them alone, and it learns the spellings you use.

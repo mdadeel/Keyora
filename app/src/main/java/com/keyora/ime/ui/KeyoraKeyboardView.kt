@@ -294,7 +294,8 @@ class KeyoraKeyboardView(
 
     /** Bangla letters on the keys (Probhat) rather than Latin ones. */
     private val banglaKeys: Boolean get() = prefs.probhat && !numeric && !latinOnly
-    private val digits: List<String> get() = if (banglaKeys) BANGLA_NUMBERS else NUMBERS
+    private val avroKeys: Boolean get() = prefs.avro && !numeric && !latinOnly
+    private val digits: List<String> get() = if (banglaKeys || avroKeys) BANGLA_NUMBERS else NUMBERS
 
     private val language: Language? get() = Languages.of(context, prefs.language)
 
@@ -530,10 +531,10 @@ class KeyoraKeyboardView(
         }
         if (symPage == NUMPAD) return layoutNumpad(kx, usableW, keyH, y).also { sideButtons() }
         val rows = when (symPage) {
-            1 -> listOf(digits) + SYMBOLS_1.drop(1)
+            1 -> listOf(digits) + SYMBOLS_1.drop(1).map { r -> if (banglaKeys || avroKeys) r.map { if (it == "$") "৳" else it } else r }
             2 -> SYMBOLS_2
             else -> when {
-                banglaKeys -> layout(context, "probhat").let { if (shiftState > 0) it.second else it.first }
+                banglaKeys -> layout(context, prefs.banglaLayout).let { if (shiftState > 0) it.second else it.first }
                 else -> prefs.layoutOf(language).let { if (it == "qwerty") LETTERS else layout(context, it).first }
             }
         }
@@ -971,7 +972,12 @@ class KeyoraKeyboardView(
             else -> {
                 val letter = cell.action == KeyAction.CHAR
                 textPaint.typeface = if (letter) keyFont else labelFont
-                textPaint.color = if (cell.action == KeyAction.SPACE) theme.keySub else fg
+                val isHasanta = banglaKeys && symPage == 0 && !cell.isFn && cell.value == "\u09CD"
+                textPaint.color = when {
+                    cell.action == KeyAction.SPACE -> theme.keySub
+                    isHasanta -> theme.accentText
+                    else -> fg
+                }
                 val size = dp(if (letter) 22.5f else 14f) * fontScale
                 // Anchor comma/period low near the baseline; optically centre other punctuation (_ ' ")
                 val optical = letter && cell.label.none { it.isLetterOrDigit() } && cell.label != "," && cell.label != "."
@@ -981,15 +987,16 @@ class KeyoraKeyboardView(
             }
         }
         if (sample == null && cell.topHint != null) {
-            val size = minOf(10f, keyHeightDp * 0.2f)
+            val size = if (banglaKeys && symPage == 0) minOf(8.5f, keyHeightDp * 0.17f) else minOf(10f, keyHeightDp * 0.2f)
+            val edge = dp(if (banglaKeys && symPage == 0) 2.5f else 4f)
             textPaint.typeface = labelFont
             textPaint.color = theme.keySub
             textPaint.textSize = dp(size)
             val y = scratch.top + dp(size + 2f)
             textPaint.textAlign = Paint.Align.RIGHT
-            cell.topHint?.let { canvas.drawText(it, scratch.right - dp(4f), y, textPaint) }
+            cell.topHint?.let { canvas.drawText(it, scratch.right - edge, y, textPaint) }
             textPaint.textAlign = Paint.Align.LEFT
-            cell.sideHint?.let { canvas.drawText(it, scratch.left + dp(4f), y, textPaint) }
+            cell.sideHint?.let { canvas.drawText(it, scratch.left + edge, y, textPaint) }
             textPaint.textAlign = Paint.Align.CENTER
         }
         if (sample == null) cell.hint?.let {
@@ -1757,7 +1764,7 @@ class KeyoraKeyboardView(
         // The language's own letters first, unless they have a key
         val own = language?.letters.orEmpty().map { it.toString() }.filter { it != key && Letters.fold(it).startsWith(key) && letterRows.none { row -> it in row } }
         // On the Bangla keys, the letter that shift would give comes first
-        val shifted = if (banglaKeys && symPage == 0) layout(context, "probhat").let { (plain, shift) ->
+        val shifted = if (banglaKeys && symPage == 0) layout(context, prefs.banglaLayout).let { (plain, shift) ->
             plain.flatten().zip(shift.flatten()).firstNotNullOfOrNull { (a, b) -> if (a == key) b else if (b == key) a else null }
         } else null
         (listOfNotNull(shifted) + own + HOLD_CHARS[key].orEmpty().split(' ')).distinct().filter { it.isNotEmpty() && it != key }.forEach {
@@ -1962,13 +1969,13 @@ class KeyoraKeyboardView(
         const val HOLD_CELL_DP = 42f
         const val CURSOR_START_DP = 20f
         /** Finger travel from one language to the next. */
-        const val RAIL_STEP_DP = 30f
+        const val RAIL_STEP_DP = 48f
         /** Holding the space bar or a toolbar icon; long enough that a slow tap still counts as one. */
         const val HOLD_MS = 450L
 
         val LETTERS = listOf("qwertyuiop", "asdfghjkl", "zxcvbnm").map { row -> row.map(Char::toString) }
         // Gboard-style pages: the most used symbols on the first, maths, money and marks on the second
-        val SYMBOLS_1 = listOf("1234567890", "@#\$_&-+()/", "*\"':;!?").map { row -> row.map(Char::toString) }
+        val SYMBOLS_1 = listOf("1234567890", "@#\$%&-+()/", "*':;!?").map { row -> row.map(Char::toString) }
         val SYMBOLS_2 = listOf("~`|•√π÷×¶∆", "£€¥৳^°={}\\", "%©®™✓[]").map { row -> row.map(Char::toString) }
         val NUMBERS = LETTERS[0].indices.map { ((it + 1) % 10).toString() }
         val BANGLA_NUMBERS = LETTERS[0].indices.map { ('০' + (it + 1) % 10).toString() }
@@ -1995,12 +2002,13 @@ class KeyoraKeyboardView(
             "a" to "à á â ä ã å", "e" to "é è ê ë ē", "i" to "í ì î ï", "o" to "ó ò ô ö õ ø", "u" to "ú ù û ü",
             "y" to "ý ÿ", "n" to "ñ ń", "c" to "ç ć č", "s" to "ß ś š", "z" to "ž ź ż",
             "." to "? ! , ' : ; …", "," to "; : ' \"", "@" to "# _ -", "/" to "\\ ÷ |",
-            "$" to "৳ € £ ¥ ₹ ¢", "-" to "– — · _", "?" to "¿", "!" to "¡", "\"" to "“ ” « »", "'" to "‘ ’ `",
+            "$" to "৳ € £ ¥ ₹ ¢", "৳" to "$ € £ ¥ ₹ ¢", "-" to "_ – — ·", "?" to "¿", "!" to "¡", "\"" to "“ ” « »", "'" to "\" ‘ ’ `",
             "%" to "‰", "&" to "§ ¶", "*" to "★ † ‡", "+" to "± ×", "(" to "[ { <", ")" to "] } >",
             "=" to "≠ ≈ ≤ ≥", "#" to "№",
-            // Probhat: related letters, and the rare ones where the desktop layout keeps them under AltGr
-            "ু" to "ূ", "ি" to "ী", "ন" to "ঙ ঞ ং", "ত" to "ৎ", "্" to "্র ্য র্", "র" to "্র র্", "য়" to "্য",
-            "স" to "শ ৡ ৣ", "া" to "ঌ ৠ", "ড" to "ড় ৄ ৢ", "ঢ" to "ঢ়", "হ" to "ঽ", "ো" to "ৗ", "জ" to "জ্ঞ", "1" to "¹ ½ ⅓ ¼", "2" to "² ⅔", "3" to "³ ¾", "0" to "° ∅"
+            // Probhat & Unijoy: related letters, independent vowels for kars, and rare Desktop AltGr forms
+            "ু" to "উ ূ", "ূ" to "ঊ ু", "ি" to "ই ী", "ী" to "ঈ ি", "ৃ" to "ঋ", "ে" to "এ ৈ", "ৈ" to "ঐ ে", "ো" to "ও ৌ ৗ", "ৌ" to "ঔ ো",
+            "ন" to "ঙ ঞ ং", "ত" to "ৎ", "্" to "্র ্য র্ ্ব ্ম ক্ষ জ্ঞ", "র" to "্র র্", "য়" to "্য",
+            "স" to "শ ৡ ৣ", "া" to "অ আ ঌ ৠ", "ড" to "ড় ৄ ৢ", "ঢ" to "ঢ়", "হ" to "ঽ", "জ" to "জ্ঞ", "1" to "¹ ½ ⅓ ¼", "2" to "² ⅔", "3" to "³ ¾", "0" to "° ∅"
         )
         /** The band under the strip, in dp, where a drag resizes instead of moving. */
         const val ADJUST_HANDLE_DP = 38f

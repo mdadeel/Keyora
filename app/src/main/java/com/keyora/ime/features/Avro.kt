@@ -1,105 +1,120 @@
 package com.keyora.ime.features
 
 /**
- * Avro-style phonetic Bangla: Latin letters in, বাংলা out ("ami" → আমি, "kemon" → কেমন).
- * Follows the familiar Avro keys: capitals pick the other letter (c and ch চ / chh ছ, t ত / T ট, d দ / D ড, n ন / N ণ,
- * sh শ / Sh ষ, r র / R ড়, o inherent / O ো), "ng" is ং, "^" is ঁ, "y" after a consonant is য-ফলা, "w" is ব-ফলা.
- * Two consonants in a row join with হসন্ত, as in Avro, and "kkh" is ক্ষ; [alternatives] also offers the unjoined spelling.
- * "a" after another vowel is য়া: "dia" → দিয়া.
+ * Avro phonetic Bangla: Latin letters in, বাংলা out ("ami" → আমি, "kemon" → কেমন).
+ *
+ * The matching table and the rule order follow the public OmicronLab Avro phonetic specification (originally by
+ * Rifat Nabi, MPL-1.1); see docs/KEYORA_TYPING_ENGINE.md for the reference and licence note. This is an
+ * independent Kotlin implementation written for Keyora, not a copy of the reference code.
+ *
+ * Longest patterns first, context rules for vowels/র-ফলা/য-ফলা/ব-ফলা, and explicit backtick escapes:
+ * "am`ra" → আমরা, "ek`i" → একই, "t``" → ৎ, "cha^d" → চাঁদ.
  */
 object Avro {
-    private class Vowel(val alone: String, val sign: String)
+    /** Letters whose capital is a different Avro key; every other capital is read as lowercase. */
+    private const val CASE_SENSITIVE = "oiudgjnrstyz"
+    private const val VOWELS = "aeiou"
+    private const val CONSONANTS = "bcdfghjklmnpqrstvwxyz"
+    private const val VIRAMA = '\u09CD'
 
-    private val VOWELS = linkedMapOf(
-        "rri" to Vowel("ঋ", "ৃ"), "OI" to Vowel("ঐ", "ৈ"), "OU" to Vowel("ঔ", "ৌ"),
-        "ee" to Vowel("ঈ", "ী"), "oo" to Vowel("উ", "ু"),
-        "a" to Vowel("আ", "া"), "i" to Vowel("ই", "ি"), "I" to Vowel("ঈ", "ী"), "u" to Vowel("উ", "ু"),
-        "U" to Vowel("ঊ", "ূ"), "e" to Vowel("এ", "ে"), "O" to Vowel("ও", "ো"), "o" to Vowel("অ", "")
-    )
+    /**
+     * The Avro interpretation of the typed letters: capitals that mean something are kept, the rest lowered.
+     * Dictionary keys are lowercase, so lookups use this rather than lowering [latin] blindly ("Sh" is ষ, not শ).
+     */
+    fun fold(latin: String): String = buildString(latin.length) {
+        for (c in latin) {
+            val lower = c.lowercaseChar()
+            append(if (CASE_SENSITIVE.indexOf(lower) >= 0) c else lower)
+        }
+    }
 
-    private val CONSONANTS = linkedMapOf(
-        "t``" to "ৎ", "kkh" to "ক্ষ", "kh" to "খ", "gh" to "ঘ", "Ng" to "ঙ", "NG" to "ঞ", "chh" to "ছ", "ch" to "চ", "jh" to "ঝ",
-        "Th" to "ঠ", "Dh" to "ঢ", "Rh" to "ঢ়", "th" to "থ", "dh" to "ধ", "ph" to "ফ", "bh" to "ভ",
-        "Sh" to "ষ", "sh" to "শ",
-        "k" to "ক", "g" to "গ", "G" to "গ", "c" to "চ", "j" to "জ", "J" to "জ", "T" to "ট", "D" to "ড", "R" to "ড়",
-        "N" to "ণ", "t" to "ত", "d" to "দ", "n" to "ন", "p" to "প", "f" to "ফ", "b" to "ব", "v" to "ভ",
-        "m" to "ম", "z" to "য", "r" to "র", "l" to "ল", "S" to "শ", "s" to "স", "h" to "হ", "q" to "ক",
-        "x" to "ক্স", "Y" to "য়"
-    )
-
-    /** ন sounds like ঞ before চ and জ, and is written so when they join. */
-    private val JOINED_N = linkedMapOf("nchh" to "ঞ্ছ", "nch" to "ঞ্চ", "nj" to "ঞ্জ")
-
-    /** Letters whose capital means something else; every other capital is read as lowercase. */
-    private const val CASED = "oOiIuUtTdDnNrRsSjJgGyY"
-
-    private const val HASANTA = "্"
-
-    private enum class Prev { START, VOWEL, CONSONANT }
-
-    /** Converts one word; anything that isn't a key (punctuation, emoji) passes through. */
+    /** Converts one word; anything that isn't an Avro key (punctuation, emoji) passes through. */
     fun convert(latin: String, join: Boolean = true): String {
-        val src = latin.map { if (it.isLetter() && it !in CASED) it.lowercaseChar() else it }.joinToString("")
-        val out = StringBuilder()
-        var prev = Prev.START
-        var i = 0
-        while (i < src.length) {
-            fun at(key: String) = src.startsWith(key, i)
-            when {
-                join && JOINED_N.keys.any(::at) -> {
-                    val key = JOINED_N.keys.first(::at)
-                    if (prev == Prev.CONSONANT) out.append(HASANTA)
-                    out.append(JOINED_N.getValue(key))
-                    prev = Prev.CONSONANT
-                    i += key.length
-                }
-                at("ng") -> { out.append("ং"); prev = Prev.VOWEL; i += 2 }
-                at("^") -> { out.append("ঁ"); i++ }
-                src[i] in '0'..'9' -> { out.append('০' + (src[i] - '0')); prev = Prev.START; i++ }
-                src[i] == 'y' -> {
-                    out.append(if (prev == Prev.CONSONANT) HASANTA + "য" else "য়")
-                    prev = Prev.CONSONANT
-                    i++
-                }
-                src[i] == 'w' -> {
-                    if (prev == Prev.CONSONANT) out.append(HASANTA + "ব") else { out.append("ও"); prev = Prev.VOWEL }
-                    i++
-                }
-                else -> {
-                    val v = VOWELS.keys.firstOrNull(::at)
-                    val c = if (v == null) CONSONANTS.keys.firstOrNull(::at) else null
-                    when {
-                        v != null -> {
-                            val vowel = VOWELS.getValue(v)
-                            out.append(
-                                when {
-                                    prev == Prev.CONSONANT -> vowel.sign
-                                    // "o" after a vowel is ও, as in "bao"
-                                    v == "o" && prev == Prev.VOWEL -> "ও"
-                                    v == "a" && i > 0 && src[i - 1] in "iIuUeoO" -> "য়া"
-                                    else -> vowel.alone
-                                }
-                            )
-                            prev = Prev.VOWEL
-                            i += v.length
+        val raw = parse(latin)
+        return if (join) raw else raw.replace(VIRAMA.toString(), "")
+    }
+
+    private fun parse(input: String): String {
+        val fixed = fold(input)
+        val out = StringBuilder(fixed.length + 4)
+        var cur = 0
+        while (cur < fixed.length) {
+            var matched = false
+            for (pattern in AvroPatterns.ALL) {
+                val end = cur + pattern.find.length
+                if (end <= fixed.length && fixed.regionMatches(cur, pattern.find, 0, pattern.find.length)) {
+                    var chosen: String? = null
+                    if (pattern.rules.isNotEmpty()) {
+                        for (rule in pattern.rules) {
+                            if (rule.matches.all { holds(it, fixed, cur, end) }) {
+                                chosen = rule.replace
+                                break
+                            }
                         }
-                        c != null -> {
-                            if (prev == Prev.CONSONANT && join) out.append(HASANTA)
-                            out.append(CONSONANTS.getValue(c))
-                            prev = Prev.CONSONANT
-                            i += c.length
-                        }
-                        else -> { out.append(src[i]); prev = Prev.START; i++ }
                     }
+                    out.append(chosen ?: pattern.replace)
+                    cur = end
+                    matched = true
+                    break
                 }
+            }
+            if (!matched) {
+                out.append(fixed[cur])
+                cur++
             }
         }
         return out.toString()
     }
 
-    /** Spellings to offer on the strip, most likely first. */
+    /**
+     * Tests one context condition. A negative condition passes when the positive test fails; a rule passes only
+     * when every one of its conditions passes. Out-of-bounds checks mirror the reference (prefix at the start
+     * counts as punctuation; exact requires the whole compared span to be strictly inside the input).
+     */
+    private fun holds(match: AvroPatterns.Match, text: String, start: Int, end: Int): Boolean {
+        val chk = if (match.suffix) end else start - 1
+        val inRange = chk in text.indices
+        val test = when (match.scope) {
+            "punctuation" -> (chk < 0 && !match.suffix) || (chk >= text.length && match.suffix) ||
+                (inRange && !isVowel(text[chk]) && !isConsonant(text[chk]))
+            "vowel" -> inRange && isVowel(text[chk])
+            "consonant" -> inRange && isConsonant(text[chk])
+            "exact" -> {
+                val s = if (match.suffix) end else start - match.value.length
+                val e = if (match.suffix) end + match.value.length else start
+                s >= 0 && e < text.length && text.substring(s, e) == match.value
+            }
+            else -> false
+        }
+        return test != match.negative
+    }
+
+    private fun isVowel(c: Char): Boolean = VOWELS.indexOf(c.lowercaseChar()) >= 0
+    private fun isConsonant(c: Char): Boolean = CONSONANTS.indexOf(c.lowercaseChar()) >= 0
+
+    /** Spellings to offer on the strip, most likely first: the real Avro spelling, then its letters unjoined. */
     fun alternatives(latin: String): List<String> = listOf(convert(latin), convert(latin, join = false)).distinct()
 
-    /** Keys that build an Avro word; anything else ends it. */
-    fun isWordKey(text: String): Boolean = text.length == 1 && (text[0].isLetterOrDigit() || text[0] in "^`")
+    private val URL_SCHEMES = setOf("http", "https", "ftp", "file", "mailto")
+    private const val EMAIL_LOCAL = "._%+-"
+
+    /**
+     * True when [next] after the Latin letters in [latin] starts a URL or email token (name@…, http://…,
+     * www.…). Those stay in Latin letters instead of being transliterated.
+     */
+    fun startsRawToken(latin: String, next: Char): Boolean = when (next) {
+        '@' -> latin.length in 1..64 && latin.any { it.isLetterOrDigit() } &&
+            latin.all { it.isLetterOrDigit() || it in EMAIL_LOCAL }
+        ':' -> latin.lowercase() in URL_SCHEMES
+        '.' -> latin.equals("www", ignoreCase = true)
+        else -> false
+    }
+
+    /**
+     * Keys that build an Avro word; anything else ends it. Backtick stays inside the word so it can escape the
+     * vowel/consonant before it, and : , $ stay because Avro maps them inside a word (ঃ, ,, ৳).
+     */
+    fun isWordKey(text: String): Boolean = text.length == 1 &&
+        (text[0].isLetterOrDigit() || text[0] == '^' || text[0] == '`' ||
+            text[0] == ':' || text[0] == ',' || text[0] == '$')
 }

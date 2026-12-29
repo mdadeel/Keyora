@@ -86,6 +86,16 @@ class KeyoraImeService : InputMethodService(), KeyoraKeyboardListener, DrawerAct
     private var model: UserModel? = null
     /** Avro: the Latin letters of the word being composed, shown as বাংলা until it ends. */
     private var avroBuf = ""
+    /** The Bangla text last put in the field for [avroBuf]. */
+    private var avroShown = ""
+    /** True after setComposingText and before we finish the composition. */
+    private var avroComposing = false
+    /** True only while the app's selection callback confirms our composing span covers [avroShown]. */
+    private var avroSpanActive = false
+    /** Guards our own InputConnection edits from being read as a tap/move elsewhere. */
+    private var avroUpdating = false
+    /** A URL or email token typed in Banglish: kept in Latin letters until the next whitespace. */
+    private var rawToken: String? = null
 
     /** The word just typed by a swipe and the other words it could have been. */
     private class Glided(val word: String, val alternatives: List<String>)
@@ -213,7 +223,8 @@ class KeyoraImeService : InputMethodService(), KeyoraKeyboardListener, DrawerAct
         }
         lastFix = null
         autoSpace = null
-        avroBuf = ""
+        finishAvro()
+        resetAvroState()
         glided = null
         selectAnchor = -1
         dictionary?.replaceLearned(prefs.learnedWords)
@@ -248,6 +259,7 @@ class KeyoraImeService : InputMethodService(), KeyoraKeyboardListener, DrawerAct
 
     override fun onFinishInputView(finishingInput: Boolean) {
         super.onFinishInputView(finishingInput)
+        finishAvro()
         // The microphone is never on without the keyboard on screen
         endVoice()
         viewShowing = false
@@ -267,7 +279,8 @@ class KeyoraImeService : InputMethodService(), KeyoraKeyboardListener, DrawerAct
 
     override fun onFinishInput() {
         super.onFinishInput()
-        avroBuf = ""
+        finishAvro()
+        resetAvroState()
         selectAnchor = -1
         model?.let { m -> scope.launch(Dispatchers.IO) { m.save() } }
     }
@@ -277,14 +290,139 @@ class KeyoraImeService : InputMethodService(), KeyoraKeyboardListener, DrawerAct
 
     private fun avroBest(): String = WordSuggestions.avroBest(avroBuf, bangla, model)
 
-    /** Keeps the বাংলা word being composed as it is and learns it. */
-    private fun finishAvro() {
-        if (avroBuf.isEmpty()) return
-        val word = avroBest()
-        val before = before()
-        currentInputConnection?.finishComposingText()
-        if (mayLearn()) model?.record(TextRules.previousWord(before.removeSuffix(word)), word)
+    private fun resetAvroState() {
         avroBuf = ""
+        avroShown = ""
+        avroComposing = false
+        avroSpanActive = false
+        rawToken = null
+    }
+
+    private fun avroShownIntact(shown: String): Boolean =
+        shown.isNotEmpty() && before(shown.length + 64).endsWith(shown)
+
+    private inline fun <T> whileUpdatingAvro(block: () -> T): T {
+        val previous = avroUpdating
+        avroUpdating = true
+        try {
+            return block()
+        } finally {
+            avroUpdating = previous
+        }
+    }
+
+    /** Updates the composition to the current best spelling of [avroBuf], replacing our previous display. */
+    private fun showAvro() {
+        val ic = currentInputConnection ?: return
+        val display = avroBest()
+        val previous = avroShown
+        val intact = previous.isNotEmpty() && avroShownIntact(previous)
+        val direct = avroComposing && avroSpanActive && intact
+        avroShown = display
+        avroComposing = true
+        avroSpanActive = false
+        whileUpdatingAvro {
+            if (direct) {
+                ic.setComposingText(display, 1)
+            } else {
+                // The app may have ended its composing span, so remove the old shown word before inserting the new one
+                if (previous.isNotEmpty() && intact) ic.deleteSurroundingText(previous.length, 0)
+                ic.setComposingText(display, 1)
+            }
+        }
+    }
+
+    /**
+     * Replaces the Bangla preview with the original Latin letters plus [raw] (a trigger like @, : or .) and ends
+     * the composition, so a URL or email typed in Banglish stays as typed.
+     */
+    private fun abandonAvroToLatin(raw: String) {
+        val ic = currentInputConnection ?: return
+        val shown = avroShown
+        val composing = avroComposing
+        val span = avroSpanActive
+        val intact = shown.isNotEmpty() && avroShownIntact(shown)
+        resetAvroState()
+        whileUpdatingAvro {
+            ic.beginBatchEdit()
+            try {
+                when {
+                    shown.isNotEmpty() && intact -> {
+                        if (composing && span) {
+                            ic.setComposingText(raw, 1)
+                            ic.finishComposingText()
+                        } else {
+                            ic.deleteSurroundingText(shown.length, 0)
+                            ic.commitText(raw, 1)
+                            if (composing) ic.finishComposingText()
+                        }
+                    }
+                    else -> {
+                        if (composing) ic.finishComposingText()
+                        ic.commitText(raw, 1)
+                    }
+                }
+            } finally {
+                ic.endBatchEdit()
+            }
+        }
+    }
+
+    /** Removes the composed word from the field and ends the composition. */
+    private fun cancelAvro() {
+        val ic = currentInputConnection
+        val shown = avroShown
+        val composing = avroComposing
+        val span = avroSpanActive
+        val intact = shown.isNotEmpty() && avroShownIntact(shown)
+        resetAvroState()
+        if (ic == null) return
+        whileUpdatingAvro {
+            when {
+                shown.isNotEmpty() && intact -> {
+                    if (composing && span) {
+                        ic.setComposingText("", 1)
+                        ic.finishComposingText()
+                    } else {
+                        ic.deleteSurroundingText(shown.length, 0)
+                        if (composing) ic.finishComposingText()
+                    }
+                }
+                composing -> ic.finishComposingText()
+            }
+        }
+    }
+
+    /**
+     * Keeps the বাংলা word being composed as it is and learns it. [record] is false when the following character
+     * will be recorded by [onCommitTextPlain] (space or punctuation), so a word is never counted twice.
+     */
+    private fun finishAvro(record: Boolean = true) {
+        rawToken = null
+        if (avroBuf.isEmpty()) return
+        val shown = avroShown
+        val composing = avroComposing
+        val intact = shown.isNotEmpty() && avroShownIntact(shown)
+        val beforeAll = before(maxOf(shown.length, 1) + 64)
+        resetAvroState()
+        val ic = currentInputConnection
+        if (ic != null && composing) whileUpdatingAvro { ic.finishComposingText() }
+        if (record && intact && mayLearn()) {
+            val previous = beforeAll.removeSuffix(shown)
+            model?.record(TextRules.previousWord(previous), shown)
+        }
+    }
+
+    /** The app's selection callback tells us whether our composing span is still live. */
+    private fun updateAvroSpan(newSelStart: Int, newSelEnd: Int, candidatesStart: Int, candidatesEnd: Int) {
+        val shown = avroShown
+        if (shown.isEmpty()) {
+            avroSpanActive = false
+            return
+        }
+        avroSpanActive = candidatesStart >= 0 && candidatesEnd > candidatesStart &&
+            candidatesEnd - candidatesStart == shown.length &&
+            newSelStart == newSelEnd && newSelStart == candidatesEnd
     }
 
     override fun onGlide(path: List<GlideDecoder.Pt>, keys: Map<Char, GlideDecoder.Pt>, keyWidth: Float, shift: Int) {
@@ -330,9 +468,8 @@ class KeyoraImeService : InputMethodService(), KeyoraKeyboardListener, DrawerAct
         val extracted = ic.getExtractedText(ExtractedTextRequest(), 0) ?: return
         val text = extracted.text ?: return
         if (selectAnchor < 0) selectAnchor = extracted.selectionEnd.coerceIn(0, text.length)
-        var start = (selectAnchor - chars).coerceAtLeast(0)
-        // Never split an emoji
-        if (start in 1 until text.length && Character.isLowSurrogate(text[start]) && Character.isHighSurrogate(text[start - 1])) start--
+        // Never split a Bangla conjunct/vowel sign or an emoji
+        val start = TextRules.floorGraphemeBoundary(text, (selectAnchor - chars).coerceAtLeast(0))
         ic.setSelection(extracted.startOffset + start, extracted.startOffset + selectAnchor)
     }
 
@@ -423,11 +560,24 @@ class KeyoraImeService : InputMethodService(), KeyoraKeyboardListener, DrawerAct
 
     override fun onUpdateSelection(oldSelStart: Int, oldSelEnd: Int, newSelStart: Int, newSelEnd: Int, candidatesStart: Int, candidatesEnd: Int) {
         super.onUpdateSelection(oldSelStart, oldSelEnd, newSelStart, newSelEnd, candidatesStart, candidatesEnd)
-        // A tap elsewhere or the app ended the word being composed. Judged by the text, because some apps
-        // (Instagram among them) report no composing region even while a word is being composed
-        if (avroBuf.isNotEmpty() && (newSelStart != newSelEnd || !before(avroBest().length + 1).endsWith(avroBest()))) {
-            currentInputConnection?.finishComposingText()
-            avroBuf = ""
+        if (avroUpdating) {
+            if (avroBuf.isNotEmpty()) updateAvroSpan(newSelStart, newSelEnd, candidatesStart, candidatesEnd)
+            return
+        }
+        if (avroBuf.isNotEmpty()) {
+            val shown = avroShown
+            val intact = shown.isEmpty() || avroShownIntact(shown)
+            if (!intact || newSelStart != newSelEnd) {
+                // A tap elsewhere, a selection, or the app ended/replaced our composed word
+                val composing = avroComposing
+                resetAvroState()
+                if (composing) whileUpdatingAvro { currentInputConnection?.finishComposingText() }
+            } else {
+                updateAvroSpan(newSelStart, newSelEnd, candidatesStart, candidatesEnd)
+            }
+        } else rawToken?.let { token ->
+            // A tap or selection elsewhere ends the URL/email token
+            if (newSelStart != newSelEnd || !before(token.length + 64).endsWith(token)) rawToken = null
         }
         drawer?.refreshEditPad()
         refresh()
@@ -452,21 +602,29 @@ class KeyoraImeService : InputMethodService(), KeyoraKeyboardListener, DrawerAct
     }
 
     override fun onEnter() {
-        finishAvro()
         search?.let {
+            finishAvro()
             search = null
             showDrawer(it.type, it.query)
             refresh()
             return
         }
-        val ic = currentInputConnection ?: return
+        val ic = currentInputConnection ?: run {
+            finishAvro()
+            return
+        }
         val action = editorAction(currentInputEditorInfo)
         when {
             action != EditorInfo.IME_ACTION_NONE && action != EditorInfo.IME_ACTION_UNSPECIFIED -> {
+                finishAvro()
                 applyFix("")
                 ic.performEditorAction(action)
             }
-            currentInputEditorInfo?.inputType == InputType.TYPE_NULL -> sendKeyChar('\n')
+            currentInputEditorInfo?.inputType == InputType.TYPE_NULL -> {
+                finishAvro()
+                sendKeyChar('\n')
+            }
+            // Newline goes through onCommitText, which records the finished Avro word exactly once
             else -> onCommitText("\n")
         }
     }
@@ -487,28 +645,67 @@ class KeyoraImeService : InputMethodService(), KeyoraKeyboardListener, DrawerAct
         clipOffer.clear()
         // Someone typing wants suggestions back, not the message
         notice = null
-        if (avroOn()) {
-            if (Avro.isWordKey(text)) {
+        rawToken?.let { token ->
+            if (text.length == 1 && !text[0].isWhitespace()) {
+                rawToken = token + text
                 lastFix = null
-                avroBuf += text
-                ic.setComposingText(avroBest(), 1)
+                autoSpace = null
+                // Keep URL/email symbols as typed, without Bangla numerals or Dari
+                whileUpdatingAvro { onCommitTextPlain(text, raw = true) }
+                return
+            }
+            // Whitespace ends the URL/email token; never learn a URL fragment as a Bangla word
+            rawToken = null
+            lastFix = null
+            autoSpace = null
+            whileUpdatingAvro { onCommitTextPlain(text, learn = false) }
+            return
+        }
+        if (avroOn()) {
+            if (text.length == 1 && avroBuf.isNotEmpty() && Avro.startsRawToken(avroBuf, text[0])) {
+                val raw = avroBuf + text
+                abandonAvroToLatin(raw)
+                rawToken = raw
+                lastFix = null
+                autoSpace = null
                 return refresh()
             }
-            finishAvro()
+            if (Avro.isWordKey(text)) {
+                lastFix = null
+                // A selection is replaced by the new word; a composition the app cleared or replaced is dropped
+                if (hasSelection()) {
+                    val composing = avroComposing
+                    resetAvroState()
+                    whileUpdatingAvro {
+                        if (composing) ic.finishComposingText()
+                        ic.commitText("", 1)
+                    }
+                } else if (avroBuf.isNotEmpty() && avroShown.isNotEmpty() && !avroShownIntact(avroShown)) {
+                    val composing = avroComposing
+                    resetAvroState()
+                    if (composing) whileUpdatingAvro { ic.finishComposingText() }
+                }
+                avroBuf += text
+                showAvro()
+                return refresh()
+            }
+            // Space/punctuation records through onCommitTextPlain; other separators are recorded here
+            finishAvro(record = text !in WORD_ENDS && text != "।")
         }
         // বাংলা writes the full stop as দাঁড়ি, except between digits (1.5)
         if (prefs.bangla && smartField && text == "." && before(1).lastOrNull()?.isDigit() != true) return onCommitTextPlain("।")
         onCommitTextPlain(text)
     }
 
-    private fun onCommitTextPlain(text: String) {
+    private fun onCommitTextPlain(text: String, raw: Boolean = false, learn: Boolean = true) {
         val ic = currentInputConnection ?: return
         lastFix = null
         // The word this key ends, and the one before it, for learning
-        val ending = if (text in WORD_ENDS && mayLearn()) before() else ""
+        val ending = if (!raw && learn && (text in WORD_ENDS || text == "।") && mayLearn()) before() else ""
         ic.beginBatchEdit()
         try {
             when {
+                raw -> ic.commitText(text, 1)
                 text == " " && prefs.doubleSpacePeriod && smartField && !hasSelection() && TextRules.isDoubleSpace(before(3)) -> {
                     ic.deleteSurroundingText(1, 0)
                     ic.commitText(if (prefs.bangla) "। " else ". ", 1)
@@ -524,8 +721,10 @@ class KeyoraImeService : InputMethodService(), KeyoraKeyboardListener, DrawerAct
             ic.endBatchEdit()
         }
         autoSpace = null
-        TextRules.trailingWord(ending).takeIf { it.isNotEmpty() }?.let { typed ->
-            model?.record(TextRules.previousWord(ending), lastFix?.inserted ?: typed)
+        if (!raw && learn) {
+            TextRules.trailingWord(ending).takeIf { it.isNotEmpty() }?.let { typed ->
+                model?.record(TextRules.previousWord(ending), lastFix?.inserted ?: typed)
+            }
         }
         refresh()
     }
@@ -555,20 +754,46 @@ class KeyoraImeService : InputMethodService(), KeyoraKeyboardListener, DrawerAct
     override fun onBackspace() {
         search?.let {
             if (it.query.isEmpty()) return onDismissStrip()
-            it.query = it.query.dropLast(1)
+            it.query = it.query.dropLast(TextRules.lastGraphemeLength(it.query))
             updateSearch(it)
             return
         }
         val ic = currentInputConnection ?: return
+        if (rawToken != null && !hasSelection()) {
+            rawToken = rawToken?.dropLast(1)?.takeIf { it.isNotEmpty() }
+            lastFix = null
+            autoSpace = null
+            val before = before(256)
+            if (before.isEmpty()) sendDownUpKeyEvents(android.view.KeyEvent.KEYCODE_DEL)
+            else ic.deleteSurroundingText(TextRules.lastGraphemeLength(before), 0)
+            return refresh()
+        }
+        if (hasSelection()) {
+            val composing = avroComposing
+            resetAvroState()
+            lastFix = null
+            autoSpace = null
+            whileUpdatingAvro {
+                if (composing) ic.finishComposingText()
+                ic.commitText("", 1)
+            }
+            return refresh()
+        }
+        if (avroBuf.isNotEmpty() && avroShown.isNotEmpty() && !avroShownIntact(avroShown)) {
+            val composing = avroComposing
+            resetAvroState()
+            if (composing) whileUpdatingAvro { ic.finishComposingText() }
+        }
         if (avroBuf.isNotEmpty()) {
             avroBuf = avroBuf.dropLast(1)
-            if (avroBuf.isEmpty()) ic.commitText("", 1) else ic.setComposingText(avroBest(), 1)
+            if (avroBuf.isEmpty()) cancelAvro() else showAvro()
             return refresh()
         }
         val fix = lastFix
         lastFix = null
         autoSpace = null
-        val before = before()
+        // Read enough context for a long Bangla conjunct chain or emoji cluster
+        val before = before(256)
         // One delete takes back a whole swiped word
         liveGlide(before)?.let {
             glided = null
@@ -577,7 +802,6 @@ class KeyoraImeService : InputMethodService(), KeyoraKeyboardListener, DrawerAct
             return refresh()
         }
         when {
-            hasSelection() -> ic.commitText("", 1)
             // Undo the autocorrect and remember the word, so it is never "fixed" again
             fix != null && before.endsWith(fix.inserted + fix.separator) -> {
                 ic.beginBatchEdit()
@@ -605,13 +829,18 @@ class KeyoraImeService : InputMethodService(), KeyoraKeyboardListener, DrawerAct
         }
         lastFix = null
         val ic = currentInputConnection ?: return
+        if (hasSelection()) return onBackspace()
+        if (avroBuf.isNotEmpty() && avroShown.isNotEmpty() && !avroShownIntact(avroShown)) {
+            val composing = avroComposing
+            resetAvroState()
+            if (composing) whileUpdatingAvro { ic.finishComposingText() }
+        }
         if (avroBuf.isNotEmpty()) {
-            avroBuf = ""
-            ic.commitText("", 1)
+            cancelAvro()
             return refresh()
         }
-        if (hasSelection()) return onBackspace()
-        val match = LAST_WORD.find(before()) ?: return
+        val match = LAST_WORD.find(before(256)) ?: return
+        rawToken = null
         ic.deleteSurroundingText(match.value.length, 0)
         refresh()
     }
@@ -621,24 +850,51 @@ class KeyoraImeService : InputMethodService(), KeyoraKeyboardListener, DrawerAct
         val ic = currentInputConnection ?: return
         val extracted = ic.getExtractedText(ExtractedTextRequest(), 0) ?: return
         val text = extracted.text ?: return
-        var next = (extracted.selectionStart + delta).coerceIn(0, text.length)
-        // Never stop in the middle of an emoji
-        if (next in 1 until text.length && Character.isLowSurrogate(text[next]) && Character.isHighSurrogate(text[next - 1])) next += delta
-        val at = extracted.startOffset + next.coerceIn(0, text.length)
+        val next = TextRules.moveCursor(text, extracted.selectionStart, delta)
+        val at = extracted.startOffset + next
         ic.setSelection(at, at)
     }
 
     override fun onApplySuggestion(word: String, replaceLength: Int) {
         val ic = currentInputConnection ?: return
+        if (avroBuf.isEmpty()) rawToken = null
         if (avroBuf.isNotEmpty()) {
-            // Replaces the composed word; remember the pick for next time, as Avro does
-            val before = before().removeSuffix(avroBest())
-            ic.commitText("$word ", 1)
-            if (mayLearn()) model?.let {
-                it.choose(avroBuf, word)
-                it.record(TextRules.previousWord(before), word)
+            // Replaces the composed word; the pick is remembered for next time
+            val shown = avroShown
+            val composing = avroComposing
+            val span = avroSpanActive
+            val intact = shown.isNotEmpty() && avroShownIntact(shown)
+            val beforeAll = before(maxOf(shown.length, 1) + 64)
+            val previous = if (intact) beforeAll.removeSuffix(shown) else beforeAll
+            val latin = avroBuf
+            resetAvroState()
+            lastFix = null
+            whileUpdatingAvro {
+                ic.beginBatchEdit()
+                try {
+                    when {
+                        shown.isNotEmpty() && intact -> {
+                            if (composing && span) {
+                                ic.commitText("$word ", 1)
+                            } else {
+                                ic.deleteSurroundingText(shown.length, 0)
+                                ic.commitText("$word ", 1)
+                            }
+                            if (composing) ic.finishComposingText()
+                        }
+                        else -> {
+                            if (composing) ic.finishComposingText()
+                            ic.commitText("$word ", 1)
+                        }
+                    }
+                } finally {
+                    ic.endBatchEdit()
+                }
             }
-            avroBuf = ""
+            if (mayLearn()) model?.let {
+                it.choose(Avro.fold(latin), word)
+                it.record(TextRules.previousWord(previous), word)
+            }
             autoSpace = before()
             return refresh()
         }
@@ -857,9 +1113,12 @@ class KeyoraImeService : InputMethodService(), KeyoraKeyboardListener, DrawerAct
         notice?.let { return view.setStrip(Strip.Notice(it)) }
 
         if (avroBuf.isNotEmpty()) {
-            val picks = WordSuggestions.avro(avroBuf, bangla, model, TextRules.previousWord(before().removeSuffix(avroBest()))) + avroBuf
+            val shown = avroShown.ifEmpty { avroBest() }
+            val picks = WordSuggestions.avro(avroBuf, bangla, model, TextRules.previousWord(before().removeSuffix(shown))) + Avro.fold(avroBuf)
             return view.setStrip(Strip.Suggestions(picks.distinct(), 0, null))
         }
+        // No Bangla suggestions over a URL or email being typed as Latin
+        if (rawToken != null) return view.setStrip(Strip.Tools)
         val before = before()
         liveGlide(before)?.let { return view.setStrip(Strip.Suggestions(it.alternatives, it.word.length + 1, null)) }
         glided = null
@@ -911,6 +1170,7 @@ class KeyoraImeService : InputMethodService(), KeyoraKeyboardListener, DrawerAct
     // ===== Search on the strip =====
 
     override fun onStartSearch(type: DrawerType) {
+        finishAvro()
         drawer?.hide()
         val s = Search(type)
         search = s
@@ -961,6 +1221,7 @@ class KeyoraImeService : InputMethodService(), KeyoraKeyboardListener, DrawerAct
             ic.endBatchEdit()
         }
         lastFix = null
+        rawToken = null
         refresh()
     }
 

@@ -1,7 +1,5 @@
 package com.keyora.ime.features
 
-import java.text.BreakIterator
-
 object TextRules {
     // Any script, with vowel signs and হসন্ত, so Bangla words are words too
     private val TRAILING_WORD = Regex("[\\p{L}\\p{M}']+$")
@@ -15,14 +13,86 @@ object TextRules {
     fun previousWord(before: String): String? =
         PREVIOUS_WORD.find(before.dropLast(trailingWord(before).length))?.groupValues?.get(1)
 
-    /** UTF-16 length of the last visible character, so backspace never splits an emoji. */
-    fun lastGraphemeLength(text: String): Int {
-        if (text.isEmpty()) return 0
-        val it = BreakIterator.getCharacterInstance()
-        it.setText(text)
-        val end = it.last()
-        return end - it.previous()
+    /**
+     * UTF-16 length of the last visible character cluster, so backspace never splits an emoji, a Bangla vowel
+     * sign or a conjunct: "ক্ষ" (ক + ্ + ষ), "কি" (ক + ি), "য়" (য + ়) and "👨‍👩‍👧" are each removed whole.
+     */
+    fun lastGraphemeLength(text: CharSequence): Int =
+        if (text.isEmpty()) 0 else text.length - floorGraphemeBoundary(text, text.length - 1)
+
+    /** The largest cluster boundary at or before [at] (clamped to the text). */
+    fun floorGraphemeBoundary(text: CharSequence, at: Int): Int {
+        val limit = at.coerceIn(0, text.length)
+        var boundary = 0
+        var i = 0
+        while (i < text.length) {
+            val end = clusterEnd(text, i)
+            if (end > limit) break
+            boundary = end
+            i = end
+        }
+        return boundary
     }
+
+    /** The smallest cluster boundary at or after [at] (clamped to the text). */
+    fun ceilGraphemeBoundary(text: CharSequence, at: Int): Int {
+        val target = at.coerceIn(0, text.length)
+        var i = 0
+        while (i < target) {
+            val end = clusterEnd(text, i)
+            if (end >= target) return end
+            i = end
+        }
+        return i
+    }
+
+    /** Moves a cursor by [delta] visible characters, never landing inside a conjunct, vowel sign or emoji. */
+    fun moveCursor(text: CharSequence, at: Int, delta: Int): Int {
+        var pos = at.coerceIn(0, text.length)
+        if (delta < 0) repeat(-delta) { if (pos > 0) pos = floorGraphemeBoundary(text, pos - 1) }
+        else repeat(delta) { if (pos < text.length) pos = ceilGraphemeBoundary(text, pos + 1) }
+        return pos
+    }
+
+    /** End of the cluster that starts at [start]. */
+    private fun clusterEnd(text: CharSequence, start: Int): Int {
+        if (start >= text.length) return start
+        var i = start
+        val first = Character.codePointAt(text, i)
+        i += Character.charCount(first)
+        // A flag is two regional-indicator symbols
+        if (isRegionalIndicator(first) && i < text.length) {
+            val second = Character.codePointAt(text, i)
+            if (isRegionalIndicator(second)) i += Character.charCount(second)
+        }
+        var prev = first
+        while (i < text.length) {
+            val cp = Character.codePointAt(text, i)
+            // Marks/extenders follow their base; ZWJ joins the next emoji, and a Bangla hasanta joins the next consonant
+            val joinsBase = isExtend(cp) || prev == ZWJ || prev == BANGLA_HASANTA
+            if (!joinsBase) break
+            i += Character.charCount(cp)
+            prev = cp
+        }
+        return i
+    }
+
+    private fun isExtend(cp: Int): Boolean =
+        cp == ZWNJ || cp == ZWJ || cp == 0x20E3 ||
+            cp in 0xFE00..0xFE0F || cp in 0xE0100..0xE01EF ||
+            cp in 0x1F3FB..0x1F3FF || cp in 0xE0020..0xE007F ||
+            when (Character.getType(cp)) {
+                Character.NON_SPACING_MARK.toInt(),
+                Character.COMBINING_SPACING_MARK.toInt(),
+                Character.ENCLOSING_MARK.toInt() -> true
+                else -> false
+            }
+
+    private fun isRegionalIndicator(cp: Int): Boolean = cp in 0x1F1E6..0x1F1FF
+
+    private const val ZWNJ = 0x200C
+    private const val ZWJ = 0x200D
+    private const val BANGLA_HASANTA = 0x09CD
 
     /** True when a second space should become ". ". */
     fun isDoubleSpace(before: CharSequence): Boolean = DOUBLE_SPACE.containsMatchIn(before)

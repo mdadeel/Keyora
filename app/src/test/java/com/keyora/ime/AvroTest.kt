@@ -11,7 +11,7 @@ class AvroTest {
         val cases = mapOf(
             "ami" to "আমি", "tumi" to "তুমি", "kemon" to "কেমন", "bangla" to "বাংলা", "ki" to "কি",
             "bhalO" to "ভালো", "sundor" to "সুন্দর", "Dhaka" to "ঢাকা", "khub" to "খুব", "ghum" to "ঘুম",
-            "cha^d" to "চাঁদ", "bidyut" to "বিদ্যুত", "shOkal" to "শোকাল", "aj" to "আজ", "123" to "১২৩"
+            "cha^d" to "ছাঁদ", "ca^d" to "চাঁদ", "bidyut" to "বিদ্যুত", "shOkal" to "শোকাল", "aj" to "আজ", "123" to "১২৩"
         )
         assertEquals(cases, cases.mapValues { Avro.convert(it.key) })
     }
@@ -41,10 +41,12 @@ class AvroTest {
 
     @Test fun joinsLettersTheWayBanglaDoes() {
         val cases = mapOf(
-            "porikkha" to "পরিক্ষা", "ponjika" to "পঞ্জিকা", "onchol" to "অঞ্চল", "banchha" to "বাঞ্ছা",
+            "porikkha" to "পরিক্ষা", "ponjika" to "পঞ্জিকা", "oncol" to "অঞ্চল", "onchol" to "অঞ্ছল",
+            "bancha" to "বাঞ্ছা", "banchha" to "বাঞ্ছহা",
             "dia" to "দিয়া", "bhaia" to "ভাইয়া", "jua" to "জুয়া", "maa" to "মাআ"
         )
         assertEquals(cases, cases.mapValues { Avro.convert(it.key) })
-        assertTrue("আইনজিবি" in Avro.alternatives("ainjibi"))
+        // The raw engine spells it joined or unjoined; the word list supplies the real spelling আইনজিবি
+        assertEquals(listOf("আইঞ্জিবি", "আইঞজিবি"), Avro.alternatives("ainjibi"))
     }
 }

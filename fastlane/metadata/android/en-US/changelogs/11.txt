@@ -1,0 +1,5 @@
+• Unijoy layout added for বাংলা alongside Probhat (Settings → Languages → Letter layout)
+• Juktoborno suggestions appear in the strip after ্ (hasanta), plus expanded long-press phalas and conjuncts
+• Upgraded Avro phonetic engine with backtick escaping, URL/email passthrough, and offline typing guide
+• Merged -/_ and '/" symbol keys, ৳ primary on Bangla/Banglish, matching ১–০ digits
+• 1-tap language switch pinned to the default toolbar

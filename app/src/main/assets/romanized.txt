@@ -1,4 +1,3 @@
-aa	7	আঃ
 aabbu	12	আব্বু
 aabeg	8	আবেগ
 aabu	4	আবু
@@ -634,7 +633,6 @@ anyarakam	0	অন্যরকম
 anyo	18	অন্য
 anyora	0	অন্যরা
 anyorakam	0	অন্যরকম
-ao	4	এও
 aoaj	0	আওয়াজ
 aoajer	0	আওয়াজের
 aoasti	0	আওয়াস্তি
@@ -4488,7 +4486,6 @@ chyanel	7	চ্যানেল
 chyanelo	7	চ্যানেল
 chyanselor	5	চ্যান্সেলর
 chyanshelor	0	চ্যান্সেলর
-ci	6	ছি
 cidro	6	ছিদ্র
 cif	0	চীফ
 cigarette	-1	সিগারেট
@@ -5421,7 +5418,6 @@ dhyan	5	ধ্যান
 dhyat	9	ধ্যাত
 dhyato	9	ধ্যাত
 dhyatteri	4	ধ্যাত্তেরি
-di	10	ডি
 dia	0	দিয়া
 diar	0	ডিয়ার
 dib	15	দিব
@@ -5670,7 +5666,6 @@ dizain	0	ডিজাইন
 dizital	0	ডিজিটাল
 dizitalo	0	ডিজিটাল
 dna	4	ডিএনএ
-do	-1	ডঃ
 doa	0	দয়া
 doakre	0	দয়াকরে
 doalin	0	ডোয়ালিন
@@ -12090,7 +12085,6 @@ meyor	6	মেয়র
 mezaz	7	মেজাজ
 mezhete	7	মেঝেতে
 mezor	0	মেজর
-mi	16	মিঃ
 mia	0	মিয়া
 michael	0	মাইকেল
 midia	0	মিডিয়া
@@ -12205,7 +12199,6 @@ miuzik	0	মিউজিক
 miya	12	মিয়া
 miyaa	0	মিয়া
 mmom	4	ম্মম
-mo	7	মোঃ
 moana	0	মোয়ানা
 mobail	9	মোবাইল
 mobaile	4	মোবাইলে
@@ -16606,7 +16599,6 @@ rupokthar	4	রূপকথার
 rut	6	রুট
 ruta	0	রুট
 ruti	7	রুটি
-sa	0	চা
 saab	0	সাব
 saad	0	স্বাদ
 saaf	6	সাফ
@@ -20122,7 +20114,6 @@ thuthu	4	থুথু
 thyangkiu	4	থ্যাঙ্কিউ
 thyangkos	4	থ্যাংকস
 thyangkosh	4	থ্যাংকস
-ti	12	টি
 tibhi	10	টিভি
 tibhir	4	টিভির
 tibhite	8	টিভিতে
@@ -21546,3 +21537,4 @@ zyakoson	0	জ্যাকসন
 zyam	0	জ্যাম
 zyanto	6	জ্যান্ত
 zyaz	6	জ্যাজ
+ag`lano	-1	আগলানো

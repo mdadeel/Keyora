@@ -93,8 +93,9 @@ class BanglaTest {
         val picks = mapOf("ami" to "আমি", "korchi" to "করছি", "amra" to "আমরা", "bondhu" to "বন্ধু", "kemon" to "কেমন", "meye" to "মেয়ে", "hocche" to "হচ্ছে", "jacchi" to "যাচ্ছি")
         assertEquals(picks, picks.mapValues { WordSuggestions.avro(it.key, bangla, model).first() })
         // What Avro spells letter by letter stays on offer
-        assertTrue("কর্চি" in WordSuggestions.avro("korchi", bangla, model).take(3))
-        assertEquals("কর্চি", WordSuggestions.avro("korchi", null, null).first())
+        assertEquals("করছি", WordSuggestions.avro("korchi", null, null).first())
+        assertEquals("আম্রা", WordSuggestions.avro("amra", null, null).first())
+        assertTrue("আমরা" in WordSuggestions.avro("amra", null, null))
         assertEquals("২০২৬", WordSuggestions.avro("2026", bangla, model).first())
         // Half a word already shows where it is going
         assertTrue("করতে" in WordSuggestions.avro("kort", bangla, model))
@@ -112,5 +113,28 @@ class BanglaTest {
         assertTrue(bangla.isKnown("হারামজাদা"))
         assertFalse("হারামজাদা" in offers("হারামজা"))
         assertFalse("শার্লক" in offers("শার্ল"))
+    }
+
+    @Test fun juktobornoSuggestionsAfterViramaAndCleanAvroShortSyllables() {
+        val kVirama = offers("ক্")
+        assertTrue(kVirama.containsAll(listOf("ক্ষ", "ক্র", "ক্ত")))
+        val jVirama = offers("জ্")
+        assertTrue(jVirama.containsAll(listOf("জ্ঞ", "জ্ব", "জ্য")))
+        assertEquals("সা", WordSuggestions.avroBest("sa", bangla, model))
+        assertEquals("আআ", WordSuggestions.avroBest("aa", bangla, model))
+        assertEquals("মি", WordSuggestions.avroBest("mi", bangla, model))
+        assertTrue(WordSuggestions.avro("bondhu", bangla, model).indexOf("বনধু") > 2)
+    }
+
+    @Test fun unijoyLayoutAndMergedSymbols() {
+        val rows = File("src/main/assets/layouts/unijoy.txt").readLines()
+            .filter { it.isNotBlank() && !it.startsWith("#") }
+            .map { line -> line.split('|').map { it.trim().split(Regex("\\s+")) } }
+        assertEquals(listOf(10, 10, 9), rows.map { it[0].size })
+        assertEquals(listOf(10, 10, 9), rows.map { it[1].size })
+        val text = rows.flatten().flatten().joinToString("")
+        for (precomposed in listOf('\u09DC', '\u09DD', '\u09DF', '\u200C', '\u200D')) {
+            assertFalse("unexpected char in unijoy.txt: $precomposed", precomposed in text)
+        }
     }
 }

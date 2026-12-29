@@ -16,3 +16,8 @@ local.properties
 *.jks
 *.keystore
 keystore.properties
+
+# Local launch-video output and internal working notes (not part of the app or site)
+brag-output/
+docs/KEYORA_*.md
+!docs/KEYORA_TYPING_ENGINE.md

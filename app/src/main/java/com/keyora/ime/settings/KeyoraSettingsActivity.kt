@@ -1368,6 +1368,8 @@ class KeyoraSettingsActivity : AppCompatActivity() {
             addView(makeToggleRow("Double-space full stop", "Tap space twice to end a sentence", prefs.doubleSpacePeriod) { prefs.doubleSpacePeriod = it })
             addView(fullDivider())
             addView(makeToggleRow("Calculator", "Type a sum ending in =, like 24*15=, and the answer waits on the strip", prefs.inlineCalc) { prefs.inlineCalc = it })
+            addView(fullDivider())
+            addView(actionRow("Avro typing guide", true, accentInk) { showAvroGuide() })
         })
 
         root.addView(card().apply {
@@ -1456,6 +1458,42 @@ class KeyoraSettingsActivity : AppCompatActivity() {
         })
     }
 
+    /** Offline mini reference for Banglish (Avro); lives under Writing help beside the typing toggles. */
+    private fun showAvroGuide() {
+        val guide = """
+            Banglish (Avro) turns Latin letters into বাংলা as you type. বাংলা types letters directly (Probhat).
+
+            Consonants (capital letters matter)
+            k ক · kh খ · g গ · gh ঘ · Ng ঙ · c চ · ch ছ · j জ · jh ঝ · NG ঞ
+            T ট · Th ঠ · D ড · Dh ঢ · N ণ · t ত · th থ · d দ · dh ধ · n ন · p প · ph/f ফ · b ব · bh/v ভ · m ম
+            z য · r র · l ল · sh/S শ · Sh ষ · R ড় · Rh ঢ় · y/Y য়
+
+            Vowels (alone → vowel, after a consonant → kar)
+            o অ · a আ/া · i ই/ি · I, ee ঈ/ী · u, oo উ/ু · U ঊ/ূ · rri ঋ/ৃ · e এ/ে · OI ঐ/ৈ · O ও/ো · OU ঔ/ৌ
+            o after a consonant is usually silent: kemon → কেমন
+
+            Joining and signs
+            kkh or kx → ক্ষ · gg → জ্ঞ · ng → ং · ^ → ঁ · : → ঃ · $ → ৳ · t`` → ৎ · ,, → ্‌
+            Consonant + r → র-ফলা (kri → ক্রি) · + y → য-ফলা (kya → ক্যা) · rr after a vowel → রেফ (korrmo → কর্ম)
+            Clusters join automatically: onto → অন্ত, sk → স্ক, bondhu → বন্ধু. The offline word list picks real spellings: amra → আমরা, bhalo → ভালো, ag`lano → আগলানো.
+
+            Escaping and symbols
+            After a consonant, ` makes the next vowel stand alone: ek`i → একই, k`i → কই, am`ra → আমরা
+            ` also gives a literal symbol: :` → :, ^` → ^, .` → .
+            On the keyboard, tap 123 → More symbols for `, or hold ' and slide to `.
+
+            Numbers
+            0–9 → ০–৯. A full stop between digits stays . (1.5 → ১.৫).
+
+            Everything here works offline, and the suggestion you pick is remembered on this phone.
+        """.trimIndent()
+        AlertDialog.Builder(this)
+            .setTitle("Avro typing guide")
+            .setMessage(guide)
+            .setPositiveButton("Close", null)
+            .show()
+    }
+
     // ===== YOUR WORDS =====
 
     // ===== Route: LANGUAGES =====
@@ -1505,7 +1543,7 @@ class KeyoraSettingsActivity : AppCompatActivity() {
 
     private fun builtIn(code: String) = when (code) {
         "banglish" -> "English letters, writes Bangla (Avro): ami is আমি · Built in"
-        "bn" -> "Bangla letters on the keys (Probhat) · Built in"
+        "bn" -> "Bangla letters on the keys (${layoutName(prefs.banglaLayout)}) · Built in"
         else -> "Built in"
     }
 
@@ -1588,16 +1626,30 @@ class KeyoraSettingsActivity : AppCompatActivity() {
         (hostContainer.getChildAt(0) as? ViewGroup)?.let { page -> (0 until page.childCount).firstNotNullOfOrNull { page.getChildAt(it) as? ScrollView } }
 
     private fun pickLayoutLanguage() {
-        // Banglish types on the English letters; বাংলা has only its own
-        val codes = (prefs.languages - "bn").ifEmpty { listOf("en") }.map { if (Languages.of(this, it) == null) "en" else it }.distinct()
+        // Banglish types on the English letters; বাংলা chooses between Probhat and Unijoy
+        val codes = prefs.languages.ifEmpty { listOf("en") }.map { if (it == "bn") "bn" else if (Languages.of(this, it) == null) "en" else it }.distinct()
         if (codes.size == 1) return pickLayout(codes[0])
         AlertDialog.Builder(this)
             .setTitle("Letter layout for")
-            .setItems(codes.map { "${Languages.name(this, it)}: ${layoutName(prefs.layoutOf(Languages.of(this, it)))}" }.toTypedArray()) { _, i -> pickLayout(codes[i]) }
+            .setItems(codes.map { code ->
+                val current = if (code == "bn") prefs.banglaLayout else prefs.layoutOf(Languages.of(this, code))
+                "${Languages.name(this, code)}: ${layoutName(current)}"
+            }.toTypedArray()) { _, i -> pickLayout(codes[i]) }
             .show()
     }
 
     private fun pickLayout(code: String) {
+        if (code == "bn") {
+            val options = KeyoraPrefs.BANGLA_LAYOUTS
+            AlertDialog.Builder(this)
+                .setTitle("বাংলা layout")
+                .setSingleChoiceItems(options.map(::layoutName).toTypedArray(), options.indexOf(prefs.banglaLayout)) { d, i ->
+                    prefs.banglaLayout = options[i]
+                    d.dismiss()
+                }
+                .show()
+            return
+        }
         val language = Languages.of(this, code)
         val options = (listOfNotNull(language?.layout) + KeyoraPrefs.LATIN_LAYOUTS).distinct()
         AlertDialog.Builder(this)

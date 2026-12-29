@@ -346,8 +346,13 @@ class KeyoraPrefs(private val context: Context) {
     /** Banglish: English letters on the keys, বাংলা in the text ("ami" is আমি), the Avro way. */
     val avro: Boolean get() = language == "banglish"
 
-    /** বাংলা: Bangla letters on the keys, the Probhat way. */
+    /** বাংলা: Bangla letters on the keys (Probhat or Unijoy). */
     val probhat: Boolean get() = language == "bn"
+
+    /** Direct Bangla key layout: "probhat" or "unijoy". */
+    var banglaLayout: String
+        get() = sp.getString("bangla_layout", null)?.takeIf { it in BANGLA_LAYOUTS } ?: "probhat"
+        set(v) = sp.edit().putString("bangla_layout", v).apply()
 
     /** What is typed now comes out in Bangla letters. */
     val bangla: Boolean get() = language in BANGLA
@@ -502,10 +507,11 @@ class KeyoraPrefs(private val context: Context) {
         /** Each picked language keeps its word list in memory; Banglish and বাংলা share the English one. */
         const val MAX_LANGUAGES = 7
         val LATIN_LAYOUTS = listOf("qwerty", "qwertz", "azerty")
+        val BANGLA_LAYOUTS = listOf("probhat", "unijoy")
         const val PHOTO_FILE = "keyboard_bg.jpg"
         /** Besides the Tools button. */
         const val MAX_SMARTBAR_PINNED = 5
-        val DEFAULT_SMARTBAR_PINNED = listOf("tools", "vault", "ctrl", "edit_pad", "ai", "voice")
+        val DEFAULT_SMARTBAR_PINNED = listOf("tools", "vault", "avro", "edit_pad", "ai", "voice")
         private val ALLOWED_SMARTBAR_IDS = setOf(
             "vault", "voice", "avro", "ctrl", "edit_pad", "ai", "emoji",
             "num_row", "adjust", "theme", "hints", "undo", "incog", "settings"
