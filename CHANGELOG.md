@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.8.1
+
+- Widened the adjustable key height range from `38–54dp` to `32–68dp` in both Adjust mode (bigger/smaller/drag/pinch) and Settings → Layout.
+- Bound the Settings → Layout **Key height** slider directly to `MIN_KEY_HEIGHT_DP` / `MAX_KEY_HEIGHT_DP`.
+
 ## 1.8.0
 
 **Bangla, Unijoy and juktoborno**

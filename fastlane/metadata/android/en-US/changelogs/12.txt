@@ -1,0 +1,1 @@
+• Widened adjustable key height range from 38–54dp to 32–68dp in Adjust mode (bigger/smaller/drag/pinch) and Settings → Layout.
