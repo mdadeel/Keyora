@@ -62,7 +62,10 @@ class KeyCell(
     var sideHint: String? = null,
     val shortcut: String? = null,
     val spoken: String = label
-)
+) {
+    /** Rows from the bottom, 0 for the space bar's. */
+    var row = 0
+}
 
 /** One choice in the menu that opens when a key is held. */
 private class HoldOption(val label: String, val text: String? = null, val shortcut: String? = null)
@@ -522,6 +525,11 @@ class KeyoraKeyboardView(
                 freeCorners.add(if (k.topHint == null) 1 else if (k.sideHint == null) -1 else 0)
             }
         }
+        val tops = keys.map { it.rect.top }.distinct().sorted()
+        for (k in keys) k.row = tops.size - 1 - tops.indexOf(k.rect.top)
+        board.setEmpty()
+        for (k in keys) board.union(k.rect)
+        board.inset(-dp(3f), -dp(4f))
         // A drag that starts on backspace is at the screen's edge, where it would count as the back gesture
         if (!preview && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             systemGestureExclusionRects = keys.filter { it.action == KeyAction.BACKSPACE }.map { k -> Rect().also { k.rect.roundOut(it); it.right = width } }
@@ -529,6 +537,9 @@ class KeyoraKeyboardView(
         a11y.invalidateRoot()
         invalidate()
     }
+
+    /** The plate some themes set their keys in. */
+    private val board = RectF()
 
     // ===== Layout =====
 
@@ -812,6 +823,10 @@ class KeyoraKeyboardView(
             fill.shader = null
         }
         if (pic == null) decor.backdrop(canvas, theme.decor, width.toFloat(), height.toFloat(), theme.keyBorder.takeIf { it != 0 } ?: theme.keyText)
+        if (pic == null && theme.board != 0) {
+            fill.color = theme.board
+            canvas.drawRoundRect(board, dp(12f), dp(12f), fill)
+        }
         liveTouches.clear()
         for (t in touches.values) {
             if (!t.done) liveTouches.add(t)
@@ -926,17 +941,22 @@ class KeyoraKeyboardView(
         val capsLock = cell.action == KeyAction.SHIFT && shiftState == 2 && symPage == 0
         val shiftOn = cell.action == KeyAction.SHIFT && shiftState == 1 && symPage == 0
         val shiftAccent = capsLock || (shiftOn && theme.accentShift)
+        val accented = isEnter || shiftAccent || (theme.accentSpace && (cell.action == KeyAction.SPACE || cell.action == KeyAction.BACKSPACE))
         val base = when {
-            isEnter || shiftAccent -> theme.accent
+            accented -> theme.accent
             shiftOn -> theme.keyBg
+            theme.rows != null -> theme.rows!!.let { it[(it.size - 1 - cell.row).coerceAtLeast(0)] }
+            cell.isFn && theme.capFn != 0 && cell.action != KeyAction.SPACE -> theme.capFn
             theme.palette != null -> theme.palette!!.let { it[(index * 5) % it.size] }
             cell.isFn -> theme.keyFnBg
             else -> theme.keyBg
         }
         // Every few keys of a patterned theme wear gingham or stripes
-        val pattern = if (!theme.patterned || isEnter || shiftAccent || cell.action == KeyAction.SPACE || glow > 0.5f) null
+        val pattern = if (!theme.patterned || accented || cell.action == KeyAction.SPACE || glow > 0.5f) null
             else when (index % 5) { 1 -> gingham; 3 -> stripes; else -> null }
-        val down = if (isEnter || shiftAccent) ColorUtils.blendARGB(theme.accent, theme.keyText, 0.22f) else theme.keyActive
+        val fg = if (accented) theme.accentFg else theme.inkOn(base)
+        val sub = if (fg == theme.keyText) theme.keySub else ColorUtils.setAlphaComponent(fg, 0xA6)
+        val down = if (accented) ColorUtils.blendARGB(theme.accent, theme.keyText, 0.22f) else if (fg != theme.keyText) ColorUtils.blendARGB(base, fg, 0.22f) else theme.keyActive
 
         scratch.set(cell.rect)
         if (round) {
@@ -951,7 +971,7 @@ class KeyoraKeyboardView(
         canvas.save()
         canvas.scale(scale, scale, cell.rect.centerX(), cell.rect.centerY())
         if (bevel > 0f) {
-            val lip = if (theme.bevelColor != 0 && !isEnter && !shiftAccent) theme.bevelColor
+            val lip = if (theme.bevelColor != 0 && !accented) theme.bevelColor
                 else ColorUtils.blendARGB(base, android.graphics.Color.BLACK, if (theme.isDark) 0.44f else 0.22f)
             if (theme.keyShadow != 0 && glow < 1f) {
                 fill.color = theme.keyShadow
@@ -961,12 +981,18 @@ class KeyoraKeyboardView(
             canvas.drawRoundRect(scratch, radius, radius, fill)
             scratch.top += pressDrop - bevel * 0.3f * (1f - glow)
             scratch.bottom -= bevel * (1f - 0.72f * glow)
+            if (theme.sideDp > 0f) {
+                // Sloped sides, like a tall keycap seen from above
+                scratch.inset(dp(theme.sideDp), 0f)
+                scratch.top += dp(theme.sideDp) * 0.5f
+                radius = maxOf(radius - dp(theme.sideDp) * 0.6f, dp(3f))
+            }
         } else if (theme.keyShadow != 0 && !cell.isFn && glow < 1f) {
             fill.color = theme.keyShadow
             canvas.drawRoundRect(scratch.left, scratch.top + dp(1f), scratch.right, scratch.bottom + dp(1f), radius, radius, fill)
         }
         fill.color = ColorUtils.blendARGB(base, down, glow)
-        val glassFace = glassShader?.takeIf { glow < 0.5f && !isEnter && !shiftAccent && base == theme.keyBg }
+        val glassFace = glassShader?.takeIf { glow < 0.5f && !accented && base == theme.keyBg }
         if (glassFace != null) {
             glassMatrix.setTranslate(0f, scratch.top)
             glassFace.setLocalMatrix(glassMatrix)
@@ -977,10 +1003,11 @@ class KeyoraKeyboardView(
         if (pattern != null) fill.shader = pattern
         canvas.drawRoundRect(scratch, radius, radius, fill)
         fill.shader = null
-        if (theme.keyTexture != null && !isEnter && !shiftAccent && glow < 0.7f) {
-            decor.keyOverlay(canvas, theme.keyTexture, scratch, radius)
+        if (theme.keyTexture != null && !accented && glow < 0.7f) {
+            decor.keyOverlay(canvas, theme.keyTexture, scratch, radius, fill.color)
         }
-        if (theme.sheen != 0 && !isEnter && !shiftAccent) {
+        // On the darker keys of a light theme the highlight reads as a stray white arc
+        if (theme.sheen != 0 && !accented && (!cell.isFn || theme.glass || theme.isDark)) {
             // Rim light along the top edge only: reads as a lit, slightly domed key
             canvas.save()
             canvas.clipRect(scratch.left, scratch.top, scratch.right, scratch.top + radius)
@@ -1014,7 +1041,6 @@ class KeyoraKeyboardView(
 
         val cx = scratch.centerX()
         val cy = scratch.centerY()
-        val fg = if (isEnter || shiftAccent) theme.accentFg else theme.keyText
         when {
             prefs.themeCharms && cell.action == KeyAction.SPACE && languageName == null && (theme.decor == "clover" || theme.decor == "doodle" || theme.decor == "plush") ->
                 decor.mascotSpace(canvas, theme.decor, scratch, theme.keyText)
@@ -1028,7 +1054,7 @@ class KeyoraKeyboardView(
                 textPaint.typeface = if (letter) keyFont else labelFont
                 val isHasanta = banglaKeys && symPage == 0 && !cell.isFn && cell.value == "\u09CD"
                 textPaint.color = when {
-                    cell.action == KeyAction.SPACE -> theme.keySub
+                    cell.action == KeyAction.SPACE -> if (accented) fg else sub
                     isHasanta -> theme.accentText
                     else -> fg
                 }
@@ -1044,7 +1070,7 @@ class KeyoraKeyboardView(
             val size = if (banglaKeys && symPage == 0) minOf(8.5f, keyHeightDp * 0.17f) else minOf(10f, keyHeightDp * 0.2f)
             val edge = dp(if (banglaKeys && symPage == 0) 2.5f else 4f)
             textPaint.typeface = labelFont
-            textPaint.color = theme.keySub
+            textPaint.color = sub
             textPaint.textSize = dp(size)
             val y = scratch.top + dp(size + 2f)
             textPaint.textAlign = Paint.Align.RIGHT
@@ -1055,7 +1081,7 @@ class KeyoraKeyboardView(
         }
         if (sample == null) cell.hint?.let {
             textPaint.typeface = labelFont
-            textPaint.color = if (ctrlActive) theme.accentText else theme.keySub
+            textPaint.color = if (ctrlActive) theme.accentText else sub
             textPaint.textSize = dp(8f)
             canvas.drawText(it, cx, scratch.bottom - dp(4f), textPaint)
         }

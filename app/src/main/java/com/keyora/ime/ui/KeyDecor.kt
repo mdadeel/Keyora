@@ -169,8 +169,52 @@ class KeyDecor(private val density: Float) {
     }
 
     /** Soft interior overlay drawn on top of a key's fill: velvety grain ("plush") or droplet sheen ("jelly"). */
-    fun keyOverlay(canvas: Canvas, kind: String?, r: RectF, radius: Float) {
+    fun keyOverlay(canvas: Canvas, kind: String?, r: RectF, radius: Float, face: Int) {
         when (kind) {
+            "crumb" -> {
+                paint.shader = null
+                paint.style = Paint.Style.FILL
+                paint.color = 0x66A8601F
+                canvas.drawCircle(r.left + dp(5f), r.bottom - dp(6f), dp(1f), paint)
+                canvas.drawCircle(r.right - dp(5f), r.centerY() + dp(4f), dp(0.8f), paint)
+                canvas.drawCircle(r.left + r.width() * 0.68f, r.bottom - dp(4f), dp(0.7f), paint)
+            }
+            "cat" -> {
+                // Ears stand on the key's top corners, in the colour of the key
+                paint.shader = null
+                paint.style = Paint.Style.FILL
+                val w = dp(8.5f)
+                val h = dp(5f)
+                for (side in intArrayOf(1, -1)) {
+                    val x = if (side == 1) r.left + dp(3f) else r.right - dp(3f)
+                    fun ear(inset: Float) {
+                        path.reset()
+                        path.moveTo(x + side * inset, r.top + dp(4f))
+                        path.quadTo(x + side * inset, r.top - h + inset, x + side * (inset + dp(1.5f)), r.top - h + inset * 1.6f)
+                        path.quadTo(x + side * w * 0.7f, r.top - h * 0.5f + inset, x + side * (w - inset), r.top + dp(0.6f))
+                        path.close()
+                        canvas.drawPath(path, paint)
+                    }
+                    paint.color = face
+                    ear(0f)
+                    paint.color = 0xFFF6B7C6.toInt()
+                    canvas.save()
+                    canvas.clipRect(r.left, r.top - h, r.right, r.top + dp(0.6f))
+                    ear(dp(1.5f))
+                    canvas.restore()
+                }
+                // Whiskers
+                paint.style = Paint.Style.STROKE
+                paint.strokeCap = Paint.Cap.ROUND
+                paint.strokeWidth = dp(0.8f)
+                paint.color = 0x403E3437
+                val y = r.bottom - dp(8f)
+                for (d in intArrayOf(0, 1)) {
+                    canvas.drawLine(r.left + dp(1.5f), y + dp(3f) * d, r.left + dp(5.5f), y + dp(2.2f) * d + dp(0.4f), paint)
+                    canvas.drawLine(r.right - dp(1.5f), y + dp(3f) * d, r.right - dp(5.5f), y + dp(2.2f) * d + dp(0.4f), paint)
+                }
+                paint.style = Paint.Style.FILL
+            }
             "plush" -> {
                 val shader = plushShader ?: plushGrain(density).also { plushShader = it }
                 paint.style = Paint.Style.FILL

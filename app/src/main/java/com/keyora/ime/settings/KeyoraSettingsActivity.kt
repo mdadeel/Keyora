@@ -1114,6 +1114,46 @@ class KeyoraSettingsActivity : AppCompatActivity() {
 
     // ===== Route 2: THEME =====
 
+    /** Parts of the Theme page the user opened; kept while the page redraws itself. */
+    private val openThemeParts = HashSet<String>()
+
+    /** A card that shows [title] and [peek] until tapped, then [body], which is built the first time it opens. */
+    private fun foldCard(title: String, note: String?, peek: View?, body: LinearLayout.() -> Unit): LinearLayout = card(12, 6).apply {
+        val chevron = TextView(context).apply { text = "▾"; textSize = 16f; gravity = Gravity.CENTER; setTextColor(textMuted) }
+        val inside = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+        val header = LinearLayout(context).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            minimumHeight = dp(48)
+            isClickable = true
+            isFocusable = true
+            addView(TextView(context).apply {
+                text = title
+                textSize = 15f
+                typeface = KeyoraType.of(context, 600)
+                setTextColor(textMain)
+                setPadding(dp(4), 0, 0, 0)
+            }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            note?.let { addView(TextView(context).apply { text = it; textSize = 12.5f; setTextColor(textMuted) }) }
+            addView(chevron, LinearLayout.LayoutParams(dp(32), dp(40)))
+        }
+        fun show(open: Boolean) {
+            if (open && inside.childCount == 0) inside.body()
+            inside.visibility = if (open) View.VISIBLE else View.GONE
+            peek?.visibility = if (open) View.GONE else View.VISIBLE
+            chevron.rotation = if (open) 180f else 0f
+            header.contentDescription = "$title, ${if (open) "expanded" else "collapsed"}"
+        }
+        header.setOnClickListener {
+            val open = openThemeParts.add(title)
+            if (!open) openThemeParts.remove(title)
+            show(open)
+        }
+        addView(header)
+        peek?.let { addView(it) }
+        addView(inside)
+        show(title in openThemeParts)
+    }
+
     private fun buildThemeRoute(root: LinearLayout): View {
         val preview = keyboardPreview()
         // Pinned above the scrolling theme list, so changing themes never means scrolling back to the top
@@ -1158,67 +1198,6 @@ class KeyoraSettingsActivity : AppCompatActivity() {
             }.also { followRow = it })
         })
 
-        // ===== Your photo =====
-        root.addView(card().apply {
-            addView(sectionLabel("Your photo"))
-            addView(TextView(context).apply {
-                text = "Put a picture of your own behind the keys. It works with any theme; the theme gives the keys their colour."
-                textSize = 12.5f
-                setTextColor(textMuted)
-                setPadding(dp(4), 0, dp(4), dp(8))
-            })
-            addView(actionRow(if (prefs.bgPhoto) "Choose another photo" else "Choose a photo", true, accentInk) { pickPhoto.launch("image/*") })
-            if (prefs.bgPhoto) {
-                addView(fullDivider())
-                addView(actionRow("Remove photo", true) {
-                    prefs.bgPhoto = false
-                    java.io.File(filesDir, KeyoraPrefs.PHOTO_FILE).delete()
-                    renderRoute()
-                })
-            }
-        })
-
-        // ===== Make your own =====
-        root.addView(card().apply {
-            val mine = prefs.themeId == KeyoraThemes.CUSTOM
-            addView(sectionLabel(if (mine) "Make your own  ✓ in use" else "Make your own"))
-            fun pick(change: () -> Unit) {
-                if (prefs.themeId == KeyoraThemes.AUTO) followRow?.performClick()
-                change()
-                prefs.themeId = KeyoraThemes.CUSTOM
-                renderRoute()
-            }
-            fun swatchRow(count: Int, selected: Int, draw: (Int) -> GradientDrawable, spoken: (Int) -> String, onPick: (Int) -> Unit) =
-                HorizontalScrollView(context).apply {
-                    isHorizontalScrollBarEnabled = false
-                    addView(LinearLayout(context).apply {
-                        setPadding(dp(2), dp(4), dp(2), dp(10))
-                        repeat(count) { i ->
-                            addView(View(context).apply {
-                                background = draw(i).apply {
-                                    shape = GradientDrawable.OVAL
-                                    val on = mine && i == selected
-                                    setStroke(dp(if (on) 3 else 1), if (on) accent else cardStroke)
-                                }
-                                contentDescription = spoken(i)
-                                setOnClickListener { pick { onPick(i) } }
-                            }, LinearLayout.LayoutParams(dp(38), dp(38)).apply { rightMargin = dp(10) })
-                        }
-                    })
-                }
-            addView(TextView(context).apply { text = "Background"; textSize = 12.5f; setTextColor(textMuted); setPadding(dp(4), 0, 0, 0) })
-            addView(swatchRow(KeyoraThemes.BACKDROPS.size, prefs.customBackdrop, { i ->
-                val (t, m, b) = KeyoraThemes.BACKDROPS[i]
-                GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(t, m, b))
-            }, { "Background ${it + 1}" }) { prefs.customBackdrop = it })
-            addView(TextView(context).apply { text = "Accent"; textSize = 12.5f; setTextColor(textMuted); setPadding(dp(4), 0, 0, 0) })
-            addView(swatchRow(KeyoraThemes.ACCENTS.size, KeyoraThemes.ACCENTS.indexOf(prefs.customAccent), { i ->
-                GradientDrawable().apply { setColor(KeyoraThemes.ACCENTS[i]) }
-            }, { "Accent ${it + 1}" }) { prefs.customAccent = KeyoraThemes.ACCENTS[it] })
-            addView(TextView(context).apply { text = "Keys"; textSize = 12.5f; setTextColor(textMuted); setPadding(dp(4), 0, 0, dp(6)) })
-            addView(choiceRow(KeyoraThemes.KEY_STYLES, { if (mine) prefs.customKeyStyle else -1 }) { i -> pick { prefs.customKeyStyle = i } }.first)
-        })
-
         // Every picture has the same shape, so measure once and keep the page from jumping as they arrive
         val thumbH = keyboardPreview(KeyoraThemes.DAY).run {
             val full = resources.displayMetrics.run { minOf(widthPixels, heightPixels) }
@@ -1226,8 +1205,48 @@ class KeyoraSettingsActivity : AppCompatActivity() {
             measuredHeight * thumbW / full
         }
 
-        fun addThemeGrid(title: String, items: List<KeyoraTheme>) {
-            root.addView(sectionLabel(title).apply { setPadding(dp(6), dp(6), dp(4), dp(8)) })
+        fun choose(theme: KeyoraTheme) {
+            if (prefs.themeId == KeyoraThemes.AUTO) followRow?.performClick()
+            prefs.themeId = theme.id
+            refreshSelection()
+        }
+
+        /** The section's themes as a sideways row of little keyboards, each one tap away. */
+        fun themePeek(items: List<KeyoraTheme>) = HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            addView(LinearLayout(context).apply {
+                setPadding(0, 0, 0, dp(8))
+                items.forEach { theme ->
+                    val tile = LinearLayout(context).apply {
+                        orientation = LinearLayout.VERTICAL
+                        isClickable = true
+                        isFocusable = true
+                        contentDescription = "${theme.name} theme"
+                        setPadding(dp(5), dp(5), dp(5), dp(4))
+                        addView(ImageView(context).apply {
+                            background = rounded(theme.bg, 8f)
+                            clipToOutline = true
+                            scaleType = ImageView.ScaleType.FIT_XY
+                            thumbViews += theme to this
+                        }, LinearLayout.LayoutParams(dp(100), thumbH * dp(100) / thumbW))
+                        addView(TextView(context).apply {
+                            text = theme.name
+                            textSize = 11f
+                            maxLines = 1
+                            ellipsize = android.text.TextUtils.TruncateAt.END
+                            gravity = Gravity.CENTER
+                            setTextColor(textMuted)
+                        }, LinearLayout.LayoutParams(dp(100), ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(3) })
+                        setOnClickListener { choose(theme) }
+                    }
+                    swatchCards += theme.id to tile
+                    addView(tile, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { rightMargin = dp(6) })
+                }
+            })
+        }
+
+        fun themeGrid(into: LinearLayout, items: List<KeyoraTheme>) {
+            val shown = mutableListOf<Pair<KeyoraTheme, ImageView>>()
             val grid = GridLayout(this).apply {
                 columnCount = 2
                 layoutParams = LinearLayout.LayoutParams(
@@ -1252,7 +1271,7 @@ class KeyoraSettingsActivity : AppCompatActivity() {
                         background = rounded(theme.bg, 10f)
                         clipToOutline = true
                         adjustViewBounds = true
-                        thumbViews += theme to this
+                        shown += theme to this
                         layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, thumbH).apply { bottomMargin = dp(6) }
                     })
                     // Label + checkmark row
@@ -1291,19 +1310,80 @@ class KeyoraSettingsActivity : AppCompatActivity() {
                             }
                         })
                     }
-                    setOnClickListener {
-                        if (prefs.themeId == KeyoraThemes.AUTO) followRow?.performClick()
-                        prefs.themeId = theme.id
-                        refreshSelection()
-                    }
+                    setOnClickListener { choose(theme) }
                 }
                 swatchCards += theme.id to tile
                 grid.addView(tile)
             }
-            root.addView(grid)
+            into.addView(grid)
+            refreshSelection()
+            into.post { fillThumbs(shown, thumbW) }
         }
 
-        KeyoraThemes.GROUPS.forEach { (title, ids) -> addThemeGrid(title, ids.map(KeyoraThemes::byId)) }
+        KeyoraThemes.GROUPS.forEach { (title, ids) ->
+            val items = ids.map(KeyoraThemes::byId)
+            root.addView(foldCard(title, "${items.size}", themePeek(items)) { themeGrid(this, items) })
+        }
+
+        // ===== Your photo =====
+        root.addView(foldCard("Your photo", if (prefs.bgPhoto) "in use" else null, null) {
+            addView(TextView(context).apply {
+                text = "Put a picture of your own behind the keys. It works with any theme; the theme gives the keys their colour."
+                textSize = 12.5f
+                setTextColor(textMuted)
+                setPadding(dp(4), 0, dp(4), dp(8))
+            })
+            addView(actionRow(if (prefs.bgPhoto) "Choose another photo" else "Choose a photo", true, accentInk) { pickPhoto.launch("image/*") })
+            if (prefs.bgPhoto) {
+                addView(fullDivider())
+                addView(actionRow("Remove photo", true) {
+                    prefs.bgPhoto = false
+                    java.io.File(filesDir, KeyoraPrefs.PHOTO_FILE).delete()
+                    renderRoute()
+                })
+            }
+        })
+
+        // ===== Make your own =====
+        val mine = prefs.themeId == KeyoraThemes.CUSTOM
+        root.addView(foldCard("Make your own", if (mine) "in use" else null, null) {
+            fun pick(change: () -> Unit) {
+                if (prefs.themeId == KeyoraThemes.AUTO) followRow?.performClick()
+                change()
+                prefs.themeId = KeyoraThemes.CUSTOM
+                renderRoute()
+            }
+            fun swatchRow(count: Int, selected: Int, draw: (Int) -> GradientDrawable, spoken: (Int) -> String, onPick: (Int) -> Unit) =
+                HorizontalScrollView(context).apply {
+                    isHorizontalScrollBarEnabled = false
+                    addView(LinearLayout(context).apply {
+                        setPadding(dp(2), dp(4), dp(2), dp(10))
+                        repeat(count) { i ->
+                            addView(View(context).apply {
+                                background = draw(i).apply {
+                                    shape = GradientDrawable.OVAL
+                                    val on = mine && i == selected
+                                    setStroke(dp(if (on) 3 else 1), if (on) accent else cardStroke)
+                                }
+                                contentDescription = spoken(i)
+                                setOnClickListener { pick { onPick(i) } }
+                            }, LinearLayout.LayoutParams(dp(38), dp(38)).apply { rightMargin = dp(10) })
+                        }
+                    })
+                }
+            addView(TextView(context).apply { text = "Background"; textSize = 12.5f; setTextColor(textMuted); setPadding(dp(4), 0, 0, 0) })
+            addView(swatchRow(KeyoraThemes.BACKDROPS.size, prefs.customBackdrop, { i ->
+                val (t, m, b) = KeyoraThemes.BACKDROPS[i]
+                GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(t, m, b))
+            }, { "Background ${it + 1}" }) { prefs.customBackdrop = it })
+            addView(TextView(context).apply { text = "Accent"; textSize = 12.5f; setTextColor(textMuted); setPadding(dp(4), 0, 0, 0) })
+            addView(swatchRow(KeyoraThemes.ACCENTS.size, KeyoraThemes.ACCENTS.indexOf(prefs.customAccent), { i ->
+                GradientDrawable().apply { setColor(KeyoraThemes.ACCENTS[i]) }
+            }, { "Accent ${it + 1}" }) { prefs.customAccent = KeyoraThemes.ACCENTS[it] })
+            addView(TextView(context).apply { text = "Keys"; textSize = 12.5f; setTextColor(textMuted); setPadding(dp(4), 0, 0, dp(6)) })
+            addView(choiceRow(KeyoraThemes.KEY_STYLES, { if (mine) prefs.customKeyStyle else -1 }) { i -> pick { prefs.customKeyStyle = i } }.first)
+        })
+
         refreshSelection()
         root.post { fillThumbs(thumbViews, thumbW) }
         return pinned

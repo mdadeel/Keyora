@@ -52,7 +52,17 @@ data class KeyoraTheme(
     val dashedBorder: Boolean = false,
     /** Extra-rounded capsule corners for soft, playful keycaps. */
     val pillKeys: Boolean = false,
-    /** Procedural overlay drawn inside each keycap face: "plush" or "jelly". */
+    /** Width of the sloped sides of a tall keycap in dp; needs [bevelDp]. */
+    val sideDp: Float = 0f,
+    /** One key colour per row, top to bottom; null for the same in every row. */
+    val rows: IntArray? = null,
+    /** Shift, 123 and the like on the keyboard itself, when [keyFnBg] is too light for the look; 0 for [keyFnBg]. */
+    val capFn: Int = 0,
+    /** The plate the keys sit in, behind the keys only; 0 for none. */
+    val board: Int = 0,
+    /** Space and delete in the accent colour. */
+    val accentSpace: Boolean = false,
+    /** Procedural overlay drawn on each keycap face: "plush", "jelly", "doodle", "crumb" or "cat". */
     val keyTexture: String? = null,
     /** The key sound that suits this theme; offered in the theme picker, never set by itself. */
     val sound: String? = null
@@ -62,7 +72,15 @@ data class KeyoraTheme(
 
     /** Accent for text and icons on [bg]; falls back to the key text colour when the accent is too pale to read. */
     val accentText: Int get() = if (ColorUtils.calculateContrast(accent, bg) >= 3.0) accent else keyText
-    val isDark: Boolean get() = ColorUtils.calculateLuminance(bg) < 0.3
+    val isDark: Boolean by lazy { ColorUtils.calculateLuminance(bg) < 0.3 }
+
+    private val inks = HashMap<Int, Int>()
+
+    /** Letters on a key coloured [face]: [keyText], or white where a row or function key is too dark for it. */
+    fun inkOn(face: Int): Int = if (rows == null && capFn == 0) keyText else inks.getOrPut(face) {
+        val solid = ColorUtils.setAlphaComponent(face, 255)
+        if (ColorUtils.calculateContrast(keyText, solid) >= ColorUtils.calculateContrast(Color.WHITE, solid)) keyText else Color.WHITE
+    }
 
     // IntArray compares by identity; themes compare by id so a re-read theme counts as the same
     override fun equals(other: Any?) = other is KeyoraTheme && other.id == id && other.accent == accent && other.bg == bg && other.keyBg == keyBg
@@ -85,8 +103,8 @@ object KeyoraThemes {
     const val AUTO = "auto"
 
     // Ids stay stable so a saved choice survives renames
-    val DAY = KeyoraTheme("keyora-day", "Keyora Day", c("#E3E8E5"), c("#FDFEFD"), c("#C9D3CE"), c("#12211D"), c("#8512211D"), c("#2412211D"), Color.TRANSPARENT, c("#BCC8C2"), c("#F6B02C"), c("#1B1503"), c("#1A12211D"), bg2 = c("#D6DDD9"), sheen = c("#FFFFFFFF"), bevelDp = 1.6f, accentShift = true)
-    val NIGHT = KeyoraTheme("keyora-night", "Keyora Night", c("#121C19"), c("#24332E"), c("#192420"), c("#EAF2EE"), c("#8CEAF2EE"), c("#70000000"), Color.TRANSPARENT, c("#3A4D47"), c("#FFBE45"), c("#1B1503"), c("#1AEAF2EE"), bg2 = c("#0B1210"), sheen = c("#14FFFFFF"), bevelDp = 1.6f, accentShift = true)
+    val DAY = KeyoraTheme("keyora-day", "Keyora Day", c("#E3E8E5"), c("#FDFEFD"), c("#C9D3CE"), c("#12211D"), c("#8512211D"), c("#2412211D"), Color.TRANSPARENT, c("#BCC8C2"), c("#F6B02C"), c("#1B1503"), c("#1A12211D"), bg2 = c("#D6DDD9"), sheen = c("#FFFFFFFF"), accentShift = true)
+    val NIGHT = KeyoraTheme("keyora-night", "Keyora Night", c("#121C19"), c("#24332E"), c("#192420"), c("#EAF2EE"), c("#8CEAF2EE"), c("#70000000"), Color.TRANSPARENT, c("#3A4D47"), c("#FFBE45"), c("#1B1503"), c("#1AEAF2EE"), bg2 = c("#0B1210"), sheen = c("#14FFFFFF"), accentShift = true)
 
     val ALL: List<KeyoraTheme> = listOf(
         DAY,
@@ -116,6 +134,21 @@ object KeyoraThemes {
         KeyoraTheme("shapla", "Shapla", c("#FBE9EF"), c("#FFFDFE"), c("#EBC4D1"), c("#3A1424"), c("#5A3A1424"), c("#2E3A1424"), Color.TRANSPARENT, c("#F5DCE5"), c("#2E7D4F"), c("#FFFFFF"), c("#183A1424"), bg2 = c("#F3D3DE"), sheen = c("#FFFFFFFF"), bevelDp = 1.5f, accentShift = true),
         KeyoraTheme("padma", "Padma", c("#0E3B4A"), c("#1B5163"), c("#134352"), c("#E6F6F8"), c("#66E6F6F8"), c("#70000000"), Color.TRANSPARENT, c("#2A6A7E"), c("#F4C95D"), c("#2A1E00"), c("#18FFFFFF"), bg2 = c("#072530"), sheen = c("#1AFFFFFF"), bevelDp = 1.5f, accentShift = true, sound = "drop"),
         KeyoraTheme("krishnachura", "Krishnachura", c("#3A0F0A"), c("#5A1E14"), c("#451710"), c("#FFEDE6"), c("#66FFEDE6"), c("#70000000"), Color.TRANSPARENT, c("#7A2C1E"), c("#FF5A36"), c("#FFFFFF"), c("#18FFFFFF"), bg2 = c("#1F0705"), sheen = c("#1FFFFFFF"), bevelDp = 1.5f, accentShift = true),
+        // Keycaps: tall keys set in a plate
+        KeyoraTheme("ivory-typist", "Ivory Typist", c("#DCDCD7"), c("#F7F7F1"), c("#E9E9E1"), c("#30312C"), c("#9930312C"), c("#40000000"), Color.TRANSPARENT, c("#DEDED4"), c("#3F4A46"), c("#FFFFFF"), c("#1A30312C"), bg2 = c("#CFCFC9"),
+            bevelDp = 5f, sideDp = 3f, bevelColor = c("#BDBDB2"), board = c("#6B6D69"), accentShift = true, sound = "typewriter"),
+        KeyoraTheme("tangerine-noir", "Tangerine Noir", c("#ECECEE"), c("#F5F4F2"), c("#D6D6DA"), c("#29292C"), c("#9929292C"), c("#50000000"), Color.TRANSPARENT, c("#DCDBD8"), c("#F07A35"), c("#1E0E04"), c("#1A29292C"), bg2 = c("#DFDFE2"),
+            bevelDp = 4f, sideDp = 2.5f, capFn = c("#303034"), board = c("#0E0E10"), accentSpace = true, accentShift = true, sound = "mechanical"),
+        KeyoraTheme("indigo-festival", "Indigo Festival", c("#E8ECF9"), c("#FCFBF7"), c("#F6DCA0"), c("#7D1626"), c("#997D1626"), c("#50000000"), Color.TRANSPARENT, c("#F0E6DC"), c("#B3283A"), c("#FFFFFF"), c("#1A7D1626"), bg2 = c("#D7DEF4"),
+            bevelDp = 4f, sideDp = 2.5f, capFn = c("#F0A92B"), board = c("#2A3C9C"), accentShift = true, sound = "mechanical"),
+        KeyoraTheme("slate-fade", "Slate Fade", c("#E9EAEC"), c("#F6F7F8"), c("#CDD3DC"), c("#262B35"), c("#99262B35"), c("#50000000"), Color.TRANSPARENT, c("#DDE0E5"), c("#B9C7DE"), c("#1C222D"), c("#1A262B35"), bg2 = c("#DCDEE2"),
+            bevelDp = 3.5f, sideDp = 1.5f, rows = intArrayOf(c("#F6F7F8"), c("#C6CDD8"), c("#4C5567"), c("#363D4C")), board = c("#1C2029"), accentShift = true, sound = "mechanical"),
+        KeyoraTheme("cotton-candy", "Cotton Candy", c("#FDEBF3"), c("#FBD3E4"), c("#F6CDE0"), c("#3B2A3D"), c("#993B2A3D"), c("#30703058"), Color.TRANSPARENT, c("#F8E4EE"), c("#F28DBB"), c("#3A0F26"), c("#1A3B2A3D"), bg2 = c("#F8DCE9"),
+            bevelDp = 3f, sideDp = 1f, rows = intArrayOf(c("#F8BFD9"), c("#B8E0F3"), c("#B8E0F3"), c("#FCEBF3")), accentShift = true),
+        KeyoraTheme("biscuit-tin", "Biscuit Tin", c("#FBEAE4"), c("#F6C679"), c("#EFC9A0"), c("#56290A"), c("#A656290A"), c("#30884A1C"), c("#B9722B"), c("#FBDDA8"), c("#84451F"), c("#FFF4E2"), c("#1A56290A"), bg2 = c("#F6DAD0"),
+            bevelDp = 3f, bevelColor = c("#DE9A45"), borderDp = 1.1f, capFn = c("#DDA673"), roundFn = true, board = c("#FAE0B4"), keyTexture = "crumb", accentShift = true),
+        KeyoraTheme("mochi-cat", "Mochi Cat", c("#F4F1F2"), c("#FFFFFF"), c("#F8E0E6"), c("#3E3437"), c("#993E3437"), c("#303E3437"), Color.TRANSPARENT, c("#F9E6EB"), c("#F3A6B8"), c("#3A1720"), c("#1A3E3437"), bg2 = c("#E9E3E5"),
+            bevelDp = 3f, sideDp = 1f, bevelColor = c("#D9CDD1"), board = c("#B7ADB1"), pillKeys = true, keyTexture = "cat", face = true, accentShift = true),
         // Playful: a colour per key, bold outlines, stickers
         KeyoraTheme("candy-pastel", "Candy Pastel", c("#FBF0F2"), c("#FFF1B0"), c("#FFD6DC"), c("#4A3838"), c("#994A3838"), Color.TRANSPARENT, c("#4A3838"), c("#F2E3C8"), c("#FF9FB6"), c("#3A1F27"), c("#1A4A3838"), bg2 = c("#FFF7F2"),
             palette = intArrayOf(c("#BFEADB"), c("#FFF1B0"), c("#FFC9D3"), c("#FFCBA8"), c("#CFE3EA"), c("#C9DDB2"), c("#FCE0E4")), borderDp = 1.6f, roundFn = true, decor = "sweet"),
@@ -146,6 +179,7 @@ object KeyoraThemes {
     /** The theme picker's sections, by theme id; every theme is in exactly one. */
     val GROUPS: List<Pair<String, List<String>>> = listOf(
         "Signature" to listOf("keyora-day", "keyora-night", "shapla", "padma", "krishnachura", "crimson-web", "arc-armor", "steel-sovereign", "paper", "terminal"),
+        "Keycaps" to listOf("ivory-typist", "tangerine-noir", "indigo-festival", "slate-fade", "cotton-candy", "biscuit-tin", "mochi-cat"),
         "Light" to listOf("ios-light", "silk-white", "warm-linen", "sage-mist", "blush-cloud", "sky-frost"),
         "Dark" to listOf("ios-dark", "oled-pure", "obsidian", "midnight-plum", "nord-slate", "espresso"),
         "Glass and glow" to listOf("liquid-glass", "liquid-glass-2", "liquid-glass-dark", "neon-tokyo", "matcha-night"),
