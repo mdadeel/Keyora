@@ -13,6 +13,7 @@ import com.keyora.ime.features.WordSuggestions
 import com.keyora.ime.theme.KeyoraPrefs
 import com.keyora.ime.theme.KeyoraThemes
 import com.keyora.ime.ui.KeyDecor
+import com.keyora.ime.ui.dragCount
 import com.keyora.ime.ui.barCentres
 import com.keyora.ime.ui.barSlot
 import com.keyora.ime.updates.UpdateChecker
@@ -58,6 +59,18 @@ class FeaturesTest {
                 assertTrue("$id accent", contrast(channels(t.accentFg), channels(t.accent)) >= 4.5)
             }
         }
+    }
+
+    @Test fun backspaceDragIsSteadyAndSpeedsUp() {
+        assertEquals(0, dragCount(-20f, 10f, 0))
+        assertEquals(3, dragCount(31f, 10f, 0))
+        // Resting on the edge between two letters doesn't flicker; a real move back does count
+        assertEquals(3, dragCount(28f, 10f, 3))
+        assertEquals(2, dragCount(25f, 10f, 3))
+        // A short swipe reaches far, and never jumps backwards on the way
+        assertTrue(dragCount(300f, 10f, 0) > 50)
+        val path = (0..300).map { dragCount(it.toFloat(), 10f, 0) }
+        assertEquals(path.sorted(), path)
     }
 
     @Test fun fixesCommonSlips() {
@@ -162,33 +175,34 @@ class FeaturesTest {
 
     @Test fun copiedClipIsOfferedOnlyOnce() {
         val offer = ClipOffer<String>()
-        assertNull(offer.take(100, visible = true))
+        assertNull(offer.take(100, visible = true, before = "a"))
         offer.offer("secret", now = 100, lifetimeMs = 50)
         // A refresh while the keyboard is hidden must not use up the only display
-        assertNull(offer.take(110, visible = false))
-        assertEquals("secret", offer.take(110, visible = true))
-        // Still pasteable until the next refresh, then gone for good
+        assertNull(offer.take(110, visible = false, before = "a"))
+        assertEquals("secret", offer.take(110, visible = true, before = "a"))
+        // Stays through refreshes until the user types, then gone for good
         assertEquals("secret", offer.pending)
-        assertNull(offer.take(120, visible = true))
+        assertEquals("secret", offer.take(115, visible = true, before = "a"))
+        assertNull(offer.take(120, visible = true, before = "ab"))
         assertNull(offer.pending)
-        assertNull(offer.take(130, visible = true))
+        assertNull(offer.take(130, visible = true, before = "a"))
     }
 
     @Test fun copiedClipStaysHiddenAfterOneDisplay() {
         val offer = ClipOffer<String>()
         offer.offer("secret", now = 0, lifetimeMs = 300_000)
-        assertEquals("secret", offer.take(10, visible = true))
+        assertEquals("secret", offer.take(10, visible = true, before = "a"))
         // Hiding and reopening the keyboard must not show it again
-        assertNull(offer.take(20, visible = false))
-        assertNull(offer.take(30, visible = true))
+        assertNull(offer.take(20, visible = false, before = "a"))
+        assertNull(offer.take(30, visible = true, before = "a"))
         // Expired offers drop themselves even while hidden
         offer.offer("old", now = 100, lifetimeMs = 50)
-        assertNull(offer.take(150, visible = false))
+        assertNull(offer.take(150, visible = false, before = "a"))
         assertNull(offer.pending)
         // Dismiss or paste clears immediately
         offer.offer("x", now = 200, lifetimeMs = 50)
         offer.clear()
-        assertNull(offer.take(210, visible = true))
+        assertNull(offer.take(210, visible = true, before = "a"))
         assertNull(offer.pending)
     }
 

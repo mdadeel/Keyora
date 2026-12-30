@@ -126,10 +126,12 @@ class KeyoraImeService : InputMethodService(), KeyoraKeyboardListener, DrawerAct
 
     private class FreshClip(val item: ClipItem, val ephemeral: Boolean = false)
 
-    /** The thing just copied; shown on the strip one time only while the keyboard is visible. */
+    /** The thing just copied; shown on the strip until the user types or hides the keyboard. */
     private val clipOffer = ClipOffer<FreshClip>()
     /** Offers each new screenshot on the strip, like Gboard; only when the user turned it on and allowed photos. */
     private val screenshots by lazy { ScreenshotWatcher(this, ::onScreenshot) }
+    /** Text just pasted from the strip; its Paste button stays for another go while the cursor is right after it. */
+    private var pasteAgain: ClipItem? = null
     /** True while the keyboard window is on screen, so hidden refreshes don't use up the clip offer. */
     private var viewShowing = false
 
@@ -477,21 +479,29 @@ class KeyoraImeService : InputMethodService(), KeyoraKeyboardListener, DrawerAct
 
     /** Backspace dragged left: where the cursor was when the drag began. */
     private var selectAnchor = -1
+    /** The text when the drag began, so each step of it doesn't ask the app again. */
+    private var dragText: CharSequence = ""
+    private var dragOffset = 0
 
     override fun onSelectBack(chars: Int) {
         val ic = currentInputConnection ?: return
-        finishAvro()
-        val extracted = ic.getExtractedText(ExtractedTextRequest(), 0) ?: return
-        val text = extracted.text ?: return
-        if (selectAnchor < 0) selectAnchor = extracted.selectionEnd.coerceIn(0, text.length)
+        if (selectAnchor < 0) {
+            finishAvro()
+            clearTypingState()
+            val extracted = ic.getExtractedText(ExtractedTextRequest(), 0) ?: return
+            dragText = extracted.text ?: return
+            dragOffset = extracted.startOffset
+            selectAnchor = extracted.selectionEnd.coerceIn(0, dragText.length)
+        }
         // Never split a Bangla conjunct/vowel sign or an emoji
-        val start = TextRules.floorGraphemeBoundary(text, (selectAnchor - chars).coerceAtLeast(0))
-        ic.setSelection(extracted.startOffset + start, extracted.startOffset + selectAnchor)
+        val start = TextRules.floorGraphemeBoundary(dragText, (selectAnchor - chars).coerceAtLeast(0))
+        ic.setSelection(dragOffset + start, dragOffset + selectAnchor)
     }
 
     override fun onSelectBackDone() {
         if (selectAnchor < 0) return
         selectAnchor = -1
+        dragText = ""
         // Dragged back to the start: nothing selected, nothing deleted
         if (hasSelection()) currentInputConnection?.commitText("", 1)
         refresh()
@@ -590,6 +600,8 @@ class KeyoraImeService : InputMethodService(), KeyoraKeyboardListener, DrawerAct
 
     override fun onUpdateSelection(oldSelStart: Int, oldSelEnd: Int, newSelStart: Int, newSelEnd: Int, candidatesStart: Int, candidatesEnd: Int) {
         super.onUpdateSelection(oldSelStart, oldSelEnd, newSelStart, newSelEnd, candidatesStart, candidatesEnd)
+        // Backspace is being dragged: new suggestions for every letter would make it stutter
+        if (selectAnchor >= 0) return
         if (avroUpdating) {
             if (avroBuf.isNotEmpty()) updateAvroSpan(newSelStart, newSelEnd, candidatesStart, candidatesEnd)
             return
@@ -1154,13 +1166,21 @@ class KeyoraImeService : InputMethodService(), KeyoraKeyboardListener, DrawerAct
                 clipOffer.clear()
             }
         } else {
-            item?.coerceToText(this)?.let { currentInputConnection?.commitText(it, 1) }
+            val text = item?.coerceToText(this)
+            if (!text.isNullOrEmpty()) currentInputConnection?.commitText(text, 1)
+            // Android 13+ empties the clipboard after an hour; the last copy is still in ours
+            else scope.launch {
+                withVault { vault.latest() }?.let(::onPasteClip) ?: showNotice("Nothing copied yet")
+            }
+            clipOffer.clear()
         }
-        clipOffer.clear()
     }
 
     override fun onPasteFreshClip() {
-        clipOffer.pending?.item?.let(::onPasteClip)
+        val offered = clipOffer.pending
+        val clip = offered?.item ?: pasteAgain ?: return
+        pasteAgain = clip.takeIf { !it.isImage && offered?.ephemeral != true }
+        onPasteClip(clip)
     }
 
     override fun onPasteClip(clip: ClipItem) {
@@ -1244,14 +1264,18 @@ class KeyoraImeService : InputMethodService(), KeyoraKeyboardListener, DrawerAct
         liveGlide(before)?.let { return view.setStrip(Strip.Suggestions(it.alternatives, it.word.length + 1, null)) }
         glided = null
         if (prefs.inlineCalc) InlineCalc.evaluateIfTriggered(before)?.let { return view.setStrip(Strip.Calc(it)) }
-        clipOffer.take(SystemClock.elapsedRealtime(), viewShowing && prefs.clipOnStrip)?.item?.let {
-            val thumb = it.file?.let(vault.images::thumbnail)
+        clipOffer.take(SystemClock.elapsedRealtime(), viewShowing && prefs.clipOnStrip, before)?.item?.let {
+            val thumb = it.file?.let(vault.images::cachedThumbnail)
             val label = when {
                 it.isImage -> "Photo copied"
                 it.type == "otp" -> "Code: ${it.text}"
                 else -> it.text
             }
             return view.setStrip(Strip.Clip(label, thumb))
+        }
+        pasteAgain?.let {
+            if (before.endsWith(it.text.takeLast(64))) return view.setStrip(Strip.Clip(it.text, null))
+            pasteAgain = null
         }
         if (!smartField || !prefs.wordSuggestions || before.isBlank()) return view.setStrip(Strip.Tools)
         val code = wordsCode(prefs.language)
@@ -1283,7 +1307,10 @@ class KeyoraImeService : InputMethodService(), KeyoraKeyboardListener, DrawerAct
                 notice = null
                 noticeTap?.invoke()
             }
-            else -> clipOffer.clear()
+            else -> {
+                clipOffer.clear()
+                pasteAgain = null
+            }
         }
         refresh()
     }
@@ -1594,8 +1621,9 @@ internal class ClipOffer<T> {
     private var item: T? = null
     private var expiresAt = 0L
     private var shown = false
+    private var shownAt = ""
 
-    /** The clip still waiting for a Paste tap, between its one display and the next refresh. */
+    /** The clip still waiting for a Paste tap, until the user moves on. */
     val pending: T? get() = item
 
     fun offer(value: T, now: Long, lifetimeMs: Long) {
@@ -1604,18 +1632,20 @@ internal class ClipOffer<T> {
         shown = false
     }
 
-    fun take(now: Long, visible: Boolean): T? {
+    /** [before] is the text before the cursor: once it changes, the user has moved on and the offer ends. */
+    fun take(now: Long, visible: Boolean, before: String): T? {
         val value = item ?: return null
         if (now >= expiresAt) {
             clear()
             return null
         }
-        if (!visible) return null
-        if (shown) {
+        if (shown && (!visible || before != shownAt)) {
             clear()
             return null
         }
+        if (!visible) return null
         shown = true
+        shownAt = before
         return value
     }
 

@@ -522,6 +522,10 @@ class KeyoraKeyboardView(
                 freeCorners.add(if (k.topHint == null) 1 else if (k.sideHint == null) -1 else 0)
             }
         }
+        // A drag that starts on backspace is at the screen's edge, where it would count as the back gesture
+        if (!preview && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            systemGestureExclusionRects = keys.filter { it.action == KeyAction.BACKSPACE }.map { k -> Rect().also { k.rect.roundOut(it); it.right = width } }
+        }
         a11y.invalidateRoot()
         invalidate()
     }
@@ -1553,6 +1557,8 @@ class KeyoraKeyboardView(
                     }
                     move(touch, event.getX(i))
                 }
+                // Dragging backspace or the cursor changes nothing on the keyboard itself: leave the frame to the app
+                if (touches.values.none { it.gliding || it.hold != null || it.rail != null }) return true
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP -> {
                 val ad = adjustDrag
@@ -1608,6 +1614,8 @@ class KeyoraKeyboardView(
         }
     }
 
+    private var dragHapticAt = 0L
+
     private fun move(touch: Touch, x: Float) {
         val hold = touch.hold
         when {
@@ -1654,11 +1662,16 @@ class KeyoraKeyboardView(
                     stopRepeat()
                 }
                 if (!touch.dragging) return
-                val chars = ((touch.downX - dp(12f) - x) / dp(9f)).toInt().coerceAtLeast(0)
+                val chars = dragCount(touch.downX - dp(12f) - x, dp(9f), touch.selected)
                 if (chars != touch.selected) {
                     touch.selected = chars
                     listener.onSelectBack(chars)
-                    listener.onHaptic()
+                    // A fast drag passes many letters; one buzz for each would blur into a rattle
+                    val now = SystemClock.uptimeMillis()
+                    if (now - dragHapticAt >= 45L) {
+                        dragHapticAt = now
+                        listener.onHaptic()
+                    }
                 }
             }
         }
@@ -1707,6 +1720,11 @@ class KeyoraKeyboardView(
     private fun cancelTouches(redraw: Boolean = true) {
         stopHold()
         stopRepeat()
+        // The system took the touch away mid-drag: put the cursor back, delete nothing
+        if (touches.values.any { it.dragging && !it.done && it.cell.action == KeyAction.BACKSPACE }) {
+            listener.onSelectBack(0)
+            listener.onSelectBackDone()
+        }
         touches.clear()
         adjustDrag = null
         if (redraw) invalidate()
@@ -2085,6 +2103,16 @@ class KeyoraKeyboardView(
             "hints" to "Key hints", "undo" to "Undo", "incog" to "Pause clipboard", "settings" to "Settings"
         )
     }
+}
+
+/**
+ * How many characters a backspace drag of [px] selects: one per [step] at first, then faster, so a long line needs
+ * one short swipe. A finger resting between two letters keeps [current] instead of flickering.
+ */
+internal fun dragCount(px: Float, step: Float, current: Int): Int {
+    val steps = (px / step).coerceAtLeast(0f)
+    val exact = if (steps <= 8f) steps else 8f + (steps - 8f) * 2.2f
+    return if (exact < current && exact > current - 0.35f) current else exact.toInt()
 }
 
 /** The language a slide of [dx] from [start] reaches, one per [step]; it stops at either end. */
