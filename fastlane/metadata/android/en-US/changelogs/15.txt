@@ -1,0 +1,7 @@
+• Paste the same copy again and again; hold V still works after Android empties its clipboard
+• Smoother backspace drag that speeds up
+• Repeated typos like "teh" are no longer learned
+• 7 new Keycaps themes, and a shorter Themes page with previews
+• Optional: offer new screenshots above the keys
+• Better Banglish: valobashi → ভালোবাসি
+• Updates are checked before installing

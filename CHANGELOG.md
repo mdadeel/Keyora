@@ -1,5 +1,34 @@
 # Changelog
 
+## 1.8.4
+
+**Paste as often as you like, a smoother backspace drag, seven new themes and fewer repeated typos.**
+
+**Copy and paste**
+- Paste stays on the strip after you use it, so you can paste the same text again and again. It goes away when you type something else or hide the keyboard.
+- Holding `V` still pastes your last saved copy after Android has emptied its own clipboard.
+- New option: **Offer new screenshots** puts a screenshot above the keys right after you take it. It is off until you turn it on in Settings → Clipboard and allow access to photos.
+- Hold `C` with nothing selected to copy all the text. Password boxes are left alone.
+- Undo and redo work in more apps.
+
+**Typing**
+- Dragging backspace is smoother, starts letter by letter and then speeds up. A drag the system interrupts no longer deletes anything.
+- Common typos such as `teh`, `adn` and `dont` no longer become "your" words by repetition, and ones learned earlier are corrected again. Undo a correction to keep your spelling.
+- Banglish written with `sh` finds the right word: `valobashi` → `ভালোবাসি`. `keyboard` → `কীবোর্ড`.
+- Tapping a suggestion right after a fast key press replaces the whole word, and grammar suggestions such as `could of` → `could have` replace the phrase again.
+- New **Switch keyboard** tool. Accents that don't belong to your language are gone from the held-key menus.
+- Voice typing no longer hangs on "Finishing…".
+
+**Look**
+- Seven new **Keycaps** themes: Ivory Typist, Tangerine Noir, Indigo Festival, Slate Fade, Cotton Candy, Biscuit Tin and Mochi Cat.
+- Theme groups fold up and show small previews, so there is less to scroll.
+- Keyora Day and Night have flatter, lighter keys.
+
+**Safer and lighter**
+- An update must be newer and signed with Keyora's own key before it is installed.
+- A damaged backup is refused before it can erase learned words, and settings of the wrong type are skipped.
+- Less memory used while the keyboard is hidden, and slow work in settings and clipboard search moved off the main thread.
+
 ## 1.8.3
 
 - Fixed Avro suggestion tap race: commits atomically while composing instead of deleting and reinserting when span updates lag.

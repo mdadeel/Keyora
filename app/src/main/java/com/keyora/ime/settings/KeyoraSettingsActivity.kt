@@ -845,11 +845,11 @@ class KeyoraSettingsActivity : AppCompatActivity() {
                     setPadding(dp(4), dp(2), dp(4), dp(8))
                 })
                 listOf(
-                    "Banglish now writes Bangla: type ami for আমি (Avro)",
-                    "To keep Bangla in English letters, type it on the English keyboard",
-                    "বাংলা is the Probhat keyboard, with every Bangla letter",
-                    "Small hints on the keys show what holding them gives",
-                    "Hold a toolbar icon to rearrange the bar"
+                    "Paste the same copy as often as you like: Paste stays until you type",
+                    "Drag backspace left to delete faster and more smoothly",
+                    "Seven new Keycaps themes, and a shorter Theme page",
+                    "Repeated typos such as teh are no longer learned",
+                    "Optional: offer new screenshots, in Clipboard"
                 ).forEach { line ->
                     addView(TextView(context).apply {
                         text = "•  $line"
