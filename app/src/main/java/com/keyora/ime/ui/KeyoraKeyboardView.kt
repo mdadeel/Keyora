@@ -242,6 +242,12 @@ class KeyoraKeyboardView(
     /** Per letter key: the top corner left for a sticker, 1 right, -1 left, 0 neither. */
     private val freeCorners = ArrayList<Int>()
     private val glassMatrix = Matrix()
+    private var plateDark = 0
+    /** Light and shade of a keycap: its dished top, its rim and its walls; one unit tall, stretched to each key. */
+    private val capDish = shade(0f to 0x12000000, 0.4f to 0x00000000, 1f to 0x24FFFFFF)
+    private val capRim = shade(0f to 0xD9FFFFFF.toInt(), 0.35f to 0x26FFFFFF, 1f to 0x0D000000)
+    private val capWall = shade(0f to 0x00000000, 0.55f to 0x0A000000, 1f to 0x38000000)
+    private val plateShade = shade(0f to 0x40000000, 0.08f to 0x0D000000, 1f to 0x14FFFFFF)
     // Varied dash cadence + round cap reads as a hand-inked pen stroke instead of a uniform box
     private val dashEffect = DashPathEffect(floatArrayOf(dp(11f), dp(2.8f), dp(4.5f), dp(2.4f)), 0f)
 
@@ -498,6 +504,7 @@ class KeyoraKeyboardView(
 
     /** Gradients, patterns and the photo: only when the theme or size changes, never per keystroke. */
     private fun restyle() {
+        plateDark = ColorUtils.blendARGB(theme.board, android.graphics.Color.BLACK, 0.45f)
         bgShader = when {
             height <= 0 || (theme.bg2 == theme.bg && theme.bgMid == 0) -> null
             // Three colours run corner to corner, which reads as light moving through glass
@@ -826,6 +833,7 @@ class KeyoraKeyboardView(
         if (pic == null && theme.board != 0) {
             fill.color = theme.board
             canvas.drawRoundRect(board, dp(12f), dp(12f), fill)
+            drawShade(canvas, board, dp(12f), plateShade, fill)
         }
         liveTouches.clear()
         for (t in touches.values) {
@@ -941,12 +949,12 @@ class KeyoraKeyboardView(
         val capsLock = cell.action == KeyAction.SHIFT && shiftState == 2 && symPage == 0
         val shiftOn = cell.action == KeyAction.SHIFT && shiftState == 1 && symPage == 0
         val shiftAccent = capsLock || (shiftOn && theme.accentShift)
-        val accented = isEnter || shiftAccent || (theme.accentSpace && (cell.action == KeyAction.SPACE || cell.action == KeyAction.BACKSPACE))
+        val accented = isEnter || shiftAccent || (theme.accentSpace && cell.action == KeyAction.SPACE)
         val base = when {
             accented -> theme.accent
             shiftOn -> theme.keyBg
-            theme.rows != null -> theme.rows!!.let { it[(it.size - 1 - cell.row).coerceAtLeast(0)] }
             cell.isFn && theme.capFn != 0 && cell.action != KeyAction.SPACE -> theme.capFn
+            theme.rows != null -> theme.rows!!.let { it[(it.size - 1 - cell.row).coerceAtLeast(0)] }
             theme.palette != null -> theme.palette!!.let { it[(index * 5) % it.size] }
             cell.isFn -> theme.keyFnBg
             else -> theme.keyBg
@@ -971,14 +979,18 @@ class KeyoraKeyboardView(
         canvas.save()
         canvas.scale(scale, scale, cell.rect.centerX(), cell.rect.centerY())
         if (bevel > 0f) {
-            val lip = if (theme.bevelColor != 0 && !accented) theme.bevelColor
+            val lip = if (theme.keycap) ColorUtils.blendARGB(base, plateDark, 0.3f) // walls pick up the plate's colour
+                else if (theme.bevelColor != 0 && !accented) theme.bevelColor
                 else ColorUtils.blendARGB(base, android.graphics.Color.BLACK, if (theme.isDark) 0.44f else 0.22f)
             if (theme.keyShadow != 0 && glow < 1f) {
                 fill.color = theme.keyShadow
                 canvas.drawRoundRect(scratch.left, scratch.top + dp(1.2f), scratch.right, scratch.bottom + dp(1.2f), radius, radius, fill)
+                // A second, lower one softens the edge
+                if (theme.keycap) canvas.drawRoundRect(scratch.left, scratch.top + dp(2f), scratch.right, scratch.bottom + dp(2.4f), radius, radius, fill)
             }
             fill.color = lip
             canvas.drawRoundRect(scratch, radius, radius, fill)
+            if (theme.keycap) drawShade(canvas, scratch, radius, capWall, fill)
             scratch.top += pressDrop - bevel * 0.3f * (1f - glow)
             scratch.bottom -= bevel * (1f - 0.72f * glow)
             if (theme.sideDp > 0f) {
@@ -1003,8 +1015,18 @@ class KeyoraKeyboardView(
         if (pattern != null) fill.shader = pattern
         canvas.drawRoundRect(scratch, radius, radius, fill)
         fill.shader = null
+        val face = fill.color
+        if (theme.keycap) {
+            // Dark plastic reflects less
+            val light = if (ColorUtils.calculateLuminance(base) < 0.2) 0x70 else 0xFF
+            drawShade(canvas, scratch, radius, capDish, fill, light)
+            stroke.strokeWidth = dp(1f)
+            scratch.inset(dp(0.5f), dp(0.5f))
+            drawShade(canvas, scratch, radius - dp(0.5f), capRim, stroke, light)
+            scratch.inset(-dp(0.5f), -dp(0.5f))
+        }
         if (theme.keyTexture != null && !accented && glow < 0.7f) {
-            decor.keyOverlay(canvas, theme.keyTexture, scratch, radius, fill.color)
+            decor.keyOverlay(canvas, theme.keyTexture, scratch, radius, face, plain = cell.hint == null)
         }
         // On the darker keys of a light theme the highlight reads as a stray white arc
         if (theme.sheen != 0 && !accented && (!cell.isFn || theme.glass || theme.isDark)) {
@@ -1086,6 +1108,21 @@ class KeyoraKeyboardView(
             canvas.drawText(it, cx, scratch.bottom - dp(4f), textPaint)
         }
         canvas.restore()
+    }
+
+    /** A top-to-bottom gradient one pixel tall, for [drawShade]. */
+    private fun shade(vararg stops: Pair<Float, Int>): Shader =
+        LinearGradient(0f, 0f, 0f, 1f, IntArray(stops.size) { stops[it].second }, FloatArray(stops.size) { stops[it].first }, Shader.TileMode.CLAMP)
+
+    /** Lays [shader] over [r], stretched to its height; nothing is allocated while drawing. */
+    private fun drawShade(canvas: Canvas, r: RectF, radius: Float, shader: Shader, paint: Paint, alpha: Int = 0xFF) {
+        glassMatrix.setScale(1f, r.height())
+        glassMatrix.postTranslate(0f, r.top)
+        shader.setLocalMatrix(glassMatrix)
+        paint.shader = shader
+        paint.alpha = alpha
+        canvas.drawRoundRect(r, radius, radius, paint)
+        paint.shader = null
     }
 
     /** The swipe trail: thin and faint at its tail, full at the finger. */

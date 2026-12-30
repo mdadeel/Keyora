@@ -60,13 +60,16 @@ data class KeyoraTheme(
     val capFn: Int = 0,
     /** The plate the keys sit in, behind the keys only; 0 for none. */
     val board: Int = 0,
-    /** Space and delete in the accent colour. */
+    /** The space bar in the accent colour. */
     val accentSpace: Boolean = false,
     /** Procedural overlay drawn on each keycap face: "plush", "jelly", "doodle", "crumb" or "cat". */
     val keyTexture: String? = null,
     /** The key sound that suits this theme; offered in the theme picker, never set by itself. */
     val sound: String? = null
 ) {
+    /** Drawn as a lit keycap with walls and a dished top. */
+    val keycap: Boolean get() = board != 0
+
     /** Background colours in order, for gradients drawn anywhere. */
     val bgColors: IntArray get() = if (bgMid != 0) intArrayOf(bg, bgMid, bg2) else intArrayOf(bg, bg2)
 
@@ -134,21 +137,21 @@ object KeyoraThemes {
         KeyoraTheme("shapla", "Shapla", c("#FBE9EF"), c("#FFFDFE"), c("#EBC4D1"), c("#3A1424"), c("#5A3A1424"), c("#2E3A1424"), Color.TRANSPARENT, c("#F5DCE5"), c("#2E7D4F"), c("#FFFFFF"), c("#183A1424"), bg2 = c("#F3D3DE"), sheen = c("#FFFFFFFF"), bevelDp = 1.5f, accentShift = true),
         KeyoraTheme("padma", "Padma", c("#0E3B4A"), c("#1B5163"), c("#134352"), c("#E6F6F8"), c("#66E6F6F8"), c("#70000000"), Color.TRANSPARENT, c("#2A6A7E"), c("#F4C95D"), c("#2A1E00"), c("#18FFFFFF"), bg2 = c("#072530"), sheen = c("#1AFFFFFF"), bevelDp = 1.5f, accentShift = true, sound = "drop"),
         KeyoraTheme("krishnachura", "Krishnachura", c("#3A0F0A"), c("#5A1E14"), c("#451710"), c("#FFEDE6"), c("#66FFEDE6"), c("#70000000"), Color.TRANSPARENT, c("#7A2C1E"), c("#FF5A36"), c("#FFFFFF"), c("#18FFFFFF"), bg2 = c("#1F0705"), sheen = c("#1FFFFFFF"), bevelDp = 1.5f, accentShift = true),
-        // Keycaps: tall keys set in a plate
-        KeyoraTheme("ivory-typist", "Ivory Typist", c("#DCDCD7"), c("#F7F7F1"), c("#E9E9E1"), c("#30312C"), c("#9930312C"), c("#40000000"), Color.TRANSPARENT, c("#DEDED4"), c("#3F4A46"), c("#FFFFFF"), c("#1A30312C"), bg2 = c("#CFCFC9"),
-            bevelDp = 5f, sideDp = 3f, bevelColor = c("#BDBDB2"), board = c("#6B6D69"), accentShift = true, sound = "typewriter"),
-        KeyoraTheme("tangerine-noir", "Tangerine Noir", c("#ECECEE"), c("#F5F4F2"), c("#D6D6DA"), c("#29292C"), c("#9929292C"), c("#50000000"), Color.TRANSPARENT, c("#DCDBD8"), c("#F07A35"), c("#1E0E04"), c("#1A29292C"), bg2 = c("#DFDFE2"),
-            bevelDp = 4f, sideDp = 2.5f, capFn = c("#303034"), board = c("#0E0E10"), accentSpace = true, accentShift = true, sound = "mechanical"),
-        KeyoraTheme("indigo-festival", "Indigo Festival", c("#E8ECF9"), c("#FCFBF7"), c("#F6DCA0"), c("#7D1626"), c("#997D1626"), c("#50000000"), Color.TRANSPARENT, c("#F0E6DC"), c("#B3283A"), c("#FFFFFF"), c("#1A7D1626"), bg2 = c("#D7DEF4"),
-            bevelDp = 4f, sideDp = 2.5f, capFn = c("#F0A92B"), board = c("#2A3C9C"), accentShift = true, sound = "mechanical"),
-        KeyoraTheme("slate-fade", "Slate Fade", c("#E9EAEC"), c("#F6F7F8"), c("#CDD3DC"), c("#262B35"), c("#99262B35"), c("#50000000"), Color.TRANSPARENT, c("#DDE0E5"), c("#B9C7DE"), c("#1C222D"), c("#1A262B35"), bg2 = c("#DCDEE2"),
-            bevelDp = 3.5f, sideDp = 1.5f, rows = intArrayOf(c("#F6F7F8"), c("#C6CDD8"), c("#4C5567"), c("#363D4C")), board = c("#1C2029"), accentShift = true, sound = "mechanical"),
-        KeyoraTheme("cotton-candy", "Cotton Candy", c("#FDEBF3"), c("#FBD3E4"), c("#F6CDE0"), c("#3B2A3D"), c("#993B2A3D"), c("#30703058"), Color.TRANSPARENT, c("#F8E4EE"), c("#F28DBB"), c("#3A0F26"), c("#1A3B2A3D"), bg2 = c("#F8DCE9"),
-            bevelDp = 3f, sideDp = 1f, rows = intArrayOf(c("#F8BFD9"), c("#B8E0F3"), c("#B8E0F3"), c("#FCEBF3")), accentShift = true),
-        KeyoraTheme("biscuit-tin", "Biscuit Tin", c("#FBEAE4"), c("#F6C679"), c("#EFC9A0"), c("#56290A"), c("#A656290A"), c("#30884A1C"), c("#B9722B"), c("#FBDDA8"), c("#84451F"), c("#FFF4E2"), c("#1A56290A"), bg2 = c("#F6DAD0"),
-            bevelDp = 3f, bevelColor = c("#DE9A45"), borderDp = 1.1f, capFn = c("#DDA673"), roundFn = true, board = c("#FAE0B4"), keyTexture = "crumb", accentShift = true),
-        KeyoraTheme("mochi-cat", "Mochi Cat", c("#F4F1F2"), c("#FFFFFF"), c("#F8E0E6"), c("#3E3437"), c("#993E3437"), c("#303E3437"), Color.TRANSPARENT, c("#F9E6EB"), c("#F3A6B8"), c("#3A1720"), c("#1A3E3437"), bg2 = c("#E9E3E5"),
-            bevelDp = 3f, sideDp = 1f, bevelColor = c("#D9CDD1"), board = c("#B7ADB1"), pillKeys = true, keyTexture = "cat", face = true, accentShift = true),
+        // Keycaps: tall keys set in a plate. Letters are the lightest, modifiers a step away, the accent is for Enter
+        KeyoraTheme("ivory-typist", "Ivory Typist", c("#E3E0D6"), c("#FBF8EE"), c("#D3CDBC"), c("#2B2A24"), c("#A62B2A24"), c("#59000000"), Color.TRANSPARENT, c("#E6E1D1"), c("#2F5148"), c("#FFFFFF"), c("#1A2B2A24"), bg2 = c("#D3CFC2"),
+            bevelDp = 5f, sideDp = 3f, capFn = c("#CBC4B0"), board = c("#57564E"), accentShift = true, sound = "typewriter"),
+        KeyoraTheme("tangerine-noir", "Tangerine Noir", c("#ECECEE"), c("#F7F5F1"), c("#D6D6DA"), c("#232326"), c("#A6232326"), c("#73000000"), Color.TRANSPARENT, c("#DFDCD5"), c("#F4742B"), c("#1E0E04"), c("#1A29292C"), bg2 = c("#DADADE"),
+            bevelDp = 4.5f, sideDp = 2.5f, capFn = c("#3A3A40"), board = c("#151517"), accentSpace = true, accentShift = true, sound = "mechanical"),
+        KeyoraTheme("indigo-festival", "Indigo Festival", c("#E8ECF9"), c("#FFFBF1"), c("#F6DCA0"), c("#74142A"), c("#A674142A"), c("#66060C33"), Color.TRANSPARENT, c("#F3E7D3"), c("#C22A3F"), c("#FFFFFF"), c("#1A74142A"), bg2 = c("#D3DBF3"),
+            bevelDp = 4.5f, sideDp = 2.5f, capFn = c("#F2B03C"), board = c("#2B3A8F"), accentShift = true, sound = "mechanical"),
+        KeyoraTheme("slate-fade", "Slate Fade", c("#E9EBEE"), c("#F8F9FB"), c("#CBD2DD"), c("#1F2530"), c("#A61F2530"), c("#66000000"), Color.TRANSPARENT, c("#DDE1E8"), c("#8DB4F5"), c("#0F1B30"), c("#1A262B35"), bg2 = c("#D9DDE3"),
+            bevelDp = 4f, sideDp = 2f, rows = intArrayOf(c("#F8F9FB"), c("#C3CCDA"), c("#5A667C"), c("#3B4456")), board = c("#1A1E27"), accentShift = true, sound = "mechanical"),
+        KeyoraTheme("cotton-candy", "Cotton Candy", c("#FDEBF3"), c("#FFF7FA"), c("#D9CCF3"), c("#3B2A3D"), c("#A63B2A3D"), c("#407A3060"), Color.TRANSPARENT, c("#F8E4EE"), c("#F0699F"), c("#3A0A22"), c("#1A3B2A3D"), bg2 = c("#F6D6E5"),
+            bevelDp = 4f, sideDp = 2f, rows = intArrayOf(c("#FBC6DC"), c("#FFF7FA"), c("#BFE4F7"), c("#FFF7FA")), capFn = c("#D3C3F2"), board = c("#E3AFCB"), accentShift = true),
+        KeyoraTheme("biscuit-tin", "Biscuit Tin", c("#FBEEE2"), c("#F9D08B"), c("#E8B77A"), c("#4C2409"), c("#B34C2409"), c("#596B3610"), c("#80A8641F"), c("#FFE3B2"), c("#BF3A3C"), c("#FFFFFF"), c("#1A56290A"), bg2 = c("#F3D9C3"),
+            bevelDp = 3.5f, borderDp = 0.8f, capFn = c("#6B3A1C"), roundFn = true, board = c("#E2B27C"), keyTexture = "crumb", accentShift = true),
+        KeyoraTheme("mochi-cat", "Mochi Cat", c("#FAF1F3"), c("#FFFDFC"), c("#F9CFDA"), c("#3E2D33"), c("#A63E2D33"), c("#407A3A4E"), Color.TRANSPARENT, c("#FBE7EC"), c("#EE7F9C"), c("#36101B"), c("#1A3E3437"), bg2 = c("#F1DFE4"),
+            bevelDp = 4f, sideDp = 1.5f, capFn = c("#F8C8D5"), board = c("#D3A5B2"), pillKeys = true, keyTexture = "cat", face = true, accentShift = true),
         // Playful: a colour per key, bold outlines, stickers
         KeyoraTheme("candy-pastel", "Candy Pastel", c("#FBF0F2"), c("#FFF1B0"), c("#FFD6DC"), c("#4A3838"), c("#994A3838"), Color.TRANSPARENT, c("#4A3838"), c("#F2E3C8"), c("#FF9FB6"), c("#3A1F27"), c("#1A4A3838"), bg2 = c("#FFF7F2"),
             palette = intArrayOf(c("#BFEADB"), c("#FFF1B0"), c("#FFC9D3"), c("#FFCBA8"), c("#CFE3EA"), c("#C9DDB2"), c("#FCE0E4")), borderDp = 1.6f, roundFn = true, decor = "sweet"),

@@ -59,6 +59,14 @@ class FeaturesTest {
                 assertTrue("$id accent", contrast(channels(t.accentFg), channels(t.accent)) >= 4.5)
             }
         }
+        // Keycaps: letters readable on every cap, and modifiers and accent never mistaken for letters
+        for (t in KeyoraThemes.ALL.filter { it.keycap }) {
+            val caps = listOf(t.keyBg) + (t.rows?.toList() ?: emptyList()) + listOf(t.capFn).filter { it != 0 }
+            for (cap in caps.map(::channels)) assertTrue("${t.id} letters", maxOf(contrast(channels(t.keyText), cap), contrast(listOf(1.0, 1.0, 1.0), cap)) >= 4.5)
+            assertTrue("${t.id} accent", contrast(channels(t.accentFg), channels(t.accent)) >= 4.5)
+            val steps = if (t.capFn != 0) listOf(t.keyBg, t.capFn, t.accent) else listOf(t.keyBg, t.rows!!.last(), t.accent)
+            for ((x, y) in listOf(0 to 1, 1 to 2, 0 to 2)) assertTrue("${t.id} levels $x $y", contrast(channels(steps[x]), channels(steps[y])) >= 1.35)
+        }
     }
 
     @Test fun tappedSuggestionReplacesTheWholeWordOrPhrase() {

@@ -168,8 +168,8 @@ class KeyDecor(private val density: Float) {
         }
     }
 
-    /** Soft interior overlay drawn on top of a key's fill: velvety grain ("plush") or droplet sheen ("jelly"). */
-    fun keyOverlay(canvas: Canvas, kind: String?, r: RectF, radius: Float, face: Int) {
+    /** Soft interior overlay drawn on top of a key's fill: velvety grain ("plush") or droplet sheen ("jelly"). [plain] keys have no label at the bottom. */
+    fun keyOverlay(canvas: Canvas, kind: String?, r: RectF, radius: Float, face: Int, plain: Boolean) {
         when (kind) {
             "crumb" -> {
                 paint.shader = null
@@ -203,7 +203,8 @@ class KeyDecor(private val density: Float) {
                     ear(dp(1.5f))
                     canvas.restore()
                 }
-                // Whiskers
+                // Whiskers, where no label needs the room
+                if (!plain) return
                 paint.style = Paint.Style.STROKE
                 paint.strokeCap = Paint.Cap.ROUND
                 paint.strokeWidth = dp(0.8f)
