@@ -32,6 +32,14 @@ internal object UpdateChecker {
     private const val DOWNLOAD_PREFIX = "https://github.com/mdadeel/Keyora/releases/download/"
     /** "v1.3.0", not "v1.3.0-beta1". */
     private val STABLE_TAG = Regex("""[vV]?\d+(\.\d+)*""")
+    private val VERSION_PREFIX = Regex("""^[vV]?(\d+(?:\.\d+)*)""")
+    private val MANY_SPACES = Regex("\\s+")
+    private val INSTALL_HEADING = Regex("(?i)<h[1-6][^>]*>\\s*Install\\b.*")
+    private val LINE_BREAK = Regex("(?i)<br\\s*/?>")
+    private val PARAGRAPH_TAG = Regex("(?i)<(p|h[1-6])\\b[^>]*>")
+    private val LIST_ITEM = Regex("(?i)<li\\b[^>]*>")
+    private val HTML_TAG = Regex("<[^>]+>")
+    private val EXTRA_NEWLINES = Regex("\n{3,}")
 
     fun check(currentVersion: String): UpdateCheck {
         val info = fetch()?.let(::parse) ?: return UpdateCheck.Failed
@@ -87,18 +95,18 @@ internal object UpdateChecker {
     }
 
     private fun versionParts(raw: String): List<Int>? {
-        val match = Regex("""^[vV]?(\d+(?:\.\d+)*)""").find(raw.trim()) ?: return null
+        val match = VERSION_PREFIX.find(raw.trim()) ?: return null
         return match.groupValues[1].split('.').map { it.toIntOrNull() ?: return null }
     }
 
     private fun plainText(html: String): String = html
-        .replace(Regex("\\s+"), " ")
+        .replace(MANY_SPACES, " ")
         // How to install by hand is only for people reading the release page
-        .replace(Regex("(?i)<h[1-6][^>]*>\\s*Install\\b.*"), "")
-        .replace(Regex("(?i)<br\\s*/?>"), "\n")
-        .replace(Regex("(?i)<(p|h[1-6])\\b[^>]*>"), "\n\n")
-        .replace(Regex("(?i)<li\\b[^>]*>"), "\n• ")
-        .replace(Regex("<[^>]+>"), "")
+        .replace(INSTALL_HEADING, "")
+        .replace(LINE_BREAK, "\n")
+        .replace(PARAGRAPH_TAG, "\n\n")
+        .replace(LIST_ITEM, "\n• ")
+        .replace(HTML_TAG, "")
         .replace("&nbsp;", " ")
         .replace("&lt;", "<")
         .replace("&gt;", ">")
@@ -106,7 +114,7 @@ internal object UpdateChecker {
         .replace("&#39;", "'")
         .replace("&apos;", "'")
         .replace("&amp;", "&")
-        .lineSequence().joinToString("\n") { it.trim() }.replace(Regex("\n{3,}"), "\n\n").trim()
+        .lineSequence().joinToString("\n") { it.trim() }.replace(EXTRA_NEWLINES, "\n\n").trim()
 
     private fun fetch(): String? = runCatching {
         val conn = (URL(FEED_URL).openConnection() as HttpURLConnection).apply {

@@ -19,6 +19,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import kotlinx.coroutines.CancellationException
 import java.io.File
 
 class FeaturesTest {
@@ -288,6 +289,21 @@ class FeaturesTest {
         )) assertFalse(bad, UpdateInstaller.isTrustedUrl(bad))
     }
 
+    @Test fun downloadedUpdatesMustBeNewerAndSignedByTheSameKey() {
+        assertEquals(
+            "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+            UpdateInstaller.sha256Hex("abc".toByteArray())
+        )
+        val same = setOf(UpdateInstaller.sha256Hex("keyora".toByteArray()))
+        val other = setOf(UpdateInstaller.sha256Hex("other".toByteArray()))
+        assertNull(UpdateInstaller.updateProblem(14, same, 15, same))
+        assertTrue(UpdateInstaller.updateProblem(14, same, 14, same) != null)
+        assertTrue(UpdateInstaller.updateProblem(14, same, 13, same) != null)
+        assertTrue(UpdateInstaller.updateProblem(14, same, 15, other) != null)
+        assertTrue(UpdateInstaller.updateProblem(14, emptySet(), 15, emptySet()) != null)
+        assertTrue(UpdateInstaller.updateProblem(14, same, 15, emptySet()) != null)
+    }
+
     @Test fun updateNotesKeepTheirListsAndLeaveOutInstalling() {
         val html = "&lt;p&gt;Intro.&lt;/p&gt;\n&lt;p&gt;&lt;strong&gt;Fixes&lt;/strong&gt;&lt;/p&gt;\n&lt;ul&gt;\n&lt;li&gt;One&lt;/li&gt;\n&lt;li&gt;Two&lt;/li&gt;\n&lt;/ul&gt;\n&lt;h2&gt;Install&lt;/h2&gt;\n&lt;p&gt;By hand&lt;/p&gt;"
         val feed = """<feed xmlns="http://www.w3.org/2005/Atom"><entry><link rel="alternate" href="https://github.com/mdadeel/Keyora/releases/tag/v9.0"/><content type="html">$html</content></entry></feed>"""
@@ -328,4 +344,17 @@ class FeaturesTest {
         assertFalse(KeyoraPrefs.shouldShowWhatsNew(10, 9))
         assertTrue(KeyoraPrefs.shouldShowWhatsNew(6, 9))
     }
+
+    @Test fun cancelledDownloadIsNotTreatedAsFailure() {
+        var propagated = false
+        try {
+            UpdateInstaller.resultOrCancel<Unit> { throw CancellationException("cancelled") }
+        } catch (e: CancellationException) {
+            propagated = true
+        }
+        assertTrue("cancellation must propagate", propagated)
+        assertTrue(UpdateInstaller.resultOrCancel<Unit> { error("offline") }.isFailure)
+        assertEquals(42, UpdateInstaller.resultOrCancel { 42 }.getOrThrow())
+    }
+
 }

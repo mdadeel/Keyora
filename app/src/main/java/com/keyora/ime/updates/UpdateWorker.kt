@@ -36,8 +36,8 @@ internal class UpdateWorker(appContext: Context, params: WorkerParameters) : Wor
         when (val check = UpdateChecker.check(version)) {
             is UpdateCheck.Available -> {
                 if (prefs.lastNotifiedUpdate != check.info.version) {
-                    UpdateNotifier.show(context, check.info)
-                    prefs.lastNotifiedUpdate = check.info.version
+                    runCatching { UpdateNotifier.show(context, check.info) }
+                        .onSuccess { prefs.lastNotifiedUpdate = check.info.version }
                 }
             }
             UpdateCheck.UpToDate -> Unit

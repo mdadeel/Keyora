@@ -61,10 +61,12 @@ import com.keyora.ime.updates.UpdateInfo
 import com.keyora.ime.updates.UpdateInstaller
 import com.keyora.ime.updates.UpdateNotifier
 import com.keyora.ime.updates.UpdateScheduler
+import com.keyora.ime.updates.UpdateVerificationException
 import com.keyora.ime.updates.notificationsAllowed
 import com.keyora.ime.ui.KeyoraIcons
 import com.keyora.ime.ui.KeyoraKeyboardListener
 import com.keyora.ime.ui.KeyoraKeyboardView
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.ensureActive
@@ -332,6 +334,7 @@ class KeyoraSettingsActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        updateDownload?.cancel()
         updateProgress?.dismiss()
         vault.close()
         feedback.release()
@@ -2466,35 +2469,46 @@ class KeyoraSettingsActivity : AppCompatActivity() {
             .show()
         updateProgress = progress
         updateDownload = lifecycleScope.launch {
-            val result = withContext(Dispatchers.IO) {
-                var shown = -1
-                UpdateInstaller.download(this@KeyoraSettingsActivity, info) { percent ->
-                    ensureActive()
-                    if (percent != shown) {
-                        shown = percent
-                        runOnUiThread { progress.setMessage("$percent%") }
+            try {
+                val result = withContext(Dispatchers.IO) {
+                    var shown = -1
+                    UpdateInstaller.download(this@KeyoraSettingsActivity, info) { percent ->
+                        ensureActive()
+                        if (percent != shown) {
+                            shown = percent
+                            runOnUiThread { if (progress.isShowing) progress.setMessage("$percent%") }
+                        }
                     }
                 }
-            }
-            progress.dismiss()
-            if (isFinishing || isDestroyed) return@launch
-            result.onSuccess { apk ->
-                runCatching { UpdateInstaller.install(this@KeyoraSettingsActivity, apk) }
-                    .onFailure {
-                        AlertDialog.Builder(this@KeyoraSettingsActivity)
-                            .setTitle("Couldn't open the installer")
-                            .setMessage("Open the release page to download the update?")
-                            .setPositiveButton("Open release page") { _, _ -> openRelease(info.releaseUrl) }
-                            .setNegativeButton("Close", null)
-                            .show()
-                    }
-            }.onFailure {
-                AlertDialog.Builder(this@KeyoraSettingsActivity)
-                    .setTitle("Couldn't download the update")
-                    .setMessage("Check your connection and try again.")
-                    .setPositiveButton("Open release page") { _, _ -> openRelease(info.releaseUrl) }
-                    .setNegativeButton("Close", null)
-                    .show()
+                if (isFinishing || isDestroyed) return@launch
+                result.onSuccess { apk ->
+                    runCatching { UpdateInstaller.install(this@KeyoraSettingsActivity, apk) }
+                        .onFailure {
+                            AlertDialog.Builder(this@KeyoraSettingsActivity)
+                                .setTitle("Couldn't open the installer")
+                                .setMessage("Open the release page to download the update?")
+                                .setPositiveButton("Open release page") { _, _ -> openRelease(info.releaseUrl) }
+                                .setNegativeButton("Close", null)
+                                .show()
+                        }
+                }.onFailure { error ->
+                    val unverified = error is UpdateVerificationException
+                    AlertDialog.Builder(this@KeyoraSettingsActivity)
+                        .setTitle(if (unverified) "Couldn't verify the update" else "Couldn't download the update")
+                        .setMessage(
+                            if (unverified) "This download can't be installed over the current app. Open the release page to install it by hand."
+                            else "Check your connection and try again."
+                        )
+                        .setPositiveButton("Open release page") { _, _ -> openRelease(info.releaseUrl) }
+                        .setNegativeButton("Close", null)
+                        .show()
+                }
+            } catch (_: CancellationException) {
+                // Cancel is not a download failure; no dialog
+            } finally {
+                progress.dismiss()
+                if (updateProgress === progress) updateProgress = null
+                updateDownload = null
             }
         }
     }
