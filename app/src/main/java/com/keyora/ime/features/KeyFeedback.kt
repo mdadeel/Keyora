@@ -48,7 +48,7 @@ class KeyFeedback(private val context: Context, private val prefs: KeyoraPrefs) 
                     if (playWhenReady) play(KeyAction.CHAR)
                     playWhenReady = false
                 }
-                sound = context.assets.openFd("sounds/$wanted.wav").use { p.load(it, 1) }
+                sound = runCatching { context.assets.openFd("sounds/$wanted.wav").use { p.load(it, 1) } }.getOrDefault(0)
             }
     }
 
@@ -86,7 +86,7 @@ class KeyFeedback(private val context: Context, private val prefs: KeyoraPrefs) 
             3 -> 28L to 255
             else -> { view?.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP); return }
         }
-        vibrator.vibrate(VibrationEffect.createOneShot(ms, strength))
+        if (vibrator.hasVibrator()) vibrator.vibrate(VibrationEffect.createOneShot(ms, strength))
     }
 
     fun release() {

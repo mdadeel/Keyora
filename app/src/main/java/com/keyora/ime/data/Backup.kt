@@ -55,7 +55,8 @@ object Backup {
         val values = BackupPrefs.restorable(
             prefs.keys().asSequence().mapNotNull { key -> decode(prefs.optJSONObject(key))?.let { key to it } }.toMap()
         )
-        val words = root.optString("words")
+        // Restoring without this would wipe everything Keyora learned
+        val words = root.opt("words") as? String ?: throw IllegalArgumentException("Backup is missing learned words")
         val clips = root.optJSONArray("clips")?.let { a ->
             (0 until a.length()).mapNotNull { a.optJSONObject(it) }.map { it.optString("text") to it.optBoolean("pinned") }
         }

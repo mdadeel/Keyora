@@ -292,7 +292,7 @@ class KeyoraPrefs(private val context: Context) {
 
     /** 0 = the phone's own keyboard tap, 1..3 = light, medium, strong. */
     var hapticLevel: Int
-        get() = sp.getInt("haptic_level", KeyFeedback.levelFromMs(sp.getInt("haptic_ms", 0))).coerceIn(0, 3)
+        get() = sp.getInt("haptic_level", KeyFeedback.levelFromMs(sp.getInt("haptic_ms", 18))).coerceIn(0, 3)
         set(v) = sp.edit().putInt("haptic_level", v.coerceIn(0, 3)).apply()
 
     /** Hours to keep unpinned clipboard items; 0 = never auto-delete. */
@@ -477,7 +477,7 @@ class KeyoraPrefs(private val context: Context) {
         set(v) = sp.edit().putString("smartbar_pinned", cleanSmartbar(v).joinToString(",")).apply()
 
     fun resetLayoutDefaults() {
-        sp.edit()
+        val edit = sp.edit()
             .putFloat("key_height_dp", DEFAULT_KEY_HEIGHT_DP)
             .putFloat("bottom_lift_dp", 0f)
             .putFloat("key_font_scale", 1.0f)
@@ -487,8 +487,10 @@ class KeyoraPrefs(private val context: Context) {
             .putBoolean("split_wide", true)
             .putBoolean("key_popup", true)
             .putBoolean("theme_charms", true)
+            .putString("bangla_layout", "probhat")
             .putInt("hold_delay", 1)
-            .apply()
+        sp.all.keys.filter { it.startsWith("layout_") }.forEach { edit.remove(it) }
+        edit.remove("smartbar_pinned").apply()
     }
 
     fun effectiveFontScale(context: Context): Float {

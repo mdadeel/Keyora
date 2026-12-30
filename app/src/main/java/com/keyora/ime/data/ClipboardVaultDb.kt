@@ -4,6 +4,7 @@ import android.content.ContentValues
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
+import android.net.Uri
 
 data class ClipItem(
     val id: Long,
@@ -50,14 +51,29 @@ class ClipboardVaultDb(context: Context) : SQLiteOpenHelper(context, "keyora_vau
         }
     }
 
-    /** Saves copied text; returns null when it is blank or looks sensitive. */
+    /** Saves copied text; returns null when it is blank, too large for SQLite's CursorWindow, or looks sensitive. */
     fun save(raw: String, skipOtp: Boolean): ClipItem? {
         val text = raw.trim()
-        if (text.isEmpty() || (skipOtp && looksSensitive(text))) return null
+        if (!canSave(text, skipOtp)) return null
         return upsert(text, detectType(text), null, null)
     }
 
     fun saveImage(file: String, mime: String): ClipItem? = upsert("image:$file", "image", file, mime)
+
+    /** Imports and saves a copied image under one lock, so orphan cleanup can't delete a file awaiting its row. */
+    fun saveImageFrom(uri: Uri, mimeHint: String?): ClipItem? = synchronized(imageLock) {
+        val imported = images.import(uri, mimeHint) ?: return null
+        images.thumbnail(imported.file.name)
+        saveImage(imported.file.name, imported.mime)
+    }
+
+    /** Removes copied image files left behind by a crash before their database row was written. */
+    fun deleteOrphanImages() {
+        synchronized(imageLock) {
+            val referenced = query("WHERE file IS NOT NULL", emptyArray()).mapNotNull { it.file }.toSet()
+            images.deleteOrphans(referenced)
+        }
+    }
 
     /** Copying something again moves it to the top but keeps its pin. */
     private fun upsert(text: String, type: String, file: String?, mime: String?): ClipItem? {
@@ -69,7 +85,17 @@ class ClipboardVaultDb(context: Context) : SQLiteOpenHelper(context, "keyora_vau
             put("mime", mime)
         }
         val db = writableDatabase
-        if (db.update("clips", values, "text = ?", arrayOf(text)) == 0) db.insert("clips", null, values)
+        db.beginTransaction()
+        try {
+            if (db.update("clips", values, "text = ?", arrayOf(text)) == 0) {
+                // Ignore a concurrent insert of the same text; the follow-up update applies our values
+                db.insertWithOnConflict("clips", null, values, SQLiteDatabase.CONFLICT_IGNORE)
+                db.update("clips", values, "text = ?", arrayOf(text))
+            }
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
         return query("WHERE text = ?", arrayOf(text)).firstOrNull()
     }
 
@@ -139,14 +165,17 @@ class ClipboardVaultDb(context: Context) : SQLiteOpenHelper(context, "keyora_vau
     }
 
     private fun detectType(text: String): String = when {
-        Regex("^https?://", RegexOption.IGNORE_CASE).containsMatchIn(text) -> "link"
-        Regex("[{};=<>]|\\bgit |\\bnpm |\\bSELECT ", RegexOption.IGNORE_CASE).containsMatchIn(text) -> "code"
+        URL_REGEX.containsMatchIn(text) -> "link"
+        CODE_REGEX.containsMatchIn(text) -> "code"
         else -> "text"
     }
 
-    private fun looksSensitive(text: String): Boolean = isSensitive(text)
-
     companion object {
+        /** Serializes image imports with orphan cleanup across vault instances. */
+        private val imageLock = Any()
+        private val URL_REGEX = Regex("^https?://", RegexOption.IGNORE_CASE)
+        private val CODE_REGEX = Regex("[{};=<>]|\\bgit |\\bnpm |\\bSELECT ", RegexOption.IGNORE_CASE)
+        private val DIGITS_REGEX = Regex("^\\d{4,8}$")
         private val OTP_REGEX = Regex("""(?i)\b(?:code|otp|pin|passcode|verification)\s*[:#-]?\s*(\d{4,8})\b""")
         private val SECRET_REGEX = Regex(
             """(?i)password|\botp\b|secret|-----BEGIN [A-Z ]*PRIVATE KEY-----|""" +
@@ -158,8 +187,14 @@ class ClipboardVaultDb(context: Context) : SQLiteOpenHelper(context, "keyora_vau
 
         fun isOtpCode(text: String): Boolean {
             val trimmed = text.trim()
-            return OTP_REGEX.containsMatchIn(trimmed) || Regex("^\\d{4,8}$").matches(trimmed)
+            return OTP_REGEX.containsMatchIn(trimmed) || DIGITS_REGEX.matches(trimmed)
         }
+
+        /** Keeps rows well under Android SQLite's 2 MB CursorWindow limit. */
+        const val MAX_CLIP_CHARS = 100_000
+
+        internal fun canSave(trimmed: String, skipOtp: Boolean): Boolean =
+            trimmed.isNotEmpty() && trimmed.length <= MAX_CLIP_CHARS && !(skipOtp && isSensitive(trimmed))
 
         internal fun isSensitive(text: String): Boolean =
             isOtpCode(text) || SECRET_REGEX.containsMatchIn(text)

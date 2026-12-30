@@ -1655,6 +1655,8 @@ class KeyoraSettingsActivity : AppCompatActivity() {
             .setNegativeButton("Cancel", null)
             .setPositiveButton("Remove") { _, _ ->
                 prefs.languages = prefs.languages - code
+                // If the active language was removed, persist the fallback the getter picked
+                prefs.language = prefs.language
                 UserModel.applyPacks(this, prefs.banglish)
                 language?.let { WordLists.remove(this, it) }
                 redrawLanguages()
@@ -1694,6 +1696,7 @@ class KeyoraSettingsActivity : AppCompatActivity() {
                 .setSingleChoiceItems(options.map(::layoutName).toTypedArray(), options.indexOf(prefs.banglaLayout)) { d, i ->
                     prefs.banglaLayout = options[i]
                     d.dismiss()
+                    redrawLanguages()
                 }
                 .show()
             return
@@ -1705,6 +1708,7 @@ class KeyoraSettingsActivity : AppCompatActivity() {
             .setSingleChoiceItems(options.map(::layoutName).toTypedArray(), options.indexOf(prefs.layoutOf(language))) { d, i ->
                 prefs.setLayout(language, options[i])
                 d.dismiss()
+                redrawLanguages()
             }
             .show()
     }
@@ -2392,7 +2396,7 @@ class KeyoraSettingsActivity : AppCompatActivity() {
                     prefs.keySound = false
                     prefs.resetLayoutDefaults()
                     prefs.hapticEnabled = true
-                    prefs.hapticLevel = 0
+                    prefs.hapticLevel = 2
                     prefs.keySoundName = "soft"
                     prefs.keySoundVolume = 50
                     prefs.wordSuggestions = true
@@ -2400,8 +2404,16 @@ class KeyoraSettingsActivity : AppCompatActivity() {
                     prefs.inlineCalc = true
                     prefs.clipOnStrip = true
                     prefs.clipRetentionHours = 0
-                    UserModel.applyPacks(this, true)
+                    prefs.oneHand = 0
+                    prefs.banglaLayout = "probhat"
+                    prefs.skinTone = 0
+                    prefs.skipOtp = true
+                    prefs.incognito = false
+                    prefs.bgPhoto = false
+                    runCatching { java.io.File(filesDir, KeyoraPrefs.PHOTO_FILE).delete() }
+                    UserModel.applyPacks(this, prefs.banglish)
                     Toast.makeText(this, "Preferences reset", Toast.LENGTH_SHORT).show()
+                    renderRoute()
                 }
                 .show()
         }.apply {

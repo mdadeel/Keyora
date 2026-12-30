@@ -358,6 +358,29 @@ class FeaturesTest {
         assertEquals(42, UpdateInstaller.resultOrCancel { 42 }.getOrThrow())
     }
 
+    @Test fun selectionUpdatesKeepUndoOnlyWhileCursorSitsAfterOurEdit() {
+        assertTrue(KeyoraImeService.keepsOwnCommit("hello teh the ", "the "))
+        assertTrue(KeyoraImeService.keepsOwnCommit("hello word ", "word "))
+        assertFalse(KeyoraImeService.keepsOwnCommit("hello the world", "the "))
+        assertFalse(KeyoraImeService.keepsOwnCommit("hello the", "the "))
+    }
+
+    @Test fun clipboardVaultRejectsOversizedAndSensitiveText() {
+        assertTrue(ClipboardVaultDb.canSave("hello", skipOtp = true))
+        assertFalse(ClipboardVaultDb.canSave("", skipOtp = false))
+        assertFalse(ClipboardVaultDb.canSave("123456", skipOtp = true))
+        assertTrue(ClipboardVaultDb.canSave("123456", skipOtp = false))
+        assertTrue(ClipboardVaultDb.canSave("a".repeat(ClipboardVaultDb.MAX_CLIP_CHARS), skipOtp = true))
+        assertFalse(ClipboardVaultDb.canSave("a".repeat(ClipboardVaultDb.MAX_CLIP_CHARS + 1), skipOtp = false))
+    }
+
+    @Test fun hapticDefaultLevelMapping() {
+        assertEquals(0, KeyFeedback.levelFromMs(0))
+        assertEquals(1, KeyFeedback.levelFromMs(10))
+        assertEquals(2, KeyFeedback.levelFromMs(18))
+        assertEquals(3, KeyFeedback.levelFromMs(28))
+    }
+
     @Test fun avroSuggestionsAcceptPrecomputedBest() {
         val bangla = Dictionary(File("src/main/assets/bangla.txt").bufferedReader())
         val model = UserModel(null)

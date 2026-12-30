@@ -52,6 +52,7 @@ import com.keyora.ime.ui.KeyoraDrawerOverlay
 import com.keyora.ime.ui.KeyoraKeyboardListener
 import com.keyora.ime.ui.KeyoraKeyboardView
 import com.keyora.ime.ui.Strip
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -75,6 +76,7 @@ class KeyoraImeService : InputMethodService(), KeyoraKeyboardListener, DrawerAct
     private val feedback by lazy { KeyFeedback(this, prefs) }
     private var suggestJob: Job? = null
     private var noticeJob: Job? = null
+    private var searchJob: Job? = null
     /** The word list of the language in use; English while typing বাংলা. */
     private var dictionary: Dictionary? = null
     /** Word lists of the picked languages, by [wordsCode]. */
@@ -114,7 +116,6 @@ class KeyoraImeService : InputMethodService(), KeyoraKeyboardListener, DrawerAct
     /** What tapping the notice does besides closing it. */
     private var noticeTap: (() -> Unit)? = null
     private var search: Search? = null
-    private var searchJob: Job? = null
 
     private class Search(val type: DrawerType) {
         var query = ""
@@ -154,6 +155,7 @@ class KeyoraImeService : InputMethodService(), KeyoraKeyboardListener, DrawerAct
             nextWords = withContext(Dispatchers.IO) { assets.open("next.txt").bufferedReader().useLines(WordSuggestions::readNext) }
             emoji = withContext(Dispatchers.IO) { EmojiData(this@KeyoraImeService) }
         }
+        scope.launch(Dispatchers.IO) { runCatching { vault.deleteOrphanImages() } }
     }
 
     /** The word list [language] types with: English, Banglish and বাংলা are mixed all the time, so they share one. */
@@ -570,8 +572,8 @@ class KeyoraImeService : InputMethodService(), KeyoraKeyboardListener, DrawerAct
         clipboard.removePrimaryClipChangedListener(clipListener)
         scope.cancel()
         // The save started in onFinishInput may have just been cancelled; this does nothing when it finished
-        model?.save()
-        vault.close()
+        model?.let { m -> CoroutineScope(Dispatchers.IO).launch { runCatching { m.save() } } }
+        runCatching { vault.close() }
         feedback.release()
         super.onDestroy()
     }
@@ -594,11 +596,19 @@ class KeyoraImeService : InputMethodService(), KeyoraKeyboardListener, DrawerAct
                 updateAvroSpan(newSelStart, newSelEnd, candidatesStart, candidatesEnd)
             }
         } else {
-            glided = null
-            lastFix = null
+            val collapsed = newSelStart == newSelEnd
+            if (collapsed && (glided != null || lastFix != null)) {
+                // Our own commit/delete callbacks arrive with the cursor right at the end of what we inserted
+                val beforeCursor = before(300)
+                glided = glided?.takeIf { keepsOwnCommit(beforeCursor, it.word + " ") }
+                lastFix = lastFix?.takeIf { keepsOwnCommit(beforeCursor, it.inserted + it.separator) }
+            } else {
+                glided = null
+                lastFix = null
+            }
             rawToken?.let { token ->
                 // A tap or selection elsewhere ends the URL/email token
-                if (newSelStart != newSelEnd || !before(token.length + 64).endsWith(token)) rawToken = null
+                if (!collapsed || !before(token.length + 64).endsWith(token)) rawToken = null
             }
         }
         drawer?.refreshEditPad(newSelStart != newSelEnd)
@@ -662,7 +672,19 @@ class KeyoraImeService : InputMethodService(), KeyoraKeyboardListener, DrawerAct
 
     private fun before(n: Int = 64): String = currentInputConnection?.getTextBeforeCursor(n, 0)?.toString().orEmpty()
 
-    override fun hasSelection() = !currentInputConnection?.getSelectedText(0).isNullOrEmpty()
+    /** Runs a clipboard-vault query off the main thread; a closed or damaged database yields null instead of crashing. */
+    private suspend fun <T> withVault(block: () -> T): T? = withContext(Dispatchers.IO) {
+        try {
+            block()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w("Keyora", "Clipboard vault unavailable", e)
+            null
+        }
+    }
+
+    override fun hasSelection() = runCatching { !currentInputConnection?.getSelectedText(0).isNullOrEmpty() }.getOrDefault(false)
 
     override fun onCommitText(text: String) {
         search?.let {
@@ -687,7 +709,7 @@ class KeyoraImeService : InputMethodService(), KeyoraKeyboardListener, DrawerAct
             rawToken = null
             lastFix = null
             autoSpace = null
-            whileUpdatingAvro { onCommitTextPlain(text, learn = false) }
+            whileUpdatingAvro { onCommitTextPlain(text, raw = true, learn = false) }
             return
         }
         if (avroOn()) {
@@ -772,11 +794,8 @@ class KeyoraImeService : InputMethodService(), KeyoraKeyboardListener, DrawerAct
     }
 
     private fun learn(word: String) {
-        val flags = currentInputEditorInfo?.imeOptions ?: 0
         dictionary?.learn(word)
-        if (prefs.learnWords && !prefs.incognito && flags and EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING == 0) {
-            prefs.learnedWords = prefs.learnedWords + Letters.lower(word)
-        }
+        if (mayLearn()) prefs.learnedWords = prefs.learnedWords + Letters.lower(word)
     }
 
     override fun onBackspace() {
@@ -954,12 +973,32 @@ class KeyoraImeService : InputMethodService(), KeyoraKeyboardListener, DrawerAct
         finishAvro()
         val ic = currentInputConnection ?: return
         when (shortcut) {
-            "cut" -> ic.performContextMenuAction(android.R.id.cut)
-            "copy" -> ic.performContextMenuAction(android.R.id.copy)
+            "cut" -> { clearTypingState(); ic.performContextMenuAction(android.R.id.cut) }
+            "copy" -> {
+                clearTypingState()
+                // Never put a whole password box on the clipboard
+                if (hasSelection() || !smartField) {
+                    ic.performContextMenuAction(android.R.id.copy)
+                } else {
+                    val all = runCatching { ic.getExtractedText(ExtractedTextRequest(), 0)?.text?.toString() }.getOrNull()
+                    if (!all.isNullOrEmpty()) {
+                        runCatching { clipboard.setPrimaryClip(ClipData.newPlainText(null, all)) }
+                            .onSuccess { if (!prefs.clipOnStrip || prefs.incognito) showNotice("Copied all text") }
+                    } else {
+                        ic.performContextMenuAction(android.R.id.copy)
+                    }
+                }
+            }
             "paste" -> pasteLatest()
-            "undo" -> ic.performContextMenuAction(android.R.id.undo)
-            "selectall" -> ic.performContextMenuAction(android.R.id.selectAll)
-            "redo" -> ic.performContextMenuAction(android.R.id.redo)
+            "undo" -> {
+                clearTypingState()
+                if (!ic.performContextMenuAction(android.R.id.undo)) sendUndoKey(ic, redo = false)
+            }
+            "selectall" -> { clearTypingState(); ic.performContextMenuAction(android.R.id.selectAll) }
+            "redo" -> {
+                clearTypingState()
+                if (!ic.performContextMenuAction(android.R.id.redo)) sendUndoKey(ic, redo = true)
+            }
             "home" -> sendDownUpKeyEvents(android.view.KeyEvent.KEYCODE_MOVE_HOME)
             "end" -> sendDownUpKeyEvents(android.view.KeyEvent.KEYCODE_MOVE_END)
             "word_left" -> select { text, start, _ -> TextRules.wordLeft(text, start).let { it to it } }
@@ -969,6 +1008,20 @@ class KeyoraImeService : InputMethodService(), KeyoraKeyboardListener, DrawerAct
             "delete_line" -> deleteLine(ic)
         }
         refresh()
+    }
+
+    private fun clearTypingState() {
+        lastFix = null
+        autoSpace = null
+        glided = null
+        rawToken = null
+    }
+
+    private fun sendUndoKey(ic: InputConnection, redo: Boolean) {
+        val now = SystemClock.uptimeMillis()
+        val meta = android.view.KeyEvent.META_CTRL_ON or if (redo) android.view.KeyEvent.META_SHIFT_ON else 0
+        ic.sendKeyEvent(android.view.KeyEvent(now, now, android.view.KeyEvent.ACTION_DOWN, android.view.KeyEvent.KEYCODE_Z, 0, meta))
+        ic.sendKeyEvent(android.view.KeyEvent(now, now, android.view.KeyEvent.ACTION_UP, android.view.KeyEvent.KEYCODE_Z, 0, meta))
     }
 
     /** Moves the cursor or selection to what [pick] makes of the text and the selection in it; null leaves it. */
@@ -985,7 +1038,7 @@ class KeyoraImeService : InputMethodService(), KeyoraKeyboardListener, DrawerAct
 
     /** Deletes the text between the line breaks around the cursor; on an empty line, the break before it. */
     private fun deleteLine(ic: InputConnection) {
-        lastFix = null
+        clearTypingState()
         ic.beginBatchEdit()
         try {
             if (hasSelection()) ic.commitText("", 1)
@@ -1026,22 +1079,27 @@ class KeyoraImeService : InputMethodService(), KeyoraKeyboardListener, DrawerAct
             .firstOrNull { it.startsWith("image/") }
         scope.launch {
             val saved = withContext(Dispatchers.IO) {
-                if (uri != null) {
-                    val resolvedMime = runCatching { contentResolver.getType(uri) }.getOrNull()
-                    val mimeHint = resolvedMime?.takeIf { it.startsWith("image/") && it != "image/*" }
-                        ?: descImageMime
-                    val maybeImage = mimeHint?.startsWith("image/") == true ||
-                        (uri.scheme == "content" && text.isNullOrBlank())
-                    if (maybeImage) {
-                        vault.images.import(uri, mimeHint)?.let { imported ->
-                            vault.images.thumbnail(imported.file.name)
-                            vault.saveImage(imported.file.name, imported.mime)
+                try {
+                    if (uri != null) {
+                        val resolvedMime = runCatching { contentResolver.getType(uri) }.getOrNull()
+                        val mimeHint = resolvedMime?.takeIf { it.startsWith("image/") && it != "image/*" }
+                            ?: descImageMime
+                        val maybeImage = mimeHint?.startsWith("image/") == true ||
+                            (uri.scheme == "content" && text.isNullOrBlank())
+                        if (maybeImage) {
+                            vault.saveImageFrom(uri, mimeHint)
+                        } else {
+                            text?.let { vault.save(it, prefs.skipOtp) }
                         }
                     } else {
                         text?.let { vault.save(it, prefs.skipOtp) }
                     }
-                } else {
-                    text?.let { vault.save(it, prefs.skipOtp) }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    // A closed database or a provider failure must never crash the keyboard
+                    Log.w("Keyora", "Could not save copied clip", e)
+                    null
                 }
             }
             if (saved != null) {
@@ -1053,13 +1111,28 @@ class KeyoraImeService : InputMethodService(), KeyoraKeyboardListener, DrawerAct
     }
 
     private fun pasteLatest() {
-        val clip = clipboard.primaryClip?.takeIf { it.itemCount > 0 }
+        clearTypingState()
+        val clip = runCatching { clipboard.primaryClip }.getOrNull()?.takeIf { it.itemCount > 0 }
         val item = clip?.getItemAt(0)
-        if (item?.uri != null && item.text == null) {
+        if (item?.uri != null && item.text.isNullOrEmpty()) {
             // An image: paste our saved copy, which is the newest one unless saving was paused
-            val latest = clipOffer.pending?.item ?: vault.list(limit = 200).filter { it.isImage }.maxByOrNull { it.createdAt }
-            if (latest?.isImage == true) return onPasteClip(latest)
-            currentInputConnection?.performContextMenuAction(android.R.id.paste)
+            val pending = clipOffer.pending?.item
+            if (pending != null) {
+                if (pending.isImage) onPasteClip(pending)
+                else {
+                    currentInputConnection?.performContextMenuAction(android.R.id.paste)
+                    clipOffer.clear()
+                }
+                return
+            }
+            scope.launch {
+                val latest = withVault {
+                    vault.list(limit = 200).filter { it.isImage }.maxByOrNull { it.createdAt }
+                }
+                if (latest != null) onPasteClip(latest)
+                else currentInputConnection?.performContextMenuAction(android.R.id.paste)
+                clipOffer.clear()
+            }
         } else {
             item?.coerceToText(this)?.let { currentInputConnection?.commitText(it, 1) }
         }
@@ -1073,7 +1146,7 @@ class KeyoraImeService : InputMethodService(), KeyoraKeyboardListener, DrawerAct
     override fun onPasteClip(clip: ClipItem) {
         finishAvro()
         clipOffer.clear()
-        lastFix = null
+        clearTypingState()
         if (clip.isImage) pasteImage(clip) else currentInputConnection?.commitText(clip.text, 1)
         refresh()
     }
@@ -1081,20 +1154,25 @@ class KeyoraImeService : InputMethodService(), KeyoraKeyboardListener, DrawerAct
     private fun pasteImage(clip: ClipItem) {
         val name = clip.file ?: return
         val mime = clip.mime ?: return
+        val startIc = currentInputConnection ?: return
         val info = currentInputEditorInfo
         val accepted = info?.let { EditorInfoCompat.getContentMimeTypes(it) }.orEmpty()
-        fun takes(type: String) = accepted.any { ClipDescription.compareMimeTypes(type, it) }
+        fun takes(types: Array<out String>, type: String) = types.any { ClipDescription.compareMimeTypes(type, it) }
         scope.launch {
-            val convert = !takes(mime) && takes("image/png")
+            val convert = !takes(accepted, mime) && takes(accepted, "image/png")
             val file = withContext(Dispatchers.IO) {
                 if (convert) vault.images.asPng(name) else vault.images.file(name).takeIf { it.exists() }
             }
             if (file == null) return@launch showNotice("That photo is no longer available")
+            val nowInfo = currentInputEditorInfo
+            val ic = currentInputConnection
+            if (ic !== startIc || nowInfo == null) {
+                return@launch showNotice("The text box changed. Tap the photo again to paste it.")
+            }
             val uri = vault.images.shareUri(file)
             val type = if (convert) "image/png" else mime
-            val ic = currentInputConnection
-            val sent = takes(type) && ic != null && info != null && InputConnectionCompat.commitContent(
-                ic, info,
+            val sent = takes(EditorInfoCompat.getContentMimeTypes(nowInfo), type) && InputConnectionCompat.commitContent(
+                ic, nowInfo,
                 InputContentInfoCompat(uri, ClipDescription("Photo", arrayOf(type)), null),
                 InputConnectionCompat.INPUT_CONTENT_GRANT_READ_URI_PERMISSION,
                 null
@@ -1204,20 +1282,20 @@ class KeyoraImeService : InputMethodService(), KeyoraKeyboardListener, DrawerAct
         searchJob?.cancel()
         if (s.type == DrawerType.EMOJI) {
             s.emoji = emoji?.search(s.query, 12).orEmpty().map { it.withTone(prefs.skinTone) }
-        } else if (s.query.isBlank()) {
-            s.clips = emptyList()
+            refresh()
         } else {
-            // The vault can hold thousands of clips, so it is searched off the main thread, like in VaultPanel.
-            // The strip shows the new query at once; results that arrive after another key press are dropped
             val query = s.query
+            s.clips = emptyList()
+            refresh()
+            if (query.isBlank()) return
             searchJob = scope.launch {
-                val found = withContext(Dispatchers.IO) { vault.list(query, limit = 6) }
-                if (search !== s || s.query != query) return@launch
-                s.clips = found
-                refresh()
+                val found = withVault { vault.list(query, limit = 6) }.orEmpty()
+                if (search === s && s.query == query) {
+                    s.clips = found
+                    refresh()
+                }
             }
         }
-        refresh()
     }
 
     override fun onSearchResult(index: Int) {
@@ -1260,7 +1338,9 @@ class KeyoraImeService : InputMethodService(), KeyoraKeyboardListener, DrawerAct
     }
 
     /** Copied like any other text, so it also lands in Keyora's clipboard. */
-    override fun onCopyText(text: String) = clipboard.setPrimaryClip(ClipData.newPlainText("Rewrite", text))
+    override fun onCopyText(text: String) {
+        runCatching { clipboard.setPrimaryClip(ClipData.newPlainText("Rewrite", text)) }
+    }
 
     // ===== Panels =====
 
@@ -1426,7 +1506,7 @@ class KeyoraImeService : InputMethodService(), KeyoraKeyboardListener, DrawerAct
         val hours = prefs.clipRetentionHours
         if (hours <= 0) return
         val cutoff = System.currentTimeMillis() - hours * 3_600_000L
-        scope.launch(Dispatchers.IO) { vault.pruneOlderThan(cutoff) }
+        scope.launch { withVault { vault.pruneOlderThan(cutoff) } }
     }
 
     override fun onHaptic() = feedback.buzz(keyboardView)
@@ -1445,6 +1525,9 @@ class KeyoraImeService : InputMethodService(), KeyoraKeyboardListener, DrawerAct
             InputType.TYPE_TEXT_VARIATION_PASSWORD, InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD,
             InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD, InputType.TYPE_TEXT_VARIATION_URI
         )
+
+        /** True while the cursor still sits right after the text we just inserted. */
+        fun keepsOwnCommit(beforeCursor: String, expected: String): Boolean = beforeCursor.endsWith(expected)
 
         /** Google Contacts marks its name boxes as names but not as text. Only names: a password box can make the same slip. */
         fun takesWords(inputType: Int): Boolean {
