@@ -178,7 +178,9 @@ class UserModel(private val file: File?) {
         val p = Letters.lower(previous)
         val mine = pairs[p].orEmpty()
         val pack = packPairs[p].orEmpty()
-        return (mine.keys.filter(::isKnown) + pack.keys).distinct()
+        val knownPackWords = packWords
+        fun known(word: String) = (words[word] ?: 0) >= KNOWN_AFTER || word in knownPackWords
+        return (mine.keys.filter(::known) + pack.keys).distinct()
             .sortedByDescending { (mine[it] ?: 0) * OWN_WEIGHT + (pack[it] ?: 0) }.take(max).map(::written)
     }
 
@@ -221,6 +223,8 @@ class UserModel(private val file: File?) {
 
     /** Words the user has typed, most used first. */
     @Synchronized fun learned(): List<Pair<String, Int>> = words.entries.sortedByDescending { it.value }.map { written(it.key) to it.value }
+
+    @Synchronized fun learnedCount(): Int = words.size
 
     /** How many "this word, then that word" habits are remembered. */
     @Synchronized fun pairCount(): Int = pairs.values.sumOf { it.size }

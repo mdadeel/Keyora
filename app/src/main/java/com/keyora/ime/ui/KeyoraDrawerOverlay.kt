@@ -169,12 +169,11 @@ class KeyoraDrawerOverlay(
     fun dropBar(cancelled: Boolean) { tools?.endDrag(cancelled) }
 
     /** Cut and Copy answer only while something is selected. */
-    fun refreshEditPad() {
+    fun refreshEditPad(hasSelection: Boolean = actions.hasSelection()) {
         if (currentDrawer != DrawerType.EDIT_PAD) return
-        val on = actions.hasSelection()
         needSelection.forEach {
-            it.isEnabled = on
-            it.alpha = if (on) 1f else 0.38f
+            it.isEnabled = hasSelection
+            it.alpha = if (hasSelection) 1f else 0.38f
         }
     }
 

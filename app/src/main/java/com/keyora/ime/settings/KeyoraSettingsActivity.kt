@@ -69,7 +69,9 @@ import com.keyora.ime.ui.KeyoraKeyboardView
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.math.max
@@ -105,38 +107,60 @@ class KeyoraSettingsActivity : AppCompatActivity() {
 
     private val saveBackup = registerForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         uri ?: return@registerForActivityResult
-        runCatching { contentResolver.openOutputStream(uri)?.use { it.write(Backup.export(this, backupClips).toByteArray()) } }
-            .onSuccess { Toast.makeText(this, "Backup saved", Toast.LENGTH_SHORT).show() }
-            .onFailure { Toast.makeText(this, "Couldn't save the backup", Toast.LENGTH_LONG).show() }
+        val withClips = backupClips
+        lifecycleScope.launch {
+            val ok = withContext(Dispatchers.IO) {
+                runCatching {
+                    contentResolver.openOutputStream(uri)?.use { it.write(Backup.export(applicationContext, withClips).toByteArray()) }
+                }.isSuccess
+            }
+            if (ok) Toast.makeText(this@KeyoraSettingsActivity, "Backup saved", Toast.LENGTH_SHORT).show()
+            else Toast.makeText(this@KeyoraSettingsActivity, "Couldn't save the backup", Toast.LENGTH_LONG).show()
+        }
     }
 
     private val exportWords = registerForActivityResult(ActivityResultContracts.CreateDocument("text/tab-separated-values")) { uri ->
         uri ?: return@registerForActivityResult
-        runCatching { contentResolver.openOutputStream(uri)?.use { it.write(UserModel.shared(this).export().toByteArray(Charsets.UTF_8)) } }
-            .onSuccess { Toast.makeText(this, "Words exported", Toast.LENGTH_SHORT).show() }
-            .onFailure { Toast.makeText(this, "Couldn't export words", Toast.LENGTH_LONG).show() }
+        lifecycleScope.launch {
+            val ok = withContext(Dispatchers.IO) {
+                runCatching {
+                    contentResolver.openOutputStream(uri)?.use { it.write(UserModel.shared(applicationContext).export().toByteArray(Charsets.UTF_8)) }
+                }.isSuccess
+            }
+            if (ok) Toast.makeText(this@KeyoraSettingsActivity, "Words exported", Toast.LENGTH_SHORT).show()
+            else Toast.makeText(this@KeyoraSettingsActivity, "Couldn't export words", Toast.LENGTH_LONG).show()
+        }
     }
 
     private val importWords = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         uri ?: return@registerForActivityResult
-        runCatching {
-            val text = contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
-                ?: error("Couldn't open that file")
-            UserModel.shared(this).mergeImport(text)
-        }.onSuccess { count ->
-            val msg = if (count > 0) "Imported $count word${if (count == 1) "" else "s"}" else "No valid words found in that file"
-            Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
-            if (currentRoute == SettingsRoute.WORDS) renderRoute()
-        }.onFailure {
-            Toast.makeText(this, it.message ?: "Couldn't read that file", Toast.LENGTH_LONG).show()
+        lifecycleScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                runCatching {
+                    val text = contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
+                        ?: error("Couldn't open that file")
+                    UserModel.shared(applicationContext).mergeImport(text)
+                }
+            }
+            result.onSuccess { count ->
+                val msg = if (count > 0) "Imported $count word${if (count == 1) "" else "s"}" else "No valid words found in that file"
+                Toast.makeText(this@KeyoraSettingsActivity, msg, Toast.LENGTH_SHORT).show()
+                if (currentRoute == SettingsRoute.WORDS) renderRoute()
+            }.onFailure {
+                Toast.makeText(this@KeyoraSettingsActivity, it.message ?: "Couldn't read that file", Toast.LENGTH_LONG).show()
+            }
         }
     }
 
     private val pickPhoto = registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         uri ?: return@registerForActivityResult
-        runCatching { savePhoto(uri) }
-            .onSuccess { prefs.bgPhoto = true; renderRoute() }
-            .onFailure { Toast.makeText(this, "Couldn't use that picture", Toast.LENGTH_LONG).show() }
+        lifecycleScope.launch {
+            val result = withContext(Dispatchers.IO) { runCatching { savePhoto(uri) } }
+            result.onSuccess {
+                prefs.bgPhoto = true
+                renderRoute()
+            }.onFailure { Toast.makeText(this@KeyoraSettingsActivity, "Couldn't use that picture", Toast.LENGTH_LONG).show() }
+        }
     }
 
     /** Saves the picked picture at most 1600 px on its long side, so the keyboard decodes it fast. */
@@ -156,15 +180,24 @@ class KeyoraSettingsActivity : AppCompatActivity() {
 
     private val openBackup = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         uri ?: return@registerForActivityResult
-        runCatching { Backup.restore(this, contentResolver.openInputStream(uri)!!.bufferedReader().use { it.readText() }) }
-            .onSuccess {
-                if (prefs.bgPhoto && !java.io.File(filesDir, KeyoraPrefs.PHOTO_FILE).exists()) prefs.bgPhoto = false
-                UserModel.applyPacks(this, prefs.banglish)
-                syncUpdateAlerts()
-                Toast.makeText(this, "Restored", Toast.LENGTH_SHORT).show()
-                recreate()
+        lifecycleScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                runCatching {
+                    val text = contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
+                        ?: error("Couldn't open that file")
+                    Backup.restore(applicationContext, text)
+                    UserModel.applyPacks(applicationContext, KeyoraPrefs(applicationContext).banglish)
+                }
             }
-            .onFailure { Toast.makeText(this, it.message ?: "Couldn't read that file", Toast.LENGTH_LONG).show() }
+            result.onSuccess {
+                if (prefs.bgPhoto && !java.io.File(filesDir, KeyoraPrefs.PHOTO_FILE).exists()) prefs.bgPhoto = false
+                syncUpdateAlerts()
+                Toast.makeText(this@KeyoraSettingsActivity, "Restored", Toast.LENGTH_SHORT).show()
+                recreate()
+            }.onFailure {
+                Toast.makeText(this@KeyoraSettingsActivity, it.message ?: "Couldn't read that file", Toast.LENGTH_LONG).show()
+            }
+        }
     }
 
     private val requestNotifications = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -197,6 +230,8 @@ class KeyoraSettingsActivity : AppCompatActivity() {
         private const val STATE_UPDATE_NOTES = "keyora_update_notes"
         private const val STATE_UPDATE_RELEASE_URL = "keyora_update_release_url"
         private const val STATE_UPDATE_APK_URL = "keyora_update_apk_url"
+        private const val STATE_ROUTE = "keyora_settings_route"
+        private const val STATE_BACKSTACK = "keyora_settings_backstack"
 
         fun createIntent(context: Context, route: String? = null): Intent =
             Intent(context, KeyoraSettingsActivity::class.java).apply {
@@ -213,6 +248,8 @@ class KeyoraSettingsActivity : AppCompatActivity() {
 
     private val backStack = ArrayDeque<SettingsRoute>()
     private var currentRoute: SettingsRoute = SettingsRoute.HOME
+    /** Increments whenever the page is rebuilt, so slow background queries from an old page are dropped. */
+    private var routeGeneration = 0
 
     private var isDark = false
     private var bg = 0
@@ -283,11 +320,17 @@ class KeyoraSettingsActivity : AppCompatActivity() {
             }
         })
 
-        val initialRoute = SettingsRoute.fromKey(intent?.getStringExtra(EXTRA_ROUTE))
-        if (initialRoute != SettingsRoute.HOME) {
-            backStack.addLast(SettingsRoute.HOME)
+        val savedRoute = savedInstanceState?.getString(STATE_ROUTE)?.let { SettingsRoute.fromKey(it) }
+        if (savedRoute != null) {
+            currentRoute = savedRoute
+            savedInstanceState.getStringArrayList(STATE_BACKSTACK).orEmpty().forEach { backStack.addLast(SettingsRoute.fromKey(it)) }
+        } else {
+            val initialRoute = SettingsRoute.fromKey(intent?.getStringExtra(EXTRA_ROUTE))
+            if (initialRoute != SettingsRoute.HOME) {
+                backStack.addLast(SettingsRoute.HOME)
+            }
+            currentRoute = initialRoute
         }
-        currentRoute = initialRoute
         renderRoute()
         maybeHandleUpdateIntent()
     }
@@ -308,6 +351,8 @@ class KeyoraSettingsActivity : AppCompatActivity() {
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
+        outState.putString(STATE_ROUTE, currentRoute.key)
+        outState.putStringArrayList(STATE_BACKSTACK, ArrayList(backStack.map { it.key }))
         pendingUpdate?.let { info ->
             outState.putString(STATE_UPDATE_TAG, info.tag)
             outState.putString(STATE_UPDATE_VERSION, info.version)
@@ -336,7 +381,6 @@ class KeyoraSettingsActivity : AppCompatActivity() {
     override fun onDestroy() {
         updateDownload?.cancel()
         updateProgress?.dismiss()
-        vault.close()
         feedback.release()
         super.onDestroy()
     }
@@ -371,6 +415,7 @@ class KeyoraSettingsActivity : AppCompatActivity() {
     }
 
     private fun renderRoute() {
+        routeGeneration++
         hostContainer.removeAllViews()
         val page = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -762,7 +807,7 @@ class KeyoraSettingsActivity : AppCompatActivity() {
         val versionCode = currentVersionCode()
         val lastSeen = prefs.lastSeenVersionCode
         val clips = vault.count()
-        val learnedCount = UserModel.shared(this).learned().size
+        val learnedCount = UserModel.shared(this).learnedCount()
 
         if (!(enabled && selected)) {
             showingSetup = true
@@ -1668,7 +1713,7 @@ class KeyoraSettingsActivity : AppCompatActivity() {
 
     private fun buildWordsRoute(root: LinearLayout) {
         val model = UserModel.shared(this)
-        val learned = model.learned()
+        var learned = model.learned()
         root.addView(card(14, 12).apply {
             addView(sectionLabel("Learning"))
             addView(makeToggleRow("Learn new words", "Off: words already learned stay, nothing new is added", prefs.learnWords) { prefs.learnWords = it })
@@ -1694,7 +1739,7 @@ class KeyoraSettingsActivity : AppCompatActivity() {
             fun populate() {
                 list.removeAllViews()
                 val q = search.text.toString().trim().lowercase()
-                val matches = model.learned().filter { q.isEmpty() || q in it.first.lowercase() }
+                val matches = learned.filter { q.isEmpty() || q in it.first.lowercase() }
                 matches.take(WORDS_SHOWN).forEachIndexed { i, (word, count) ->
                     if (i > 0) list.addView(fullDivider())
                     list.addView(LinearLayout(context).apply {
@@ -1716,6 +1761,7 @@ class KeyoraSettingsActivity : AppCompatActivity() {
                                 model.forget(word)
                                 model.save()
                                 prefs.learnedWords = prefs.learnedWords - word.lowercase()
+                                learned = model.learned()
                                 populate()
                             }
                         }, LinearLayout.LayoutParams(dp(44), dp(44)))
@@ -1916,6 +1962,7 @@ class KeyoraSettingsActivity : AppCompatActivity() {
     // ===== Route 5: CLIPBOARD VAULT =====
 
     private fun buildVaultRoute(root: LinearLayout) {
+        val generation = routeGeneration
         root.addView(card().apply {
             addView(sectionLabel("Privacy"))
             addView(makeToggleRow(
@@ -1944,11 +1991,15 @@ class KeyoraSettingsActivity : AppCompatActivity() {
                     .setTitle("Auto-clear unpinned clips")
                     .setSingleChoiceItems(labels, options.indexOf(prefs.clipRetentionHours).coerceAtLeast(0)) { d, i ->
                         prefs.clipRetentionHours = options[i]
-                        if (options[i] > 0) {
-                            vault.pruneOlderThan(System.currentTimeMillis() - options[i] * 3_600_000L)
-                        }
+                        val hours = options[i]
                         d.dismiss()
-                        renderRoute()
+                        lifecycleScope.launch {
+                            if (hours > 0) {
+                                val cutoff = System.currentTimeMillis() - hours * 3_600_000L
+                                withContext(Dispatchers.IO) { vault.pruneOlderThan(cutoff) }
+                            }
+                            renderRoute()
+                        }
                     }
                     .show()
             })
@@ -1956,7 +2007,7 @@ class KeyoraSettingsActivity : AppCompatActivity() {
 
         val clipsCard = card()
         val listHost = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        val countLabel = sectionLabel("Saved clips (${vault.count()})")
+        val countLabel = sectionLabel("Saved clips")
 
         val headerRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -1971,16 +2022,21 @@ class KeyoraSettingsActivity : AppCompatActivity() {
                 setTextColor(danger)
                 setPadding(dp(8), dp(4), dp(4), dp(8))
                 setOnClickListener {
-                    if (vault.count() == 0) return@setOnClickListener
-                    AlertDialog.Builder(this@KeyoraSettingsActivity)
-                        .setTitle("Clear clipboard?")
-                        .setMessage("This permanently deletes every saved clip and photo, including pinned ones.")
-                        .setNegativeButton("Cancel", null)
-                        .setPositiveButton("Clear all") { _, _ ->
-                            vault.clearAll()
-                            renderRoute()
-                        }
-                        .show()
+                    lifecycleScope.launch {
+                        val count = withContext(Dispatchers.IO) { vault.count() }
+                        if (count == 0) return@launch
+                        AlertDialog.Builder(this@KeyoraSettingsActivity)
+                            .setTitle("Clear clipboard?")
+                            .setMessage("This permanently deletes every saved clip and photo, including pinned ones.")
+                            .setNegativeButton("Cancel", null)
+                            .setPositiveButton("Clear all") { _, _ ->
+                                lifecycleScope.launch {
+                                    withContext(Dispatchers.IO) { vault.clearAll() }
+                                    renderRoute()
+                                }
+                            }
+                            .show()
+                    }
                 }
             }
             addView(clearBtn)
@@ -1988,78 +2044,91 @@ class KeyoraSettingsActivity : AppCompatActivity() {
         clipsCard.addView(headerRow)
 
         val searchBox = makeInput("Search saved clips…", "")
-        fun populate(query: String) {
-            listHost.removeAllViews()
-            val items = vault.list(query = query, limit = 100)
-            countLabel.text = "Saved clips (${vault.count()})"
-            if (items.isEmpty()) {
-                listHost.addView(TextView(this).apply {
-                    text = if (query.isBlank()) "No saved clips yet.\nCopy text or a photo anywhere and it stays here until you delete it."
-                    else "No clips match \"$query\"."
-                    textSize = 13f
-                    gravity = Gravity.CENTER
-                    setTextColor(textMuted)
-                    setPadding(dp(12), dp(22), dp(12), dp(18))
-                })
-                return
-            }
-            items.forEachIndexed { idx, clip ->
-                if (idx > 0) listHost.addView(fullDivider())
-                val row = LinearLayout(this).apply {
-                    orientation = LinearLayout.HORIZONTAL
-                    gravity = Gravity.CENTER_VERTICAL
-                    setPadding(dp(2), dp(10), dp(2), dp(10))
+        val owner = this
+        var populateJob: Job? = null
+        fun populate(query: String, debounceMs: Long = 0) {
+            populateJob?.cancel()
+            populateJob = lifecycleScope.launch {
+                if (debounceMs > 0) delay(debounceMs)
+                val (items, total) = withContext(Dispatchers.IO) {
+                    vault.list(query = query, limit = 100) to vault.count()
                 }
-                clip.file?.let { name ->
-                    row.addView(ImageView(this).apply {
-                        scaleType = ImageView.ScaleType.CENTER_CROP
-                        background = rounded(secondaryBg, 10f)
-                        clipToOutline = true
-                        layoutParams = LinearLayout.LayoutParams(dp(56), dp(56)).apply { rightMargin = dp(12) }
-                        lifecycleScope.launch {
-                            withContext(Dispatchers.IO) { vault.images.thumbnail(name) }?.let(::setImageBitmap)
+                if (!isActive || generation != routeGeneration) return@launch
+                listHost.removeAllViews()
+                countLabel.text = "Saved clips ($total)"
+                if (items.isEmpty()) {
+                    listHost.addView(TextView(owner).apply {
+                        text = if (query.isBlank()) "No saved clips yet.\nCopy text or a photo anywhere and it stays here until you delete it."
+                        else "No clips match \"$query\"."
+                        textSize = 13f
+                        gravity = Gravity.CENTER
+                        setTextColor(textMuted)
+                        setPadding(dp(12), dp(22), dp(12), dp(18))
+                    })
+                    return@launch
+                }
+                items.forEachIndexed { idx, clip ->
+                    if (idx > 0) listHost.addView(fullDivider())
+                    val row = LinearLayout(owner).apply {
+                        orientation = LinearLayout.HORIZONTAL
+                        gravity = Gravity.CENTER_VERTICAL
+                        setPadding(dp(2), dp(10), dp(2), dp(10))
+                    }
+                    clip.file?.let { name ->
+                        row.addView(ImageView(owner).apply {
+                            scaleType = ImageView.ScaleType.CENTER_CROP
+                            background = rounded(secondaryBg, 10f)
+                            clipToOutline = true
+                            layoutParams = LinearLayout.LayoutParams(dp(56), dp(56)).apply { rightMargin = dp(12) }
+                            lifecycleScope.launch {
+                                withContext(Dispatchers.IO) { vault.images.thumbnail(name) }?.let(::setImageBitmap)
+                            }
+                        })
+                    }
+                    row.addView(LinearLayout(owner).apply {
+                        orientation = LinearLayout.VERTICAL
+                        layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                        addView(TextView(context).apply {
+                            text = clip.label
+                            textSize = 13.5f
+                            maxLines = 3
+                            ellipsize = TextUtils.TruncateAt.END
+                            setTextColor(textMain)
+                        })
+                        addView(TextView(context).apply {
+                            text = if (clip.pinned) "Pinned · ${clip.type}" else clip.type
+                            textSize = 11f
+                            setTextColor(if (clip.pinned) accentInk else textMuted)
+                            setPadding(0, dp(2), 0, 0)
+                        })
+                    })
+                    row.addView(KeyoraIcons.ToolIconView(owner, if (clip.pinned) "unpin" else "pin", if (clip.pinned) accentInk else textMuted).apply {
+                        contentDescription = if (clip.pinned) "Unpin clip" else "Pin clip"
+                        setOnClickListener {
+                            owner.lifecycleScope.launch {
+                                withContext(Dispatchers.IO) { vault.togglePin(clip.id, !clip.pinned) }
+                                populate(searchBox.text.toString())
+                            }
                         }
-                    })
+                    }, LinearLayout.LayoutParams(dp(44), dp(44)))
+                    row.addView(KeyoraIcons.ToolIconView(owner, "trash", textMuted).apply {
+                        contentDescription = "Delete clip"
+                        setOnClickListener {
+                            owner.lifecycleScope.launch {
+                                withContext(Dispatchers.IO) { vault.delete(clip.id) }
+                                populate(searchBox.text.toString())
+                            }
+                        }
+                    }, LinearLayout.LayoutParams(dp(44), dp(44)))
+                    listHost.addView(row)
                 }
-                row.addView(LinearLayout(this).apply {
-                    orientation = LinearLayout.VERTICAL
-                    layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-                    addView(TextView(context).apply {
-                        text = clip.label
-                        textSize = 13.5f
-                        maxLines = 3
-                        ellipsize = TextUtils.TruncateAt.END
-                        setTextColor(textMain)
-                    })
-                    addView(TextView(context).apply {
-                        text = if (clip.pinned) "Pinned · ${clip.type}" else clip.type
-                        textSize = 11f
-                        setTextColor(if (clip.pinned) accentInk else textMuted)
-                        setPadding(0, dp(2), 0, 0)
-                    })
-                })
-                row.addView(KeyoraIcons.ToolIconView(this, if (clip.pinned) "unpin" else "pin", if (clip.pinned) accentInk else textMuted).apply {
-                    contentDescription = if (clip.pinned) "Unpin clip" else "Pin clip"
-                    setOnClickListener {
-                        vault.togglePin(clip.id, !clip.pinned)
-                        populate(searchBox.text.toString())
-                    }
-                }, LinearLayout.LayoutParams(dp(44), dp(44)))
-                row.addView(KeyoraIcons.ToolIconView(this, "trash", textMuted).apply {
-                    contentDescription = "Delete clip"
-                    setOnClickListener {
-                        vault.delete(clip.id)
-                        populate(searchBox.text.toString())
-                    }
-                }, LinearLayout.LayoutParams(dp(44), dp(44)))
-                listHost.addView(row)
             }
         }
 
         searchBox.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
-                populate(s?.toString().orEmpty())
+                populate(s?.toString().orEmpty(), 180)
             }
             override fun afterTextChanged(s: Editable?) = Unit
         })

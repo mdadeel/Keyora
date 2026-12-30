@@ -6,6 +6,7 @@ import com.keyora.ime.features.Dictionary
 import com.keyora.ime.features.InlineCalc
 import com.keyora.ime.features.KeyFeedback
 import com.keyora.ime.features.TextRules
+import com.keyora.ime.features.UserModel
 import com.keyora.ime.features.WordSuggestions
 import com.keyora.ime.theme.KeyoraPrefs
 import com.keyora.ime.theme.KeyoraThemes
@@ -357,4 +358,12 @@ class FeaturesTest {
         assertEquals(42, UpdateInstaller.resultOrCancel { 42 }.getOrThrow())
     }
 
+    @Test fun avroSuggestionsAcceptPrecomputedBest() {
+        val bangla = Dictionary(File("src/main/assets/bangla.txt").bufferedReader())
+        val model = UserModel(null)
+        val best = WordSuggestions.avroBest("korchi", bangla, model)
+        val computed = WordSuggestions.avro("korchi", bangla, model)
+        assertEquals(computed, WordSuggestions.avro("korchi", bangla, model, best = best))
+        assertEquals(best, WordSuggestions.avro("korchi", bangla, model, best = best).first())
+    }
 }

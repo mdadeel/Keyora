@@ -137,6 +137,10 @@ class VoiceInput(private val context: Context, private val events: Events) {
             spoken("""নতুন\s+লাইন""") to "\n"
         )
 
+        private val SPACE_BEFORE_PUNCT = Regex("""[ \t]+([,.?!;:।])""")
+        private val SPACE_AROUND_NEWLINE = Regex("""[ \t]*\n[ \t]*""")
+        private val REPEATED_SPACES = Regex("""[ \t]{2,}""")
+
         /**
          * Turns spoken punctuation phrases into real , . ? ! । and newlines in real time,
          * removes stray spaces before punctuation, and capitalizes after sentence ends (English).
@@ -150,9 +154,9 @@ class VoiceInput(private val context: Context, private val events: Events) {
                 out = out.replace(pattern, mark)
             }
             out = out
-                .replace(Regex("""[ \t]+([,.?!;:।])"""), "$1")
-                .replace(Regex("""[ \t]*\n[ \t]*"""), "\n")
-                .replace(Regex("""[ \t]{2,}"""), " ")
+                .replace(SPACE_BEFORE_PUNCT, "$1")
+                .replace(SPACE_AROUND_NEWLINE, "\n")
+                .replace(REPEATED_SPACES, " ")
                 .trim(' ')
             if (!bangla) {
                 out = buildString(out.length) {

@@ -171,6 +171,8 @@ class EmojiGrid(
             strokeWidth = kit.dp(1).toFloat() * 1.6f
         }
         private val dot = Paint(Paint.ANTI_ALIAS_FLAG)
+        private val rect = RectF()
+        private val path = Path()
         private var on = false
 
         fun selected(value: Boolean) {
@@ -197,28 +199,31 @@ class EmojiGrid(
                     canvas.drawCircle(cx, cy, r, line)
                     canvas.drawCircle(cx - r * 0.35f, cy - r * 0.2f, r * 0.08f, line)
                     canvas.drawCircle(cx + r * 0.35f, cy - r * 0.2f, r * 0.08f, line)
-                    canvas.drawArc(RectF(cx - r * 0.5f, cy - r * 0.2f, cx + r * 0.5f, cy + r * 0.55f), 20f, 140f, false, line)
+                    rect.set(cx - r * 0.5f, cy - r * 0.2f, cx + r * 0.5f, cy + r * 0.55f)
+                    canvas.drawArc(rect, 20f, 140f, false, line)
                 }
                 "People & Body" -> {
                     canvas.drawCircle(cx, cy - r * 0.4f, r * 0.42f, line)
-                    canvas.drawArc(RectF(cx - r * 0.85f, cy + r * 0.2f, cx + r * 0.85f, cy + r * 1.6f), 180f, 180f, false, line)
+                    rect.set(cx - r * 0.85f, cy + r * 0.2f, cx + r * 0.85f, cy + r * 1.6f)
+                    canvas.drawArc(rect, 180f, 180f, false, line)
                 }
                 "Animals & Nature" -> {
-                    canvas.drawOval(RectF(cx - r * 0.5f, cy, cx + r * 0.5f, cy + r * 0.85f), line)
-                    for ((dx, dy) in listOf(-0.75f to -0.15f, -0.3f to -0.65f, 0.3f to -0.65f, 0.75f to -0.15f)) {
-                        canvas.drawCircle(cx + r * dx, cy + r * dy, r * 0.2f, line)
+                    rect.set(cx - r * 0.5f, cy, cx + r * 0.5f, cy + r * 0.85f)
+                    canvas.drawOval(rect, line)
+                    for (i in ANIMAL_EARS.indices step 2) {
+                        canvas.drawCircle(cx + r * ANIMAL_EARS[i], cy + r * ANIMAL_EARS[i + 1], r * 0.2f, line)
                     }
                 }
                 "Food & Drink" -> {
-                    val cup = Path().apply {
-                        moveTo(cx - r * 0.75f, cy - r * 0.45f)
-                        lineTo(cx + r * 0.45f, cy - r * 0.45f)
-                        lineTo(cx + r * 0.3f, cy + r * 0.8f)
-                        lineTo(cx - r * 0.6f, cy + r * 0.8f)
-                        close()
-                    }
-                    canvas.drawPath(cup, line)
-                    canvas.drawArc(RectF(cx + r * 0.2f, cy - r * 0.25f, cx + r * 0.95f, cy + r * 0.45f), -90f, 180f, false, line)
+                    path.reset()
+                    path.moveTo(cx - r * 0.75f, cy - r * 0.45f)
+                    path.lineTo(cx + r * 0.45f, cy - r * 0.45f)
+                    path.lineTo(cx + r * 0.3f, cy + r * 0.8f)
+                    path.lineTo(cx - r * 0.6f, cy + r * 0.8f)
+                    path.close()
+                    canvas.drawPath(path, line)
+                    rect.set(cx + r * 0.2f, cy - r * 0.25f, cx + r * 0.95f, cy + r * 0.45f)
+                    canvas.drawArc(rect, -90f, 180f, false, line)
                     canvas.drawLine(cx - r * 0.3f, cy - r * 0.75f, cx - r * 0.2f, cy - r * 1.0f, line)
                     canvas.drawLine(cx + r * 0.05f, cy - r * 0.75f, cx + r * 0.15f, cy - r * 1.0f, line)
                 }
@@ -232,35 +237,36 @@ class EmojiGrid(
                 }
                 "Activities" -> {
                     canvas.drawCircle(cx, cy, r, line)
-                    canvas.drawArc(RectF(cx - r * 1.6f, cy - r, cx + r * 0.4f, cy + r), -60f, 120f, false, line)
-                    canvas.drawArc(RectF(cx - r * 0.4f, cy - r, cx + r * 1.6f, cy + r), 120f, 120f, false, line)
+                    rect.set(cx - r * 1.6f, cy - r, cx + r * 0.4f, cy + r)
+                    canvas.drawArc(rect, -60f, 120f, false, line)
+                    rect.set(cx - r * 0.4f, cy - r, cx + r * 1.6f, cy + r)
+                    canvas.drawArc(rect, 120f, 120f, false, line)
                 }
                 "Objects" -> {
-                    canvas.drawArc(RectF(cx - r * 0.7f, cy - r, cx + r * 0.7f, cy + r * 0.4f), 140f, 260f, false, line)
+                    rect.set(cx - r * 0.7f, cy - r, cx + r * 0.7f, cy + r * 0.4f)
+                    canvas.drawArc(rect, 140f, 260f, false, line)
                     canvas.drawLine(cx - r * 0.35f, cy + r * 0.45f, cx - r * 0.35f, cy + r * 0.65f, line)
                     canvas.drawLine(cx + r * 0.35f, cy + r * 0.45f, cx + r * 0.35f, cy + r * 0.65f, line)
                     canvas.drawLine(cx - r * 0.35f, cy + r * 0.65f, cx + r * 0.35f, cy + r * 0.65f, line)
                     canvas.drawLine(cx - r * 0.2f, cy + r * 0.95f, cx + r * 0.2f, cy + r * 0.95f, line)
                 }
                 "Symbols" -> {
-                    val heart = Path().apply {
-                        moveTo(cx, cy + r * 0.8f)
-                        cubicTo(cx - r * 1.3f, cy - r * 0.1f, cx - r * 0.6f, cy - r * 1.1f, cx, cy - r * 0.35f)
-                        cubicTo(cx + r * 0.6f, cy - r * 1.1f, cx + r * 1.3f, cy - r * 0.1f, cx, cy + r * 0.8f)
-                    }
-                    canvas.drawPath(heart, line)
+                    path.reset()
+                    path.moveTo(cx, cy + r * 0.8f)
+                    path.cubicTo(cx - r * 1.3f, cy - r * 0.1f, cx - r * 0.6f, cy - r * 1.1f, cx, cy - r * 0.35f)
+                    path.cubicTo(cx + r * 0.6f, cy - r * 1.1f, cx + r * 1.3f, cy - r * 0.1f, cx, cy + r * 0.8f)
+                    canvas.drawPath(path, line)
                 }
                 "Flags" -> {
                     canvas.drawLine(cx - r * 0.7f, cy - r, cx - r * 0.7f, cy + r, line)
-                    val flag = Path().apply {
-                        moveTo(cx - r * 0.7f, cy - r * 0.9f)
-                        quadTo(cx - r * 0.1f, cy - r * 1.25f, cx + r * 0.2f, cy - r * 0.9f)
-                        quadTo(cx + r * 0.5f, cy - r * 0.6f, cx + r * 0.9f, cy - r * 0.85f)
-                        lineTo(cx + r * 0.9f, cy + r * 0.1f)
-                        quadTo(cx + r * 0.5f, cy + r * 0.35f, cx + r * 0.2f, cy + r * 0.05f)
-                        quadTo(cx - r * 0.1f, cy - r * 0.3f, cx - r * 0.7f, cy + r * 0.05f)
-                    }
-                    canvas.drawPath(flag, line)
+                    path.reset()
+                    path.moveTo(cx - r * 0.7f, cy - r * 0.9f)
+                    path.quadTo(cx - r * 0.1f, cy - r * 1.25f, cx + r * 0.2f, cy - r * 0.9f)
+                    path.quadTo(cx + r * 0.5f, cy - r * 0.6f, cx + r * 0.9f, cy - r * 0.85f)
+                    path.lineTo(cx + r * 0.9f, cy + r * 0.1f)
+                    path.quadTo(cx + r * 0.5f, cy + r * 0.35f, cx + r * 0.2f, cy + r * 0.05f)
+                    path.quadTo(cx - r * 0.1f, cy - r * 0.3f, cx - r * 0.7f, cy + r * 0.05f)
+                    canvas.drawPath(path, line)
                 }
                 else -> canvas.drawCircle(cx, cy, r * 0.2f, dot)
             }
@@ -271,5 +277,6 @@ class EmojiGrid(
         const val COLUMNS = 8
         const val RECENT = "Recently used"
         const val SEARCH = "Search results"
+        val ANIMAL_EARS = floatArrayOf(-0.75f, -0.15f, -0.3f, -0.65f, 0.3f, -0.65f, 0.75f, -0.15f)
     }
 }

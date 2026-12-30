@@ -10,9 +10,11 @@ import java.math.RoundingMode
 object InlineCalc {
     private val TOKEN_REGEX = Regex("(\\d+(?:\\.\\d+)?|[+\\-*/()])")
     private val ALLOWED = Regex("^[\\d+\\-*/().\\s]+$")
+    private val TRIGGER_REGEX = Regex("([\\d+\\-*/().\\s]{3,})=$")
 
     fun evaluateIfTriggered(textBeforeCursor: String): String? {
-        val match = Regex("([\\d+\\-*/().\\s]{3,})=$").find(textBeforeCursor) ?: return null
+        if (!textBeforeCursor.endsWith('=')) return null
+        val match = TRIGGER_REGEX.find(textBeforeCursor) ?: return null
         return evaluate(match.groupValues[1].trim())
     }
 

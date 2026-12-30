@@ -7,6 +7,7 @@ import android.util.Log
 import android.content.ClipData
 import android.content.ClipDescription
 import android.content.ClipboardManager
+import android.content.ComponentCallbacks2
 import android.content.Context
 import android.inputmethodservice.InputMethodService
 import android.os.Build
@@ -25,6 +26,7 @@ import androidx.core.view.inputmethod.EditorInfoCompat
 import androidx.core.view.inputmethod.InputConnectionCompat
 import androidx.core.view.inputmethod.InputContentInfoCompat
 import com.keyora.ime.ai.ByokAiClient
+import com.keyora.ime.data.ClipImages
 import com.keyora.ime.data.ClipItem
 import com.keyora.ime.data.ClipboardVaultDb
 import com.keyora.ime.data.WordLists
@@ -211,6 +213,7 @@ class KeyoraImeService : InputMethodService(), KeyoraKeyboardListener, DrawerAct
     override fun onStartInputView(info: EditorInfo, restarting: Boolean) {
         super.onStartInputView(info, restarting)
         viewShowing = true
+        keyboardView?.restoreAfterMemoryTrim()
         val type = info.inputType
         val cls = type and InputType.TYPE_MASK_CLASS
         val variation = type and InputType.TYPE_MASK_VARIATION
@@ -552,6 +555,15 @@ class KeyoraImeService : InputMethodService(), KeyoraKeyboardListener, DrawerAct
         return smartField && prefs.learnWords && !prefs.incognito && flags and EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING == 0
     }
 
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        if (level >= ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) {
+            keyboardView?.releaseMemory()
+            ClipImages.trimMemory()
+            search = null
+        }
+    }
+
     override fun onDestroy() {
         voice.cancel()
         MicPermissionActivity.onGranted = null
@@ -589,7 +601,7 @@ class KeyoraImeService : InputMethodService(), KeyoraKeyboardListener, DrawerAct
                 if (newSelStart != newSelEnd || !before(token.length + 64).endsWith(token)) rawToken = null
             }
         }
-        drawer?.refreshEditPad()
+        drawer?.refreshEditPad(newSelStart != newSelEnd)
         refresh()
     }
 
@@ -1125,7 +1137,7 @@ class KeyoraImeService : InputMethodService(), KeyoraKeyboardListener, DrawerAct
 
         if (avroBuf.isNotEmpty()) {
             val shown = avroShown.ifEmpty { avroBest() }
-            val picks = WordSuggestions.avro(avroBuf, bangla, model, TextRules.previousWord(before().removeSuffix(shown))) + Avro.fold(avroBuf)
+            val picks = WordSuggestions.avro(avroBuf, bangla, model, TextRules.previousWord(before().removeSuffix(shown)), shown) + Avro.fold(avroBuf)
             return view.setStrip(Strip.Suggestions(picks.distinct(), 0, null))
         }
         // No Bangla suggestions over a URL or email being typed as Latin

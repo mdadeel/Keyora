@@ -159,8 +159,13 @@ object WordSuggestions {
     }
 
     /** What to offer on the strip for Latin letters typed the Avro way, [avroBest] first. */
-    fun avro(latin: String, bangla: Dictionary?, model: UserModel?, previous: String? = null): List<String> {
-        val best = avroBest(latin, bangla, model)
+    fun avro(
+        latin: String,
+        bangla: Dictionary?,
+        model: UserModel?,
+        previous: String? = null,
+        best: String = avroBest(latin, bangla, model)
+    ): List<String> {
         val key = Avro.fold(latin)
         val meant = model?.banglaFor(key)
         val spellings = Avro.alternatives(latin)

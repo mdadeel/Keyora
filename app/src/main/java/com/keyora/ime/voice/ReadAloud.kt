@@ -107,12 +107,16 @@ class ReadAloud(
          * Ensures clear spacing after punctuation marks (,.?!;:) so Android TTS pauses
          * naturally at each boundary instead of running words together.
          */
+        private val AFTER_PUNCT = Regex("""([,.?!;:।])([^\s\d,.?!;:।])""")
+        private val SPACE_BEFORE_PUNCT = Regex("""\s+([,.?!;:।])""")
+        private val RUNS_OF_SPACE = Regex("""[ \t]+""")
+
         internal fun formatForSpeech(raw: String): String {
             if (raw.isBlank()) return ""
             return raw
-                .replace(Regex("""([,.?!;:।])([^\s\d,.?!;:।])"""), "$1 $2")
-                .replace(Regex("""\s+([,.?!;:।])"""), "$1")
-                .replace(Regex("""[ \t]+"""), " ")
+                .replace(AFTER_PUNCT, "$1 $2")
+                .replace(SPACE_BEFORE_PUNCT, "$1")
+                .replace(RUNS_OF_SPACE, " ")
                 .trim()
         }
     }

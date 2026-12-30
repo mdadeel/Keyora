@@ -180,11 +180,12 @@ class Dictionary(reader: BufferedReader, learned: Collection<String> = emptyList
 
     /** Weighted edit distance: likely slips (neighbouring key, swapped or doubled letters) cost less. */
     private fun distance(a: String, b: String, limit: Float): Float {
-        var prev2 = FloatArray(b.length + 1)
-        var prev = FloatArray(b.length + 1)
+        val n = b.length + 1
+        var prev2 = FloatArray(n)
+        var prev = FloatArray(n)
+        var row = FloatArray(n)
         for (j in 1..b.length) prev[j] = prev[j - 1] + if (b[j - 1] == '\'') 0.2f else 0.8f
         for (i in 1..a.length) {
-            val row = FloatArray(b.length + 1)
             row[0] = prev[0] + 0.8f
             var min = row[0]
             for (j in 1..b.length) {
@@ -204,8 +205,10 @@ class Dictionary(reader: BufferedReader, learned: Collection<String> = emptyList
                 min = minOf(min, v)
             }
             if (min > limit) return Float.MAX_VALUE
+            val reuse = prev2
             prev2 = prev
             prev = row
+            row = reuse
         }
         return prev[b.length]
     }

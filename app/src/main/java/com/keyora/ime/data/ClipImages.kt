@@ -68,13 +68,16 @@ class ClipImages(private val context: Context) {
     /** PNG copy for apps that take PNG but not the original format. */
     fun asPng(name: String): File? {
         val bitmap = decode(file(name), 2048) ?: return null
-        val out = File(File(context.cacheDir, "clips").apply { mkdirs() }, "${name.substringBefore('.')}.png")
+        val out = pngFile(name)
+        out.parentFile?.mkdirs()
         return try {
             out.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
             out
         } catch (e: IOException) {
             Log.w(TAG, "Could not convert image", e)
             null
+        } finally {
+            bitmap.recycle()
         }
     }
 
@@ -82,15 +85,37 @@ class ClipImages(private val context: Context) {
     fun thumbnail(name: String): Bitmap? =
         cache[name] ?: decode(file(name), THUMB_PX)?.also { cache.put(name, it) }
 
+    /** An already-decoded thumbnail, safe to read on the main thread without touching disk. */
+    fun cachedThumbnail(name: String): Bitmap? = cache[name]
+
     fun delete(name: String) {
         cache.remove(name)
         file(name).delete()
+        pngFile(name).delete()
     }
 
     fun deleteAll() {
         cache.evictAll()
         dir.listFiles()?.forEach { it.delete() }
+        pngDir().listFiles()?.forEach { it.delete() }
     }
+
+    /** Deletes stored images and converted PNGs whose names are no longer referenced by the vault. */
+    fun deleteOrphans(referenced: Set<String>) {
+        val names = dir.listFiles()?.filter { it.isFile }?.map { it.name }.orEmpty()
+        orphaned(names, referenced).forEach {
+            cache.remove(it)
+            File(dir, it).delete()
+        }
+        val pngNames = referenced.map { "${it.substringBefore('.')}.png" }.toSet()
+        pngDir().listFiles()?.filter { it.isFile }?.forEach {
+            if (it.name !in pngNames) it.delete()
+        }
+    }
+
+    private fun pngDir() = File(context.cacheDir, "clips")
+
+    private fun pngFile(name: String) = File(pngDir(), "${name.substringBefore('.')}.png")
 
     private fun bounds(file: File) = BitmapFactory.Options().apply {
         inJustDecodeBounds = true
@@ -104,12 +129,18 @@ class ClipImages(private val context: Context) {
         return BitmapFactory.decodeFile(file.path, BitmapFactory.Options().apply { inSampleSize = sample })
     }
 
-    private companion object {
-        const val TAG = "Keyora"
-        const val MAX_BYTES = 25L * 1024 * 1024
-        const val THUMB_PX = 320
-        val cache = object : LruCache<String, Bitmap>(12 * 1024 * 1024) {
+    companion object {
+        private const val TAG = "Keyora"
+        private const val MAX_BYTES = 25L * 1024 * 1024
+        private const val THUMB_PX = 320
+        private val cache = object : LruCache<String, Bitmap>(12 * 1024 * 1024) {
             override fun sizeOf(key: String, value: Bitmap) = value.byteCount
         }
+
+        /** Drops cached thumbnails when the system asks for memory; they decode again on demand. */
+        fun trimMemory() = cache.evictAll()
+
+        internal fun orphaned(files: Collection<String>, referenced: Set<String>): List<String> =
+            files.filterNot { it in referenced }
     }
 }

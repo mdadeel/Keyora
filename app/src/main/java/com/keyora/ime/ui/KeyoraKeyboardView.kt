@@ -230,6 +230,7 @@ class KeyoraKeyboardView(
     private var stripes: Shader? = null
     private var photo: Bitmap? = null
     private var photoStamp = 0L
+    private var memoryReleased = false
     private val photoDst = RectF()
     private val photoSrc = android.graphics.Rect()
     private val keyRects = ArrayList<RectF>()
@@ -437,10 +438,57 @@ class KeyoraKeyboardView(
     /** Your photo, decoded once at about the keyboard's size; reloaded only when the file changes. */
     private fun loadPhoto() {
         val file = java.io.File(context.filesDir, KeyoraPrefs.PHOTO_FILE)
-        if (sample != null || !prefs.bgPhoto || !file.exists()) { photo = null; return }
+        if (sample != null || !prefs.bgPhoto || !file.exists()) { clearPhoto(); return }
         if (photo != null && photoStamp == file.lastModified()) return
         photoStamp = file.lastModified()
-        photo = runCatching { android.graphics.BitmapFactory.decodeFile(file.path) }.getOrNull()
+        photo?.recycle()
+        photo = runCatching { decodePhoto(file) }.getOrNull()
+    }
+
+    /** Decodes the saved photo with a power-of-two sample so it is no larger than the keyboard needs. */
+    private fun decodePhoto(file: java.io.File): Bitmap? {
+        val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        android.graphics.BitmapFactory.decodeFile(file.path, bounds)
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+        val metrics = resources.displayMetrics
+        val target = maxOf(
+            width.takeIf { it > 0 } ?: metrics.widthPixels,
+            height.takeIf { it > 0 } ?: (metrics.heightPixels / 2)
+        ).coerceAtLeast(1)
+        var sample = 1
+        while (maxOf(bounds.outWidth, bounds.outHeight) / (sample * 2) >= target) sample *= 2
+        return android.graphics.BitmapFactory.decodeFile(
+            file.path,
+            android.graphics.BitmapFactory.Options().apply { inSampleSize = sample }
+        )
+    }
+
+    private fun clearPhoto() {
+        photo?.recycle()
+        photo = null
+        photoStamp = 0L
+    }
+
+    /** Drops large bitmaps while the keyboard is hidden; the background reloads when the keyboard shows again. */
+    fun releaseMemory() {
+        clearPhoto()
+        bgShader = null
+        glassShader = null
+        gingham = null
+        stripes = null
+        cachedThumbBitmap = null
+        cachedThumbShader = null
+        cachedThumbW = 0f
+        cachedThumbH = 0f
+        memoryReleased = true
+        invalidate()
+    }
+
+    fun restoreAfterMemoryTrim() {
+        if (!memoryReleased) return
+        memoryReleased = false
+        restyle()
+        invalidate()
     }
 
     /** Gradients, patterns and the photo: only when the theme or size changes, never per keystroke. */
