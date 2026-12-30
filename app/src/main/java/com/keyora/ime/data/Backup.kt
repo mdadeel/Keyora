@@ -50,35 +50,57 @@ object Backup {
         val root = runCatching { JSONObject(text) }.getOrNull()
         require(root != null && root.optInt("keyora_backup") in 1..FORMAT) { "This isn't a Keyora backup" }
         val prefs = root.optJSONObject("prefs") ?: throw IllegalArgumentException("Backup is missing settings")
-        // Validate every entry before modifying local preferences
-        val entries = prefs.keys().asSequence().map { key -> key to prefs.getJSONObject(key) }.toList()
+        // Read the whole file before changing anything, so a damaged part can't leave a half-restored keyboard.
+        // Entries that can't be read, or that have another type than the setting is read with, are skipped
+        val values = BackupPrefs.restorable(
+            prefs.keys().asSequence().mapNotNull { key -> decode(prefs.optJSONObject(key))?.let { key to it } }.toMap()
+        )
+        val words = root.optString("words")
+        val clips = root.optJSONArray("clips")?.let { a ->
+            (0 until a.length()).mapNotNull { a.optJSONObject(it) }.map { it.optString("text") to it.optBoolean("pinned") }
+        }
         val sp = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val localLastClipAt = sp.getLong("last_clip_copy_at", 0L)
         val edit = sp.edit().clear()
-        entries.forEach { (key, v) ->
+        values.forEach { (key, value) ->
             if (key == "last_clip_copy_at") return@forEach
-            when {
-                v.has("b") -> edit.putBoolean(key, v.getBoolean("b"))
-                v.has("i") -> edit.putInt(key, v.getInt("i"))
-                v.has("l") -> edit.putLong(key, v.getLong("l"))
-                v.has("f") -> edit.putFloat(key, v.getDouble("f").toFloat())
-                v.has("s") -> edit.putString(key, v.getString("s"))
-                v.has("set") -> v.getJSONArray("set").let { a -> edit.putStringSet(key, (0 until a.length()).map(a::getString).toSet()) }
+            when (value) {
+                is Boolean -> edit.putBoolean(key, value)
+                is Int -> edit.putInt(key, value)
+                is Long -> edit.putLong(key, value)
+                is Float -> edit.putFloat(key, value)
+                is String -> edit.putString(key, value)
+                is Set<*> -> edit.putStringSet(key, value.filterIsInstance<String>().toSet())
             }
         }
         if (localLastClipAt > 0L) edit.putLong("last_clip_copy_at", localLastClipAt)
         edit.apply()
-        UserModel.shared(context).import(root.optString("words"))
+        UserModel.shared(context).import(words)
         // Copied text is added to what is already here, never replacing it
-        root.optJSONArray("clips")?.let { clips ->
+        clips?.let { list ->
             ClipboardVaultDb(context).use { db ->
-                for (i in 0 until clips.length()) {
-                    val c = clips.getJSONObject(i)
-                    val item = db.save(c.optString("text"), skipOtp = false) ?: continue
-                    if (c.optBoolean("pinned")) db.togglePin(item.id, true)
+                list.forEach { (clipText, pinned) ->
+                    val item = db.save(clipText, skipOtp = false) ?: return@forEach
+                    if (pinned) db.togglePin(item.id, true)
                 }
             }
         }
+    }
+
+    /** One setting as [export] wrote it, or null for an entry that isn't one. */
+    private fun decode(v: JSONObject?): Any? {
+        if (v == null) return null
+        return runCatching {
+            when {
+                v.has("b") -> v.getBoolean("b")
+                v.has("i") -> v.getInt("i")
+                v.has("l") -> v.getLong("l")
+                v.has("f") -> v.getDouble("f").toFloat()
+                v.has("s") -> v.getString("s")
+                v.has("set") -> v.getJSONArray("set").let { a -> (0 until a.length()).map(a::getString).toSet() }
+                else -> null
+            }
+        }.getOrNull()
     }
 
     private const val PREFS = "keyora_prefs"
