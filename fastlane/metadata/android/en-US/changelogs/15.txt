@@ -4,4 +4,4 @@
 • 7 new Keycaps themes, and a shorter Themes page with previews
 • Optional: offer new screenshots above the keys
 • Better Banglish: valobashi → ভালোবাসি
-• Updates are checked before installing
+• New update screen; updates are checked before installing
