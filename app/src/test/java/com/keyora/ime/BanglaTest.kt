@@ -123,6 +123,8 @@ class BanglaTest {
         assertEquals("সা", WordSuggestions.avroBest("sa", bangla, model))
         assertEquals("আআ", WordSuggestions.avroBest("aa", bangla, model))
         assertEquals("মি", WordSuggestions.avroBest("mi", bangla, model))
+        assertEquals("ভালোবাসি", WordSuggestions.avroBest("valobashi", bangla, model))
+        assertEquals("শুভ", WordSuggestions.avroBest("shuvo", bangla, model))
         assertTrue(WordSuggestions.avro("bondhu", bangla, model).indexOf("বনধু") > 2)
     }
 

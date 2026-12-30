@@ -795,7 +795,9 @@ class KeyoraImeService : InputMethodService(), KeyoraKeyboardListener, DrawerAct
         autoSpace = null
         if (!raw && learn) {
             TextRules.trailingWord(ending).takeIf { it.isNotEmpty() }?.let { typed ->
-                model?.record(TextRules.previousWord(ending), lastFix?.inserted ?: typed)
+                // Where nothing autocorrects, a typo goes in as typed; it must not become a word of the user's own
+                val word = lastFix?.inserted ?: typed.takeUnless { WordSuggestions.isTypo(it, dictionary, model, otherDictionaries()) }
+                word?.let { model?.record(TextRules.previousWord(ending), it) }
             }
         }
         refresh()
@@ -958,12 +960,7 @@ class KeyoraImeService : InputMethodService(), KeyoraKeyboardListener, DrawerAct
         // Tapping the word exactly as typed means "leave it alone"
         val before = before()
         val isGlideSwap = liveGlide(before)?.let { replaceLength == it.word.length + 1 } == true
-        // Guard against stale async replaceLength eating across a newline or into an unrelated word
-        val safeReplace = when {
-            replaceLength <= 0 -> 0
-            isGlideSwap -> replaceLength
-            else -> minOf(replaceLength, TextRules.trailingWord(before).length)
-        }
+        val safeReplace = if (isGlideSwap) replaceLength else TextRules.replacedBy(before, replaceLength)
         // Swapping a swiped word: take back the one that was typed
         if (isGlideSwap) {
             if (mayLearn()) model?.unrecord(TextRules.previousWord(before.dropLast(safeReplace)), liveGlide(before)!!.word)
@@ -971,7 +968,11 @@ class KeyoraImeService : InputMethodService(), KeyoraKeyboardListener, DrawerAct
         glided = null
         if (TextRules.trailingWord(before) == word && dictionary?.isKnown(word) == false) learn(word)
         // A shortcut expansion is not a word to learn
-        if (mayLearn() && ' ' !in word) model?.record(TextRules.previousWord(before.dropLast(safeReplace)), word)
+        if (mayLearn() && ' ' !in word) {
+            model?.record(TextRules.previousWord(before.dropLast(safeReplace)), word)
+            // Picked over its correction: the user means it
+            if (WordSuggestions.isTypo(word, dictionary, model, otherDictionaries())) learn(word)
+        }
         ic.beginBatchEdit()
         try {
             if (safeReplace > 0) ic.deleteSurroundingText(safeReplace, 0)

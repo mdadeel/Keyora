@@ -98,13 +98,26 @@ object WordSuggestions {
         return fix(typed, isBanglishText(before.dropLast(typed.length), dictionary, model), dictionary, model, others)?.takeIf { it.sure }?.word
     }
 
+    /**
+     * An almost certain slip on a common word: "teh", "dont", "seperate". Typing it often doesn't make it a word of
+     * the user's own; undoing its fix or picking it does. Short words one letter off may be names or Banglish, so they don't count.
+     */
+    fun isTypo(typed: String, dictionary: Dictionary?, model: UserModel?, others: Collection<Dictionary> = emptyList()): Boolean {
+        if (dictionary == null || model?.isPackWord(typed) == true || others.any { it.isKnown(typed) }) return false
+        val fixed = dictionary.correct(typed) ?: return false
+        if (dictionary.frequency(fixed) < COMMON_ENGLISH || !dictionary.isSure(typed, fixed)) return false
+        val t = Letters.lower(typed)
+        val f = Letters.lower(fixed)
+        return (f != t && f.replace("'", "") == t) || (UserModel.oneEditApart(t, f) && (t.length >= 6 || t.toList().sorted() == f.toList().sorted()))
+    }
+
     /** A better spelling; only a [sure] one is put in without asking. */
     private class Fix(val word: String, val sure: Boolean)
 
     private fun fix(typed: String, banglish: Boolean?, dictionary: Dictionary?, model: UserModel?, others: Collection<Dictionary>): Fix? {
         // Bangla written directly (Probhat) or already committed by Avro is never an English typo
         if (typed.any { it in '\u0980'..'\u09FF' }) return null
-        if (model?.isKnown(typed) == true) return null
+        if (model?.isKnown(typed) == true && (banglish == true || !isTypo(typed, dictionary, model, others))) return null
         // An everyday word of another language the user picked isn't a mistake
         if (others.any { it.frequency(typed) >= COMMON_ENGLISH }) return null
         if (banglish == true) {
@@ -147,6 +160,8 @@ object WordSuggestions {
         model?.choiceFor(latin)?.let { return it }
         if (key != latin) model?.choiceFor(key)?.let { return it }
         model?.banglaFor(key)?.let { return it }
+        // "valobashi": the Banglish list spells it with "s"
+        key.replace("sh", "s").takeIf { it != key }?.let { model?.banglaFor(it) }?.let { return it }
         // A trailing punctuation key belongs outside the dictionary word ("bhalo," still finds ভালো + ",")
         val end = latin.indexOfLast { it.isLetterOrDigit() || it == '`' || it == '^' } + 1
         if (end in 1 until latin.length && latin.substring(end).all { it in ",:$" }) {
@@ -155,7 +170,7 @@ object WordSuggestions {
         val spellings = Avro.alternatives(latin)
         fun real(word: String) = bangla?.isKnown(word) == true || model?.isKnown(word) == true
         return spellings[0].takeIf(::real)
-            ?: spellings.firstOrNull(::real) ?: spellings[0]
+            ?: spellings.firstOrNull(::real) ?: Avro.looseAlternatives(latin).firstOrNull(::real) ?: spellings[0]
     }
 
     /** What to offer on the strip for Latin letters typed the Avro way, [avroBest] first. */
@@ -169,7 +184,7 @@ object WordSuggestions {
         val key = Avro.fold(latin)
         val meant = model?.banglaFor(key)
         val spellings = Avro.alternatives(latin)
-        val realAlt = spellings.filter { bangla?.isKnown(it) == true || model?.isKnown(it) == true }
+        val realAlt = (spellings + Avro.looseAlternatives(latin)).filter { bangla?.isKnown(it) == true || model?.isKnown(it) == true }
         val otherAlt = spellings.filterNot { it in realAlt }
         val longer = model?.complete(best, 2, previous).orEmpty() + model?.banglaStarting(key, 2).orEmpty() + bangla?.complete(best, 2).orEmpty()
         return (listOfNotNull(best, meant) + realAlt + longer + otherAlt).distinct()

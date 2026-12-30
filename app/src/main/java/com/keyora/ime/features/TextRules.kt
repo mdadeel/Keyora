@@ -2,12 +2,26 @@ package com.keyora.ime.features
 
 object TextRules {
     // Any script, with vowel signs and হসন্ত, so Bangla words are words too
-    private val TRAILING_WORD = Regex("[\\p{L}\\p{M}']+$")
+    private val TRAILING_WORD = Regex("[\\p{L}\\p{M}']+\\z")
     // Same line only: a new line starts a new thought, and its first capital isn't how the word is written
     private val PREVIOUS_WORD = Regex("([\\p{L}\\p{M}']+)[^\\S\\n]+$")
     private val DOUBLE_SPACE = Regex("[\\p{L}\\p{N})\"'%] $")
 
     fun trailingWord(before: CharSequence): String = TRAILING_WORD.find(before)?.value.orEmpty()
+
+    /**
+     * How many characters before the cursor a tapped suggestion replaces. The strip can be a key press behind, so a
+     * word is always replaced whole; [wanted] counts only for a finished phrase ("could of "), and only on a word boundary.
+     */
+    fun replacedBy(before: String, wanted: Int): Int {
+        if (wanted <= 0) return 0
+        val word = trailingWord(before)
+        if (word.isNotEmpty()) return word.length
+        val phrase = before.takeLast(wanted)
+        val whole = phrase.length == wanted && phrase.first().isLetter() && phrase.endsWith(' ') && '\n' !in phrase &&
+            before.getOrNull(before.length - wanted - 1)?.isLetter() != true
+        return if (whole) wanted else 0
+    }
 
     /** The finished word before the one being typed, or null at the start of a sentence or line. */
     fun previousWord(before: String): String? =

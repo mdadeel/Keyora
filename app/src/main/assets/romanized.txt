@@ -9933,6 +9933,8 @@ keu	21	কেউ
 keui	13	কেউই
 kevin	0	কেভিন
 keyar	4	কেয়ার
+keyboard	-1	কীবোর্ড
+keybord	0	কীবোর্ড
 kezi	5	কেজি
 kha	7	খা
 khaa	7	খা
@@ -10292,6 +10294,7 @@ khuzte	0	খুজতে
 khyati	5	খ্যাতি
 ki	27	কি
 kibhabe	20	কিভাবে
+kibord	8	কীবোর্ড
 kicchu	13	কিচ্ছু
 kicchuna	4	কিচ্ছুনা
 kiccu	0	কিচ্ছু

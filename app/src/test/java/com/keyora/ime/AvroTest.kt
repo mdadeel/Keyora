@@ -49,4 +49,16 @@ class AvroTest {
         // The raw engine spells it joined or unjoined; the word list supplies the real spelling আইনজিবি
         assertEquals(listOf("আইঞ্জিবি", "আইঞজিবি"), Avro.alternatives("ainjibi"))
     }
+
+    @Test fun romanizedAndBanglaAssetsMapKeyboard() {
+        val romanized = java.io.File("src/main/assets/romanized.txt").readLines()
+        val bangla = java.io.File("src/main/assets/bangla.txt").readLines()
+        val m = UserModel(null)
+        m.loadPack(romanized.asSequence(), spellingsOnly = true)
+        assertEquals("কীবোর্ড", m.banglaFor("keyboard"))
+        assertEquals("কীবোর্ড", m.banglaFor("keybord"))
+        assertEquals("কীবোর্ড", m.banglaFor("kibord"))
+        assertTrue(bangla.any { it.startsWith("কীবোর্ড\t") })
+        assertTrue(bangla.any { it.startsWith("কিবোর্ড\t") })
+    }
 }

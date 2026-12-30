@@ -56,6 +56,26 @@ class LearningTest {
         assertNull(WordSuggestions.correction("ami late", words, m))
     }
 
+    @Test fun repeatedTyposAreStillFixed() {
+        val m = banglish()
+        for ((typo, fixed) in mapOf("teh" to "the", "adn" to "and", "waht" to "what", "dont" to "don't", "seperate" to "separate")) {
+            assertTrue(typo, WordSuggestions.isTypo(typo, words, m))
+            // Even one learned by an older version
+            repeat(5) { m.record(null, typo) }
+            assertEquals(fixed, WordSuggestions.correction("see $typo", words, m))
+        }
+        // Names, Banglish and real words can still be learned
+        for (word in listOf("shuvo", "kemon", "kre", "jon", "rafi", "from", "form")) assertFalse(word, WordSuggestions.isTypo(word, words, m))
+        // Undoing the fix still teaches the word for good
+        words.learn("teh")
+        try {
+            assertFalse(WordSuggestions.isTypo("teh", words, m))
+            assertNull(WordSuggestions.correction("see teh", words, m))
+        } finally {
+            words.replaceLearned(emptyList())
+        }
+    }
+
     @Test fun textShortcutComesFirst() {
         val s = WordSuggestions.suggest("addr", words, null, mapOf("addr" to "12 Lake Road, Dhaka"))
         assertEquals("12 Lake Road, Dhaka", s.words.first())

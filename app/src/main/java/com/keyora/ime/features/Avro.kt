@@ -95,6 +95,10 @@ object Avro {
     /** Spellings to offer on the strip, most likely first: the real Avro spelling, then its letters unjoined. */
     fun alternatives(latin: String): List<String> = listOf(convert(latin), convert(latin, join = false)).distinct()
 
+    /** Banglish often writes "sh" for স ("valobashi", "shobai"); only worth taking when it spells a real word. */
+    fun looseAlternatives(latin: String): List<String> =
+        latin.replace("sh", "s").takeIf { it != latin }?.let(::alternatives).orEmpty()
+
     private val URL_SCHEMES = setOf("http", "https", "ftp", "file", "mailto")
     private const val EMAIL_LOCAL = "._%+-"
 

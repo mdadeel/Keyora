@@ -61,6 +61,19 @@ class FeaturesTest {
         }
     }
 
+    @Test fun tappedSuggestionReplacesTheWholeWordOrPhrase() {
+        assertEquals(3, TextRules.replacedBy("see zor", 3))
+        // The strip still shows what fitted one key earlier or later
+        assertEquals(3, TextRules.replacedBy("see zor", 2))
+        assertEquals(2, TextRules.replacedBy("see zo", 3))
+        assertEquals(0, TextRules.replacedBy("see zor ", 3))
+        assertEquals(0, TextRules.replacedBy("line\n", 4))
+        assertEquals(0, TextRules.replacedBy("see ", 0))
+        // Grammar fixes replace the finished phrase with its space
+        assertEquals(9, TextRules.replacedBy("I could of ", 9))
+        assertEquals(9, TextRules.replacedBy("could of ", 9))
+    }
+
     @Test fun backspaceDragIsSteadyAndSpeedsUp() {
         assertEquals(0, dragCount(-20f, 10f, 0))
         assertEquals(3, dragCount(31f, 10f, 0))

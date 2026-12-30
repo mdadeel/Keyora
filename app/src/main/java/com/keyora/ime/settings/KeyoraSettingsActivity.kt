@@ -48,6 +48,7 @@ import com.keyora.ime.data.ClipboardVaultDb
 import com.keyora.ime.data.Backup
 import com.keyora.ime.data.ScreenshotWatcher
 import com.keyora.ime.data.WordLists
+import com.keyora.ime.features.Letters
 import com.keyora.ime.features.KeyFeedback
 import com.keyora.ime.features.Languages
 import com.keyora.ime.features.UserModel
@@ -1902,6 +1903,7 @@ class KeyoraSettingsActivity : AppCompatActivity() {
             .setPositiveButton("Add") { _, _ ->
                 val model = UserModel.shared(this)
                 if (model.add(input.text.toString().trim())) {
+                    prefs.learnedWords = prefs.learnedWords + Letters.lower(input.text.toString().trim())
                     model.save()
                     renderRoute()
                 } else Toast.makeText(this, "Add one word, letters only", Toast.LENGTH_SHORT).show()
