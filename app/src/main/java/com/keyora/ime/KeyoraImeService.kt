@@ -1407,6 +1407,7 @@ class KeyoraImeService : InputMethodService(), KeyoraKeyboardListener, DrawerAct
     }
 
     private var voiceStart: Job? = null
+    private var voiceStopJob: Job? = null
 
     /** The keyboard restarts, sometimes twice, while Android's question closes, so this waits until that has settled. */
     private fun startVoiceIfJustAllowed() {
@@ -1424,6 +1425,8 @@ class KeyoraImeService : InputMethodService(), KeyoraKeyboardListener, DrawerAct
         heard = ""
         voiceLead = if (before.isNotEmpty() && !before.last().isWhitespace() && before.last() !in OPENERS) " " else ""
         voiceCaps = prefs.autoCapitals && ic.getCursorCapsMode(currentInputEditorInfo?.inputType ?: 0) != 0
+        voiceStopJob?.cancel()
+        voiceStopJob = null
         if (!voice.start(if (prefs.bangla) "bn-BD" else Languages.of(this, prefs.language)?.tag ?: "en-US")) return voiceUnavailable()
         voiceState = "Starting…"
         notice = null
@@ -1439,11 +1442,21 @@ class KeyoraImeService : InputMethodService(), KeyoraKeyboardListener, DrawerAct
         keyboardView?.setVoiceLevel(level)
     }
 
-    override fun onVoiceStop() = if (voiceState == FINISHING) endVoice() else stopVoice()
+    override fun onVoiceStop() {
+        if (!voice.listening || voiceState == FINISHING) endVoice() else stopVoice()
+    }
 
     /** Stops listening and takes back what was heard. */
     override fun onVoiceCancel() {
-        if (voice.listening && heard.isNotEmpty()) currentInputConnection?.commitText("", 1)
+        val ic = currentInputConnection
+        if (heard.isNotEmpty() && ic != null) {
+            ic.beginBatchEdit()
+            try {
+                ic.setComposingText("", 1)
+            } finally {
+                ic.endBatchEdit()
+            }
+        }
         endVoice()
     }
 
@@ -1451,11 +1464,20 @@ class KeyoraImeService : InputMethodService(), KeyoraKeyboardListener, DrawerAct
         voice.stop()
         voiceState = FINISHING
         refresh()
+        // Some speech services never answer stopListening(); keep what was heard instead of hanging on "Finishing…"
+        voiceStopJob?.cancel()
+        voiceStopJob = scope.launch {
+            delay(2500)
+            if (voiceState == FINISHING) endVoice()
+        }
     }
 
     /** Keeps what was heard and stops listening, e.g. when the user starts typing. */
     private fun endVoice() {
-        if (!voice.listening) return
+        val active = voice.listening || voiceState != null
+        voiceStopJob?.cancel()
+        voiceStopJob = null
+        if (!active) return
         voice.cancel()
         currentInputConnection?.finishComposingText()
         voiceState = null
@@ -1470,6 +1492,8 @@ class KeyoraImeService : InputMethodService(), KeyoraKeyboardListener, DrawerAct
     }
 
     override fun onVoiceEnd(error: Int) {
+        voiceStopJob?.cancel()
+        voiceStopJob = null
         voiceState = null
         if (heard.isNotEmpty()) {
             currentInputConnection?.commitText(if (heard.endsWith('\n')) heard else "$heard ", 1)
