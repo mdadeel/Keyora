@@ -46,6 +46,7 @@ import com.keyora.ime.R
 import com.keyora.ime.ai.ByokAiClient
 import com.keyora.ime.data.ClipboardVaultDb
 import com.keyora.ime.data.Backup
+import com.keyora.ime.data.ScreenshotWatcher
 import com.keyora.ime.data.WordLists
 import com.keyora.ime.features.KeyFeedback
 import com.keyora.ime.features.Languages
@@ -149,6 +150,14 @@ class KeyoraSettingsActivity : AppCompatActivity() {
             }.onFailure {
                 Toast.makeText(this@KeyoraSettingsActivity, it.message ?: "Couldn't read that file", Toast.LENGTH_LONG).show()
             }
+        }
+    }
+
+    private val askPhotos = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (!granted) {
+            prefs.screenshotOnStrip = false
+            Toast.makeText(this, "Screenshots stay off without access to photos", Toast.LENGTH_LONG).show()
+            recreate()
         }
     }
 
@@ -1976,6 +1985,15 @@ class KeyoraSettingsActivity : AppCompatActivity() {
             ) { prefs.skipOtp = it })
             addView(fullDivider())
             addView(makeToggleRow("Offer what I just copied", "Show it above the keys for one-tap pasting", prefs.clipOnStrip) { prefs.clipOnStrip = it })
+            addView(fullDivider())
+            addView(makeToggleRow(
+                "Offer new screenshots",
+                "Show a screenshot above the keys right after you take it. Needs access to photos",
+                prefs.screenshotOnStrip && ScreenshotWatcher.hasPermission(this@KeyoraSettingsActivity)
+            ) { on ->
+                prefs.screenshotOnStrip = on
+                if (on && !ScreenshotWatcher.hasPermission(this@KeyoraSettingsActivity)) askPhotos.launch(ScreenshotWatcher.PERMISSION)
+            })
             addView(fullDivider())
             addView(makeToggleRow(
                 "Pause clipboard",

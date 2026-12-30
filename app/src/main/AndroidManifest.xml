@@ -11,6 +11,9 @@
 
     <!-- Voice typing only: asked for the first time the user taps Voice -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <!-- Only for the opt-in "Offer new screenshots" setting -->
+    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
+    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
     <uses-feature android:name="android.hardware.microphone" android:required="false" />
 
     <!-- Lets Keyora find the phone's speech service and reading voice, and see when Google's is switched off -->

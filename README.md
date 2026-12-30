@@ -140,6 +140,7 @@ Already installed? Go to **Settings → About → Check for updates** to downloa
 - Learned words, the clipboard and your photo stay in Keyora's private storage on the phone.
 - It doesn't learn in password, email or web-address fields, in incognito mode, or when an app asks keyboards not to learn.
 - **Quiet AI** is optional and off until you add your own API key. It works on the text you selected, or the last 300 characters you typed if nothing is selected. It shows you that text first and sends it only when you pick a style, straight to the provider you chose.
+- **Offering new screenshots** is optional and off. Turning it on asks for access to photos; Keyora then looks only at new screenshots and keeps a copy in its clipboard on the phone.
 - **Voice typing** is optional. Keyora asks for the microphone the first time you tap Voice, listens only until you finish speaking, and keeps no recording. Your phone's speech service, usually Google's, turns the sound into text and may send it over the internet.
 - **Adding a language** downloads its word list from this GitHub repository once. GitHub sees your IP address and which list you asked for, never what you type.
 - **Update checks** are off until you tap Check for updates or turn on update alerts. Both ask GitHub's public release feed for the latest version; downloading an update fetches the APK from GitHub's release assets. GitHub sees your IP address. Update alerts ask for notification permission and check about once a day.

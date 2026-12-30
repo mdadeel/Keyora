@@ -29,6 +29,7 @@ import com.keyora.ime.ai.ByokAiClient
 import com.keyora.ime.data.ClipImages
 import com.keyora.ime.data.ClipItem
 import com.keyora.ime.data.ClipboardVaultDb
+import com.keyora.ime.data.ScreenshotWatcher
 import com.keyora.ime.data.WordLists
 import com.keyora.ime.features.Avro
 import com.keyora.ime.features.Dictionary
@@ -127,6 +128,8 @@ class KeyoraImeService : InputMethodService(), KeyoraKeyboardListener, DrawerAct
 
     /** The thing just copied; shown on the strip one time only while the keyboard is visible. */
     private val clipOffer = ClipOffer<FreshClip>()
+    /** Offers each new screenshot on the strip, like Gboard; only when the user turned it on and allowed photos. */
+    private val screenshots by lazy { ScreenshotWatcher(this, ::onScreenshot) }
     /** True while the keyboard window is on screen, so hidden refreshes don't use up the clip offer. */
     private var viewShowing = false
 
@@ -143,6 +146,7 @@ class KeyoraImeService : InputMethodService(), KeyoraKeyboardListener, DrawerAct
         super.onCreate()
         MicPermissionActivity.onGranted = ::startVoiceIfJustAllowed
         prefs = KeyoraPrefs(this)
+        if (prefs.screenshotOnStrip) screenshots.start()
         vault = ClipboardVaultDb(this)
         clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
         clipboard.addPrimaryClipChangedListener(clipListener)
@@ -216,6 +220,7 @@ class KeyoraImeService : InputMethodService(), KeyoraKeyboardListener, DrawerAct
         super.onStartInputView(info, restarting)
         viewShowing = true
         keyboardView?.restoreAfterMemoryTrim()
+        if (prefs.screenshotOnStrip) screenshots.start() else screenshots.stop()
         val type = info.inputType
         val cls = type and InputType.TYPE_MASK_CLASS
         val variation = type and InputType.TYPE_MASK_VARIATION
@@ -573,6 +578,7 @@ class KeyoraImeService : InputMethodService(), KeyoraKeyboardListener, DrawerAct
     override fun onDestroy() {
         voice.cancel()
         MicPermissionActivity.onGranted = null
+        screenshots.stop()
         clipboard.removePrimaryClipChangedListener(clipListener)
         scope.cancel()
         // The save started in onFinishInput may have just been cancelled; this does nothing when it finished
@@ -1110,6 +1116,16 @@ class KeyoraImeService : InputMethodService(), KeyoraKeyboardListener, DrawerAct
                 clipOffer.offer(FreshClip(saved), SystemClock.elapsedRealtime(), FRESH_MS)
                 drawer?.refreshIfVault()
             }
+            refresh()
+        }
+    }
+
+    private fun onScreenshot(uri: android.net.Uri, mime: String?) {
+        if (!prefs.screenshotOnStrip || prefs.incognito) return
+        scope.launch {
+            val saved = withVault { vault.saveImageFrom(uri, mime) } ?: return@launch
+            clipOffer.offer(FreshClip(saved), SystemClock.elapsedRealtime(), FRESH_MS)
+            drawer?.refreshIfVault()
             refresh()
         }
     }

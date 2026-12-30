@@ -62,6 +62,7 @@ internal object BackupPrefs {
         "one_hand" to Type.INT,
         "probhat" to Type.BOOLEAN,
         "recent_emoji" to Type.STRING,
+        "screenshot_on_strip" to Type.BOOLEAN,
         "show_hints" to Type.BOOLEAN,
         "show_num_row" to Type.BOOLEAN,
         "skin_tone" to Type.INT,

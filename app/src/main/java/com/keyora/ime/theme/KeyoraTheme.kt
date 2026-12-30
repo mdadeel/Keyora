@@ -408,6 +408,11 @@ class KeyoraPrefs(private val context: Context) {
         get() = sp.getBoolean("clip_on_strip", true)
         set(v) = sp.edit().putBoolean("clip_on_strip", v).apply()
 
+    /** Offer each new screenshot on the strip; off until the user turns it on and allows photos. */
+    var screenshotOnStrip: Boolean
+        get() = sp.getBoolean("screenshot_on_strip", false)
+        set(v) = sp.edit().putBoolean("screenshot_on_strip", v).apply()
+
     /** When the last clipboard change was handled, so restarts and field changes never offer it again. */
     var lastClipCopyAt: Long
         get() = sp.getLong("last_clip_copy_at", 0L)
