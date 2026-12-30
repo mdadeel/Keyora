@@ -40,8 +40,8 @@ internal object UpdateInstaller {
             parsed.path.endsWith(".apk")
     }
 
-    /** [onProgress] gets 0..100 and may throw to stop the download. */
-    fun download(context: Context, info: UpdateInfo, onProgress: (Int) -> Unit = {}): Result<File> =
+    /** [onProgress] gets the bytes so far and in all (0 or less when unknown) and may throw to stop the download. */
+    fun download(context: Context, info: UpdateInfo, onProgress: (Long, Long) -> Unit = { _, _ -> }): Result<File> =
         resultOrCancel { downloadOrThrow(context, info, onProgress) }
 
     /** Like runCatching, but cancellation is not a failure that should turn into an error dialog. */
@@ -97,7 +97,7 @@ internal object UpdateInstaller {
     internal fun signerDigests(signatures: Array<Signature>?): Set<String> =
         signatures?.mapTo(HashSet()) { sha256Hex(it.toByteArray()) }.orEmpty()
 
-    private fun downloadOrThrow(context: Context, info: UpdateInfo, onProgress: (Int) -> Unit): File {
+    private fun downloadOrThrow(context: Context, info: UpdateInfo, onProgress: (Long, Long) -> Unit): File {
         require(isTrustedUrl(info.apkUrl)) { "Untrusted update URL" }
         val dir = File(context.cacheDir, UPDATES_DIR).apply { mkdirs() }
         val target = File(dir, "keyora-${info.version}.apk")
@@ -122,7 +122,7 @@ internal object UpdateInstaller {
                         val n = input.read(buffer).takeIf { it >= 0 } ?: break
                         output.write(buffer, 0, n)
                         done += n
-                        onProgress(if (total > 0) (done * 100 / total).toInt() else 0)
+                        onProgress(done, total)
                     }
                     if (total > 0 && done != total) error("Download stopped early")
                 }

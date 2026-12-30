@@ -68,7 +68,6 @@ import com.keyora.ime.updates.notificationsAllowed
 import com.keyora.ime.ui.KeyoraIcons
 import com.keyora.ime.ui.KeyoraKeyboardListener
 import com.keyora.ime.ui.KeyoraKeyboardView
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -105,7 +104,7 @@ class KeyoraSettingsActivity : AppCompatActivity() {
     /** Update waiting for the "install unknown apps" permission before downloading. */
     private var pendingUpdate: UpdateInfo? = null
     private var updateDownload: Job? = null
-    private var updateProgress: AlertDialog? = null
+    private var updateSheet: UpdateSheet? = null
 
     private val saveBackup = registerForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         uri ?: return@registerForActivityResult
@@ -390,7 +389,7 @@ class KeyoraSettingsActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         updateDownload?.cancel()
-        updateProgress?.dismiss()
+        updateSheet?.dismiss()
         feedback.release()
         super.onDestroy()
     }
@@ -847,7 +846,8 @@ class KeyoraSettingsActivity : AppCompatActivity() {
                 listOf(
                     "Paste the same copy as often as you like: Paste stays until you type",
                     "Drag backspace left to delete faster and more smoothly",
-                    "Seven new Keycaps themes, and a shorter Theme page",
+                    "Seven new Keycaps themes with lifelike keys, and a shorter Theme page",
+                    "A clearer update screen that shows what's new and how far the download is",
                     "Repeated typos such as teh are no longer learned",
                     "Optional: offer new screenshots, in Clipboard"
                 ).forEach { line ->
@@ -2397,12 +2397,14 @@ class KeyoraSettingsActivity : AppCompatActivity() {
             })
             addView(TextView(context).apply {
                 text = "Keyora Keyboard"
+                gravity = Gravity.CENTER
                 textSize = 18f
                 typeface = KeyoraType.of(context, 700)
                 setTextColor(textMain)
             })
             addView(TextView(context).apply {
                 text = "Version $version"
+                gravity = Gravity.CENTER
                 textSize = 12.5f
                 setTextColor(textMuted)
                 setPadding(0, dp(2), 0, 0)
@@ -2432,12 +2434,7 @@ class KeyoraSettingsActivity : AppCompatActivity() {
                     when (result) {
                         is UpdateCheck.Available -> {
                             status.text = "Keyora ${result.info.version} is available."
-                            AlertDialog.Builder(this@KeyoraSettingsActivity)
-                                .setTitle("Keyora ${result.info.version} is available")
-                                .setMessage(result.info.notes.ifBlank { "A newer version is ready on GitHub." })
-                                .setNegativeButton("Later", null)
-                                .setPositiveButton("Download & install") { _, _ -> beginUpdateInstall(result.info) }
-                                .show()
+                            updateSheet(result.info).showAvailable()
                         }
                         UpdateCheck.UpToDate -> {
                             status.text = "You're up to date (version $version)."
@@ -2625,6 +2622,18 @@ class KeyoraSettingsActivity : AppCompatActivity() {
         }
     }
 
+    /** The sheet for [info]; the one already open stays, so a download and its result share it. */
+    private fun updateSheet(info: UpdateInfo): UpdateSheet =
+        updateSheet?.takeIf { it.isShowing && it.info == info } ?: UpdateSheet(
+            this, info, currentVersion(), if (isDark) KeyoraThemes.NIGHT else KeyoraThemes.DAY, cardBg, secondaryBg, textMuted,
+            onUpdate = { beginUpdateInstall(info) },
+            onCancelDownload = { updateDownload?.cancel() },
+            onOpenRelease = { openRelease(info.releaseUrl) }
+        ).also {
+            updateSheet?.dismiss()
+            updateSheet = it
+        }
+
     private fun beginUpdateInstall(info: UpdateInfo) {
         pendingUpdate = info
         if (UpdateInstaller.canInstall(this)) {
@@ -2642,54 +2651,39 @@ class KeyoraSettingsActivity : AppCompatActivity() {
     private fun downloadUpdate(info: UpdateInfo) {
         if (updateDownload?.isActive == true) return
         pendingUpdate = null
-        val progress = AlertDialog.Builder(this)
-            .setTitle("Downloading Keyora ${info.version}")
-            .setMessage("Contacting GitHub…")
-            .setCancelable(false)
-            .setNegativeButton("Cancel") { _, _ -> updateDownload?.cancel() }
-            .show()
-        updateProgress = progress
+        val sheet = updateSheet(info)
+        sheet.showProgress(0, 0)
+        val cancelled = updateDownload
         updateDownload = lifecycleScope.launch {
-            try {
-                val result = withContext(Dispatchers.IO) {
-                    var shown = -1
-                    UpdateInstaller.download(this@KeyoraSettingsActivity, info) { percent ->
-                        ensureActive()
-                        if (percent != shown) {
-                            shown = percent
-                            runOnUiThread { if (progress.isShowing) progress.setMessage("$percent%") }
-                        }
+            cancelled?.join() // it may still be clearing the file this one writes
+            val result = withContext(Dispatchers.IO) {
+                var shown = -1L
+                UpdateInstaller.download(this@KeyoraSettingsActivity, info) { done, total ->
+                    ensureActive()
+                    // One screen update per percent, or per quarter megabyte when the size is unknown
+                    val step = if (total > 0) done * 100 / total else done / 262_144
+                    if (step != shown) {
+                        shown = step
+                        launch(Dispatchers.Main) { sheet.showProgress(done, total) }
                     }
                 }
-                if (isFinishing || isDestroyed) return@launch
-                result.onSuccess { apk ->
-                    runCatching { UpdateInstaller.install(this@KeyoraSettingsActivity, apk) }
-                        .onFailure {
-                            AlertDialog.Builder(this@KeyoraSettingsActivity)
-                                .setTitle("Couldn't open the installer")
-                                .setMessage("Open the release page to download the update?")
-                                .setPositiveButton("Open release page") { _, _ -> openRelease(info.releaseUrl) }
-                                .setNegativeButton("Close", null)
-                                .show()
-                        }
-                }.onFailure { error ->
-                    val unverified = error is UpdateVerificationException
-                    AlertDialog.Builder(this@KeyoraSettingsActivity)
-                        .setTitle(if (unverified) "Couldn't verify the update" else "Couldn't download the update")
-                        .setMessage(
-                            if (unverified) "This download can't be installed over the current app. Open the release page to install it by hand."
-                            else "Check your connection and try again."
-                        )
-                        .setPositiveButton("Open release page") { _, _ -> openRelease(info.releaseUrl) }
-                        .setNegativeButton("Close", null)
-                        .show()
+            }
+            updateDownload = null
+            result.onSuccess { apk ->
+                val install = {
+                    runCatching { UpdateInstaller.install(this@KeyoraSettingsActivity, apk) }.onFailure {
+                        sheet.showFailed("Couldn't open the installer", "You can install the update from the release page.", retry = false)
+                    }
+                    Unit
                 }
-            } catch (_: CancellationException) {
-                // Cancel is not a download failure; no dialog
-            } finally {
-                progress.dismiss()
-                if (updateProgress === progress) updateProgress = null
-                updateDownload = null
+                sheet.showReady(install)
+                install()
+            }.onFailure { error ->
+                if (error is UpdateVerificationException) {
+                    sheet.showFailed("Couldn't verify the update", "This download can't be installed over the current app. You can install it by hand from the release page.", retry = false)
+                } else {
+                    sheet.showFailed("Couldn't download the update", "Check your connection and try again.", retry = true)
+                }
             }
         }
     }
