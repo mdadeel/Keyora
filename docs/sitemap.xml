@@ -1,4 +1,12 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-  <url><loc>https://mdadeel.github.io/Keyora/</loc></url>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">
+  <url>
+    <loc>https://mdadeel.github.io/Keyora/</loc>
+    <lastmod>2026-12-30</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>1.0</priority>
+    <xhtml:link rel="alternate" hreflang="en" href="https://mdadeel.github.io/Keyora/"/>
+    <xhtml:link rel="alternate" hreflang="bn" href="https://mdadeel.github.io/Keyora/"/>
+    <image:image><image:loc>https://raw.githubusercontent.com/mdadeel/Keyora/main/fastlane/metadata/android/en-US/images/icon.png</image:loc><image:title>Keyora Bangla and Banglish keyboard</image:title></image:image>
+  </url>
 </urlset>
