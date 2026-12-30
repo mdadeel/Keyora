@@ -2,9 +2,11 @@ package com.keyora.ime
 
 import com.keyora.ime.ai.ByokAiClient
 import com.keyora.ime.data.ClipboardVaultDb
+import com.keyora.ime.data.ClipImages
 import com.keyora.ime.features.Dictionary
 import com.keyora.ime.features.InlineCalc
 import com.keyora.ime.features.KeyFeedback
+import com.keyora.ime.features.Letters
 import com.keyora.ime.features.TextRules
 import com.keyora.ime.features.UserModel
 import com.keyora.ime.features.WordSuggestions
@@ -290,6 +292,20 @@ class FeaturesTest {
         )) assertFalse(bad, UpdateInstaller.isTrustedUrl(bad))
     }
 
+    @Test fun accentedLatinHintsAreFilteredButShortcutsAndSymbolsStay() {
+        for (accented in listOf("ç", "Ç", "é", "ñ", "ł", "ş", "ğ", "ı", "ž")) {
+            assertTrue(accented, Letters.isAccentedLatin(accented[0]))
+        }
+        for (plain in listOf("c", "x", "v", "a", "1", "!", "€", "?", "\\", "|", "ক", "অ")) {
+            assertFalse(plain, Letters.isAccentedLatin(plain[0]))
+        }
+        // Only unreferenced copied images are cleaned up; current vault files are kept
+        assertEquals(
+            listOf("old.jpg", "extra.png"),
+            ClipImages.orphaned(listOf("old.jpg", "kept.jpg", "extra.png"), setOf("kept.jpg"))
+        )
+    }
+
     @Test fun downloadedUpdatesMustBeNewerAndSignedByTheSameKey() {
         assertEquals(
             "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
@@ -326,6 +342,7 @@ class FeaturesTest {
         assertEquals(listOf("ai", "tools"), KeyoraPrefs.cleanSmartbar(listOf("ai", "nope", "tools", "ai")))
         assertEquals(6, KeyoraPrefs.cleanSmartbar(full + "emoji" + "theme").size)
         assertEquals(full.drop(1) + "tools", KeyoraPrefs.cleanSmartbar(full.drop(1) + "emoji" + "tools"))
+        assertEquals(listOf("tools", "switch_kb"), KeyoraPrefs.cleanSmartbar(listOf("tools", "switch_kb")))
     }
 
     @Test fun toolbarKeepsCornersAndGroupsTheRest() {

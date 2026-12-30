@@ -515,7 +515,7 @@ class KeyoraPrefs(private val context: Context) {
         const val MAX_SMARTBAR_PINNED = 5
         val DEFAULT_SMARTBAR_PINNED = listOf("tools", "vault", "avro", "edit_pad", "ai", "voice")
         private val ALLOWED_SMARTBAR_IDS = setOf(
-            "vault", "voice", "avro", "ctrl", "edit_pad", "ai", "emoji",
+            "vault", "voice", "avro", "switch_kb", "ctrl", "edit_pad", "ai", "emoji",
             "num_row", "adjust", "theme", "hints", "undo", "incog", "settings"
         )
 

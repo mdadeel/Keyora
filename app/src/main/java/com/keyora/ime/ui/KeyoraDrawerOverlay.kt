@@ -48,6 +48,7 @@ interface DrawerActions {
     fun onClose()
     fun onVoiceInput()
     fun onSwitchLanguage(step: Int)
+    fun onSwitchKeyboard()
     fun hasSelection(): Boolean
     fun onHaptic()
 }
@@ -247,6 +248,10 @@ class KeyoraDrawerOverlay(
             "avro" -> {
                 actions.onClose()
                 actions.onSwitchLanguage(1)
+            }
+            "switch_kb" -> {
+                actions.onClose()
+                actions.onSwitchKeyboard()
             }
             "edit_pad" -> show(DrawerType.EDIT_PAD)
             "emoji" -> show(DrawerType.EMOJI)

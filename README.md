@@ -72,7 +72,7 @@ Already installed? Go to **Settings → About → Check for updates** to downloa
 
 - English, Banglish (type `ami`, get আমি) and বাংলা (Bangla letters on the keys) are built in. Add the others in **Settings → Languages**, up to seven at a time, built-in ones included.
 - Each language has suggestions, autocorrect that puts back missing accents (`manana` becomes `mañana`), and swipe typing. Banglish and বাংলা have suggestions.
-- Spanish, German, Turkish, the Nordic languages and Estonian have keys for their own letters. For the rest, hold a key: its accents come first, and the first one is shown at the top of the key.
+- Spanish, German, Turkish, the Nordic languages and Estonian have keys for their own letters. Hold a key for numbers and symbols; Z, X, C, V and A also offer undo, cut, copy, paste and select all.
 - The 31 added languages are in **beta**. If a word reads wrong in yours, [tell us](https://github.com/mdadeel/Keyora/issues).
 - Languages in other scripts, such as Hindi, Arabic and Russian, aren't supported yet.
 
@@ -100,7 +100,7 @@ Already installed? Go to **Settings → About → Check for updates** to downloa
 - Emoji suggestions while you type.
 - Voice typing in the language you are using, through your phone's speech service.
 - Hold the space bar, then slide to a language and let go to switch. Slide without holding to move the cursor. Drag backspace left to select letter by letter, then lift to delete.
-- Hold keys for accents, numbers and symbols, and a big number pad in number and phone fields.
+- Hold keys for numbers and symbols, and a big number pad in number and phone fields.
 - Layouts: QWERTY, QWERTZ, AZERTY, Bangla Probhat and Unijoy, and Spanish, German, Turkish, Nordic and Estonian letters. Each layout is a small text file in [`app/src/main/assets/layouts`](app/src/main/assets/layouts).
 
 **Bangla and Banglish**

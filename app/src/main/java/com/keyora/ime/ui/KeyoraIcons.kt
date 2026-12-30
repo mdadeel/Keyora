@@ -21,6 +21,7 @@ object KeyoraIcons {
         ToolMeta("vault", "Clipboard"),
         ToolMeta("voice", "Voice"),
         ToolMeta("avro", "Language"),
+        ToolMeta("switch_kb", "Switch keyboard"),
         ToolMeta("ctrl", "Shortcuts"),
         ToolMeta("edit_pad", "Edit"),
         ToolMeta("ai", "AI"),
@@ -381,6 +382,17 @@ object KeyoraIcons {
                 canvas.drawCircle(cx, cy, r * 0.92f, strokePaint)
                 canvas.drawOval(cx - r * 0.42f, cy - r * 0.92f, cx + r * 0.42f, cy + r * 0.92f, strokePaint)
                 canvas.drawLine(cx - r * 0.92f, cy, cx + r * 0.92f, cy, strokePaint)
+            }
+            "switch_kb" -> {
+                // Rounded keyboard outline with key dots and swap indicator
+                canvas.drawRoundRect(cx - r * 0.96f, cy - r * 0.62f, cx + r * 0.96f, cy + r * 0.56f, dp(2.2f), dp(2.2f), strokePaint)
+                val dotR = dp(0.95f)
+                for (row in -1..0) {
+                    val dy = cy - r * 0.22f + (row + 1) * r * 0.34f
+                    for (col in -2..2) canvas.drawCircle(cx + col * r * 0.3f, dy, dotR, fillPaint)
+                }
+                canvas.drawLine(cx - r * 0.42f, cy + r * 0.34f, cx + r * 0.42f, cy + r * 0.34f, strokePaint)
+                arrow(cx - r * 0.32f, cy + r * 0.92f, cx + r * 0.32f, cy + r * 0.92f)
             }
             "voice" -> {
                 // Microphone: capsule, cradle and stand

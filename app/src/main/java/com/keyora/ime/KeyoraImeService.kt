@@ -498,6 +498,10 @@ class KeyoraImeService : InputMethodService(), KeyoraKeyboardListener, DrawerAct
         useLanguage(picked[(picked.indexOf(prefs.language) + step).mod(picked.size)])
     }
 
+    override fun onSwitchKeyboard() {
+        getSystemService(InputMethodManager::class.java)?.showInputMethodPicker()
+    }
+
     private fun useLanguage(code: String) {
         finishAvro()
         val wasBangla = prefs.bangla

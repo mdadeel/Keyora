@@ -50,4 +50,16 @@ object Letters {
         if (s.all { it.code < 0x80 }) return s
         return buildString { for (c in s) if (c.code < 0x80) append(c) else append(folded.getOrPut(c) { WHOLE[c] ?: Normalizer.normalize(c.toString(), Normalizer.Form.NFD).take(1) }) }
     }
+
+    /** Accented Latin letters (ç, é, ñ, ł, ...) that held-key hints and menus leave out. */
+    fun isAccentedLatin(c: Char): Boolean {
+        if (c.code <= 0x7F) return false
+        return when (Character.UnicodeBlock.of(c.code)) {
+            Character.UnicodeBlock.LATIN_1_SUPPLEMENT,
+            Character.UnicodeBlock.LATIN_EXTENDED_A,
+            Character.UnicodeBlock.LATIN_EXTENDED_B,
+            Character.UnicodeBlock.LATIN_EXTENDED_ADDITIONAL -> true
+            else -> false
+        }
+    }
 }

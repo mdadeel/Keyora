@@ -110,6 +110,8 @@ interface KeyoraKeyboardListener {
     fun onKeySound(action: KeyAction)
     /** The next language the user picked, or with -1 the one before. */
     fun onSwitchLanguage(step: Int)
+    /** Opens Android's input method picker to switch to another keyboard app. */
+    fun onSwitchKeyboard()
     /** Backspace dragged left: select this many characters before the cursor. */
     fun onSelectBack(chars: Int)
     /** Backspace released after a drag: delete what is selected. */
@@ -1815,10 +1817,16 @@ class KeyoraKeyboardView(
         val shifted = if (banglaKeys && symPage == 0) layout(context, prefs.banglaLayout).let { (plain, shift) ->
             plain.flatten().zip(shift.flatten()).firstNotNullOfOrNull { (a, b) -> if (a == key) b else if (b == key) a else null }
         } else null
-        (listOfNotNull(shifted) + own + HOLD_CHARS[key].orEmpty().split(' ')).distinct().filter { it.isNotEmpty() && it != key }.forEach {
-            val ch = if (upper && it != "ß") Letters.upper(it) else it
-            options += HoldOption(ch, ch)
-        }
+        (listOfNotNull(shifted) + own + HOLD_CHARS[key].orEmpty().split(' '))
+            .distinct()
+            // Stray accents stay off English keys, but a language keeps its own letters (é, ñ, ą…)
+            .filter { it.isNotEmpty() && it != key && it.none { c -> Letters.isAccentedLatin(c) && c !in language?.letters.orEmpty() } }
+            // ü on German or ñ on Spanish has a key of its own
+            .filter { letter -> letterRows.none { row -> letter in row } }
+            .forEach {
+                val ch = if (upper && it != "ß") Letters.upper(it) else it
+                options += HoldOption(ch, ch)
+            }
         return options.take(7)
     }
 
@@ -1837,9 +1845,9 @@ class KeyoraKeyboardView(
             val c = keys[i]
             if (c.action == KeyAction.CHAR && c.value.any { it.isUpperCase() }) {
                 val lower = Letters.lower(c.value)
-                keys[i] = KeyCell(c.rect, lower, c.action, lower, c.isFn, c.hint, shortcut = c.shortcut, spoken = lower).withHints()
+                keys[i] = KeyCell(c.rect, lower, c.action, lower, c.isFn, hint = c.hint, shortcut = c.shortcut, spoken = lower).withHints()
             } else if (c.action == KeyAction.SHIFT && symPage == 0 && c.spoken != "Shift") {
-                keys[i] = KeyCell(c.rect, c.label, c.action, c.value, c.isFn, c.hint, shortcut = c.shortcut, spoken = "Shift")
+                keys[i] = KeyCell(c.rect, c.label, c.action, c.value, c.isFn, hint = c.hint, shortcut = c.shortcut, spoken = "Shift")
             }
         }
         a11y.invalidateRoot()
@@ -1910,6 +1918,7 @@ class KeyoraKeyboardView(
             "vault" -> listener.onOpenVault()
             "voice" -> listener.onVoiceInput()
             "avro" -> listener.onSwitchLanguage(1)
+            "switch_kb" -> listener.onSwitchKeyboard()
             "ctrl" -> { ctrlActive = !ctrlActive; invalidate() }
             "edit_pad" -> listener.onOpenEditPad()
             "ai" -> listener.onOpenAiRewrite()
@@ -2071,7 +2080,7 @@ class KeyoraKeyboardView(
             "done" to "Done"
         )
         val TOOL_NAMES = mapOf(
-            "tools" to "All tools", "vault" to "Clipboard", "voice" to "Voice typing", "avro" to "Next language", "ctrl" to "Shortcut keys", "edit_pad" to "Text editing",
+            "tools" to "All tools", "vault" to "Clipboard", "voice" to "Voice typing", "avro" to "Next language", "switch_kb" to "Switch keyboard", "ctrl" to "Shortcut keys", "edit_pad" to "Text editing",
             "ai" to "Quiet AI", "emoji" to "Emoji", "num_row" to "Number row", "adjust" to "Adjust position and size", "theme" to "Change theme",
             "hints" to "Key hints", "undo" to "Undo", "incog" to "Pause clipboard", "settings" to "Settings"
         )

@@ -1373,7 +1373,7 @@ class KeyoraSettingsActivity : AppCompatActivity() {
             addView(sectionLabel("Keys"))
             addView(makeToggleRow("Popup on press", "Show the letter above your finger", prefs.keyPopup) { prefs.keyPopup = it })
             addView(fullDivider())
-            addView(makeToggleRow("Key hints", "Small letters, numbers and shortcuts on the keys, showing what holding them gives", prefs.showShortcutHints) { prefs.showShortcutHints = it; preview.refreshAppearance() })
+            addView(makeToggleRow("Key hints", "Small hints on the keys, showing what holding them gives", prefs.showShortcutHints) { prefs.showShortcutHints = it; preview.refreshAppearance() })
             addView(fullDivider())
             addView(makeToggleRow("Theme charms", "Stickers and faces, in themes that have them", prefs.themeCharms) { prefs.themeCharms = it; preview.refreshAppearance() })
             addView(fullDivider())
@@ -1477,7 +1477,7 @@ class KeyoraSettingsActivity : AppCompatActivity() {
         root.addView(card().apply {
             addView(sectionLabel("Gestures"))
             val rows = listOf(
-                "Hold a key" to "Accents, numbers and symbols. Z, X, C, V and A also offer undo, cut, copy, paste and select all",
+                "Hold a key" to "Numbers and symbols. Z, X, C, V and A also offer undo, cut, copy, paste and select all",
                 "Spacebar slide" to "Slide left or right to move the cursor",
                 "Hold the spacebar, then slide" to "Shows your languages above the bar. Slide to one and let go to switch",
                 "Backspace drag" to "Slide left from backspace to select letter by letter, slide back to select less, lift to delete",
