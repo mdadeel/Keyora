@@ -166,6 +166,7 @@ Already installed? Go to **Settings → About → Check for updates** to downloa
 
 <details>
   <summary>Show FAQ</summary>
+  
 **Is Keyora free?**
 Yes. There are no ads, subscriptions or in-app purchases.
 
