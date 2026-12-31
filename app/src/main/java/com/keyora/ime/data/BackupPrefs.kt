@@ -1,5 +1,7 @@
 package com.keyora.ime.data
 
+import com.keyora.ime.theme.KeyoraPrefs
+
 /**
  * Which settings from a backup may be written back. [com.keyora.ime.theme.KeyoraPrefs] reads every setting with one
  * type, and SharedPreferences throws ClassCastException on each read of a value saved with another, so a damaged or
@@ -21,12 +23,16 @@ internal object BackupPrefs {
 
     /** The type KeyoraPrefs reads each setting with. BackupPrefsTest fails when a setting there is missing here. */
     val TYPES: Map<String, Type> = mapOf(
+        "app_languages" to Type.STRING,
         "auto_capitals" to Type.BOOLEAN,
         "auto_correct" to Type.BOOLEAN,
         "avro" to Type.BOOLEAN,
+        "backspace_speed" to Type.INT,
+        "backspace_words" to Type.BOOLEAN,
         "bangla_layout" to Type.STRING,
         "bangla_split" to Type.BOOLEAN,
         "banglish" to Type.BOOLEAN,
+        "bar_mode" to Type.INT,
         "bg_photo" to Type.BOOLEAN,
         "bottom_lift_dp" to Type.FLOAT,
         "clip_on_strip" to Type.BOOLEAN,
@@ -36,15 +42,26 @@ internal object BackupPrefs {
         "custom_key_style" to Type.INT,
         "double_space_period" to Type.BOOLEAN,
         "emoji_suggestions" to Type.BOOLEAN,
+        "float_alpha" to Type.FLOAT,
+        "float_width_dp" to Type.FLOAT,
+        "float_x" to Type.FLOAT,
+        "float_y" to Type.FLOAT,
         "follow_dev_font" to Type.BOOLEAN,
+        "game_apps" to Type.STRING_SET,
+        "game_phrases" to Type.STRING,
         "glide_typing" to Type.BOOLEAN,
+        "hand_width_left" to Type.FLOAT,
+        "hand_width_right" to Type.FLOAT,
         "haptic_enabled" to Type.BOOLEAN,
         "haptic_level" to Type.INT,
         "haptic_ms" to Type.INT,
         "hold_delay" to Type.INT,
         "incognito" to Type.BOOLEAN,
         "inline_calc" to Type.BOOLEAN,
+        "kb_mode" to Type.STRING,
+        "key_borders" to Type.BOOLEAN,
         "key_font_scale" to Type.FLOAT,
+        "key_gap_dp" to Type.FLOAT,
         "key_height_dp" to Type.FLOAT,
         "key_popup" to Type.BOOLEAN,
         "key_sound" to Type.BOOLEAN,
@@ -60,15 +77,22 @@ internal object BackupPrefs {
         "learned_words" to Type.STRING_SET,
         "onboarding_done" to Type.BOOLEAN,
         "one_hand" to Type.INT,
+        "per_app_language" to Type.BOOLEAN,
         "probhat" to Type.BOOLEAN,
         "recent_emoji" to Type.STRING,
         "screenshot_on_strip" to Type.BOOLEAN,
+        "show_app_behind" to Type.BOOLEAN,
         "show_hints" to Type.BOOLEAN,
         "show_num_row" to Type.BOOLEAN,
+        "side_tools" to Type.STRING,
         "skin_tone" to Type.INT,
         "skip_otp" to Type.BOOLEAN,
         "smartbar_pinned" to Type.STRING,
+        "space_cursor" to Type.BOOLEAN,
+        "split_gap" to Type.FLOAT,
+        "split_space" to Type.BOOLEAN,
         "split_wide" to Type.BOOLEAN,
+        "strong_correct" to Type.BOOLEAN,
         "text_shortcuts" to Type.STRING,
         "theme_charms" to Type.BOOLEAN,
         "theme_id" to Type.STRING,
@@ -79,7 +103,11 @@ internal object BackupPrefs {
     /** Letter layouts per language are saved as "layout_" and the language code. */
     private const val LAYOUT_PREFIX = "layout_"
 
-    fun typeOf(key: String): Type? = TYPES[key] ?: if (key.startsWith(LAYOUT_PREFIX)) Type.STRING else null
+    fun typeOf(key: String): Type? = TYPES[key] ?: when {
+        key.startsWith(LAYOUT_PREFIX) -> Type.STRING
+        // Sizes and places are saved again for sideways and for games
+        else -> KeyoraPrefs.SLOT_KEYS.firstOrNull { k -> KeyoraPrefs.SLOTS.any { k + it == key } }?.let(TYPES::get)
+    }
 
     /**
      * The entries that are safe to write: a known setting only with the type it is read with. Settings this version

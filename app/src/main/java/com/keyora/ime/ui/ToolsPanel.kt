@@ -22,12 +22,14 @@ import kotlin.math.roundToInt
 
 /**
  * Where the toolbar's icons sit: the first in the left corner, the last in the right corner, and the rest together in
- * the centre, always [gap] apart however many there are (closer only if they would not fit).
+ * the centre, always [gap] apart however many there are (closer only if they would not fit). [together] puts them all
+ * next to each other from the left, for wide screens.
  * Shared by the keyboard and the Tools panel, so an icon never jumps when one opens over the other.
  */
-internal fun barCentres(count: Int, width: Float, edge: Float, gap: Float): List<Float> {
+internal fun barCentres(count: Int, width: Float, edge: Float, gap: Float, together: Boolean = false): List<Float> {
     if (count < 2) return List(count) { edge }
     val step = minOf(gap, (width - edge * 2) / (count - 1))
+    if (together) return List(count) { edge + it * minOf(edge * 2, step) }
     return List(count) {
         when (it) {
             0 -> edge
@@ -99,7 +101,7 @@ class ToolsPanel(
         // The keyboard's own strip never mirrors, so neither does this one
         layoutDirection = LAYOUT_DIRECTION_LTR
         // Icons start where the keyboard had them
-        bar.zip(barCentres(bar.size, w.toFloat(), dpF(EDGE), dpF(GAP))).toMap(centres)
+        bar.zip(barCentres(bar.size, w.toFloat(), dpF(EDGE), dpF(GAP), prefs.barMode != 0)).toMap(centres)
         render(animate = editing)
     }
 
@@ -191,7 +193,7 @@ class ToolsPanel(
         "hints" -> prefs.showShortcutHints
         "incog" -> prefs.incognito
         "avro" -> prefs.bangla
-        else -> false
+        else -> prefs.toolOn(id)
     }
 
     private fun step() = minOf(dpF(58f), (w - dpF(DONE_ROOM + 16f)) / (KeyoraPrefs.MAX_SMARTBAR_PINNED + 1))
@@ -203,7 +205,7 @@ class ToolsPanel(
         val slot = drag?.slot
         val ids = chips.keys.toList()
         val count = ids.size + if (slot != null) 1 else 0
-        val places = if (editing) List(count) { editMiddle() + (it - (count - 1) / 2f) * step() } else barCentres(count, w.toFloat(), dpF(EDGE), dpF(GAP))
+        val places = if (editing) List(count) { editMiddle() + (it - (count - 1) / 2f) * step() } else barCentres(count, w.toFloat(), dpF(EDGE), dpF(GAP), prefs.barMode != 0)
         ids.forEachIndexed { i, id ->
             val x = places[if (slot != null && i >= slot) i + 1 else i]
             centres[id] = x

@@ -76,6 +76,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.math.max
+import kotlin.math.roundToInt
 
 enum class SettingsRoute(val key: String) {
     HOME("home"),
@@ -425,6 +426,7 @@ class KeyoraSettingsActivity : AppCompatActivity() {
 
     private fun renderRoute() {
         routeGeneration++
+        prefs.editSlot = slotShown.takeIf { currentRoute == SettingsRoute.PREFERENCES }
         hostContainer.removeAllViews()
         val page = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -1101,7 +1103,7 @@ class KeyoraSettingsActivity : AppCompatActivity() {
 
     /** Fills the theme tiles one picture at a time while the page is idle, so scrolling stays smooth. */
     private fun fillThumbs(tiles: List<Pair<KeyoraTheme, ImageView>>, width: Int) {
-        val look = with(prefs) { "$width $showNumberRow $keyHeightDp $themeCharms $language $languages $splitWide ${effectiveFontScale(this@KeyoraSettingsActivity)}" }
+        val look = with(prefs) { "$width $showNumberRow $keyHeightDp $themeCharms $language $languages ${effectiveFontScale(this@KeyoraSettingsActivity)}" }
         if (look != thumbLook) { thumbs.clear(); thumbLook = look }
         val left = ArrayDeque(tiles)
         android.os.Looper.myQueue().addIdleHandler {
@@ -1392,6 +1394,38 @@ class KeyoraSettingsActivity : AppCompatActivity() {
 
     // ===== Route 3: PREFERENCES =====
 
+    /** Which of [KeyoraPrefs.SLOTS] the page is changing; null for the way the phone is held. */
+    private var slotShown: String? = null
+
+    private fun cardNote(note: String) = TextView(this).apply {
+        text = note
+        textSize = 12.5f
+        setTextColor(textMuted)
+        setPadding(dp(4), dp(2), dp(4), dp(8))
+    }
+
+    private fun rowTitle(title: String) = TextView(this).apply {
+        text = title
+        textSize = 14.5f
+        setTextColor(textMain)
+        setPadding(dp(4), dp(10), dp(4), 0)
+    }
+
+    private fun editGamePhrases() {
+        val input = EditText(this).apply { setText(prefs.gamePhrases.joinToString(", ")); hint = "gg, help, push"; inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE }
+        val box = FrameLayout(this).apply { setPadding(dp(20), dp(8), dp(20), 0); addView(input) }
+        AlertDialog.Builder(this)
+            .setTitle("Quick chat, separated by commas")
+            .setMessage("Put the ones you use most first: only as many show as fit above the keys.")
+            .setView(box)
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Save") { _, _ ->
+                prefs.gamePhrases = input.text.toString().replace('\n', ' ').split(',').map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+                renderRoute()
+            }
+            .show()
+    }
+
     private fun buildPreferencesRoute(root: LinearLayout) {
         val preview = keyboardPreview()
         root.addView(card(10, 10).apply {
@@ -1400,15 +1434,61 @@ class KeyoraSettingsActivity : AppCompatActivity() {
         })
 
         root.addView(card().apply {
-            addView(sectionLabel("Layout"))
+            addView(sectionLabel("Size and layout"))
+            addView(cardNote("Upright, sideways and games each keep their own. While typing, the Adjust tool changes the same things by dragging."))
+            val sideways = prefs.landscape
+            val games = slotShown?.startsWith("_game") == true
+            fun choose(sideways: Boolean, games: Boolean) {
+                slotShown = (if (games) "_game" else "") + if (sideways) "_land" else ""
+                renderRoute()
+            }
+            addView(choiceRow(listOf("Upright", "Sideways"), { if (sideways) 1 else 0 }) { choose(it == 1, games) }.first)
+            addView(choiceRow(listOf("Normal", "In games"), { if (games) 1 else 0 }) { choose(sideways, it == 1) }.first)
+            addView(fullDivider())
+
+            val layouts = KeyoraPrefs.LAYOUTS.filter { it != KeyoraPrefs.SPLIT || sideways || resources.configuration.smallestScreenWidthDp >= 480 }
+            addView(choiceRow(layouts.map { it.replaceFirstChar(Char::uppercaseChar) }, { layouts.indexOf(prefs.layoutMode) }) { prefs.layoutMode = layouts[it]; renderRoute() }.first)
+            fun percent(title: String, note: String?, value: Float, from: Int, to: Int, set: (Float) -> Unit) =
+                addView(makeSliderRow(title, note, "${(value * 100).roundToInt()}%", to - from, (value * 100).roundToInt() - from) { p, tv ->
+                    set((from + p) / 100f)
+                    tv.text = "${from + p}%"
+                    preview.refreshAppearance()
+                })
+            when (prefs.layoutMode) {
+                KeyoraPrefs.SPLIT -> {
+                    percent("Gap in the middle", null, prefs.splitGap, 0, (KeyoraPrefs.MAX_SPLIT_GAP * 100).toInt()) { prefs.splitGap = it }
+                    addView(makeToggleRow("Space bar in each half", "Off: one space bar across the gap", prefs.splitSpace) { prefs.splitSpace = it; preview.refreshAppearance() })
+                }
+                KeyoraPrefs.LEFT, KeyoraPrefs.RIGHT -> {
+                    percent("Width", null, prefs.handWidth, 60, 85) { prefs.handWidth = it }
+                    KeyoraPrefs.SIDE_TOOLS.forEach { id ->
+                        val name = if (id == "vault") "Clipboard" else id.replaceFirstChar(Char::uppercaseChar)
+                        addView(makeToggleRow("$name button beside the keys", null, id in prefs.sideTools) { on ->
+                            prefs.sideTools = KeyoraPrefs.SIDE_TOOLS.filter { if (it == id) on else it in prefs.sideTools }
+                            preview.refreshAppearance()
+                        })
+                    }
+                }
+                KeyoraPrefs.FLOAT -> {
+                    addView(makeSliderRow("Width", "Drag the bar under the keys to move it, its corner to resize it", "${prefs.floatWidthDp.toInt()}dp",
+                        (KeyoraPrefs.MAX_FLOAT_DP - KeyoraPrefs.MIN_FLOAT_DP).toInt(), (prefs.floatWidthDp - KeyoraPrefs.MIN_FLOAT_DP).toInt()) { p, tv ->
+                        prefs.floatWidthDp = KeyoraPrefs.MIN_FLOAT_DP + p
+                        tv.text = "${prefs.floatWidthDp.toInt()}dp"
+                    })
+                    percent("Solidness", "Lower shows the app through the keyboard", prefs.floatAlpha, 40, 100) { prefs.floatAlpha = it }
+                }
+            }
+            addView(fullDivider())
             addView(makeToggleRow("Number row", "Always show 1–0 above letters", prefs.showNumberRow) {
                 prefs.showNumberRow = it
                 preview.refreshAppearance()
             })
             addView(fullDivider())
-            addView(makeToggleRow("Split on wide screens", "In landscape and on tablets the keys part in the middle, one half per thumb", prefs.splitWide) { prefs.splitWide = it })
+            addView(rowTitle("Toolbar"))
+            addView(choiceRow(listOf("Wide", "On the left", "Hidden"), { prefs.barMode }) { prefs.barMode = it; preview.refreshAppearance() }.first)
+            addView(cardNote("Hidden also hides suggestions. Hold ?123 to open the tools."))
             addView(fullDivider())
-            addView(makeSliderRow(
+            if (prefs.layoutMode != KeyoraPrefs.FLOAT) addView(makeSliderRow(
                 "Keyboard position",
                 "Move the keyboard up from the bottom edge",
                 "${prefs.bottomLiftDp.toInt()}dp",
@@ -1419,13 +1499,9 @@ class KeyoraSettingsActivity : AppCompatActivity() {
                 tv.text = "${p}dp"
                 preview.refreshAppearance()
             })
-        })
-
-        root.addView(card().apply {
-            addView(sectionLabel("Size"))
             addView(makeSliderRow(
                 "Key height",
-                null,
+                if (sideways) "Kept low enough to leave room for the app" else null,
                 "${prefs.keyHeightDp.toInt()}dp",
                 (KeyoraPrefs.MAX_KEY_HEIGHT_DP - KeyoraPrefs.MIN_KEY_HEIGHT_DP).toInt(),
                 (prefs.keyHeightDp - KeyoraPrefs.MIN_KEY_HEIGHT_DP).toInt()
@@ -1435,7 +1511,34 @@ class KeyoraSettingsActivity : AppCompatActivity() {
                 tv.text = "${v}dp"
                 preview.refreshAppearance()
             })
+            addView(makeSliderRow(
+                "Space between keys",
+                null,
+                "${prefs.keyGapDp.roundToInt()}dp",
+                (KeyoraPrefs.MAX_KEY_GAP_DP - KeyoraPrefs.MIN_KEY_GAP_DP).toInt(),
+                (prefs.keyGapDp - KeyoraPrefs.MIN_KEY_GAP_DP).roundToInt()
+            ) { p, tv ->
+                prefs.keyGapDp = KeyoraPrefs.MIN_KEY_GAP_DP + p
+                tv.text = "${prefs.keyGapDp.roundToInt()}dp"
+                preview.refreshAppearance()
+            })
             addView(fullDivider())
+            addView(actionRow("Reset ${if (games) "games, " else ""}${if (sideways) "sideways" else "upright"}", true, accentInk) { prefs.resetSize(); renderRoute() })
+        })
+
+        root.addView(card().apply {
+            addView(sectionLabel("Games and landscape"))
+            addView(cardNote("Open a game's chat, then tap Game mode in Keyora's tools. That app then gets a small floating keyboard with its own size and place, the game stays on screen, and your quick chat is one tap away."))
+            addView(actionRow("Quick chat: ${prefs.gamePhrases.joinToString(", ").ifEmpty { "none" }}", true, accentInk) { editGamePhrases() })
+            addView(fullDivider())
+            val count = prefs.gameApps.size
+            addView(actionRow(if (count == 0) "Game mode isn't on in any app" else "On in $count ${if (count == 1) "app" else "apps"}. Turn off everywhere", count > 0) { prefs.gameApps = emptySet(); renderRoute() })
+            addView(fullDivider())
+            addView(makeToggleRow("Keep the app on screen sideways", "Android covers it with a full-screen text box otherwise", prefs.showAppBehind) { prefs.showAppBehind = it })
+        })
+
+        root.addView(card().apply {
+            addView(sectionLabel("Text on the keys"))
             addView(makeSliderRow(
                 "Key font size",
                 null,
@@ -1465,6 +1568,8 @@ class KeyoraSettingsActivity : AppCompatActivity() {
             addView(fullDivider())
             addView(makeToggleRow("Key hints", "Small hints on the keys, showing what holding them gives", prefs.showShortcutHints) { prefs.showShortcutHints = it; preview.refreshAppearance() })
             addView(fullDivider())
+            addView(makeToggleRow("Key borders", "An outline around every key, in themes that have none", prefs.keyBorders) { prefs.keyBorders = it; preview.refreshAppearance() })
+            addView(fullDivider())
             addView(makeToggleRow("Theme charms", "Stickers and faces, in themes that have them", prefs.themeCharms) { prefs.themeCharms = it; preview.refreshAppearance() })
             addView(fullDivider())
             addView(TextView(context).apply {
@@ -1493,7 +1598,12 @@ class KeyoraSettingsActivity : AppCompatActivity() {
     private fun buildTypingRoute(root: LinearLayout) {
         root.addView(card().apply {
             addView(sectionLabel("Writing help"))
-            addView(makeToggleRow("Autocorrect", "Press delete right after a fix to undo it", prefs.autoCorrect) { prefs.autoCorrect = it })
+            addView(rowTitle("Autocorrect"))
+            addView(choiceRow(listOf("Off", "Gentle", "Strong"), { if (!prefs.autoCorrect) 0 else if (prefs.strongCorrect) 2 else 1 }) {
+                prefs.autoCorrect = it > 0
+                prefs.strongCorrect = it == 2
+            }.first)
+            addView(cardNote("Gentle fixes sure slips like “teh”, and guesses only once a sentence is clearly English. Everyday Banglish is left alone either way. Press delete right after a fix to undo it."))
             addView(fullDivider())
             addView(makeToggleRow("Word suggestions", "Offer words above the keys while you type. Swipe typing and Avro still show their choices", prefs.wordSuggestions) { prefs.wordSuggestions = it })
             addView(fullDivider())
@@ -1506,6 +1616,15 @@ class KeyoraSettingsActivity : AppCompatActivity() {
             addView(makeToggleRow("Double-space full stop", "Tap space twice to end a sentence", prefs.doubleSpacePeriod) { prefs.doubleSpacePeriod = it })
             addView(fullDivider())
             addView(makeToggleRow("Calculator", "Type a sum ending in =, like 24*15=, and the answer waits on the strip", prefs.inlineCalc) { prefs.inlineCalc = it })
+            addView(fullDivider())
+            addView(makeToggleRow("Remember the language per app", "Each app opens in the language you last used there. The list stays on this phone and in your backups", prefs.perAppLanguage) { prefs.perAppLanguage = it })
+            addView(fullDivider())
+            addView(makeToggleRow("Slide on space moves the cursor", null, prefs.spaceCursor) { prefs.spaceCursor = it })
+            addView(fullDivider())
+            addView(makeToggleRow("Slide on delete takes whole words", "Off: letter by letter", prefs.backspaceWords) { prefs.backspaceWords = it })
+            addView(fullDivider())
+            addView(rowTitle("Speed of a held delete"))
+            addView(choiceRow(listOf("Slow", "Normal", "Fast"), { prefs.backspaceSpeed }) { prefs.backspaceSpeed = it }.first)
             addView(fullDivider())
             addView(actionRow("Avro typing guide", true, accentInk) { showAvroGuide() })
         })
@@ -1570,7 +1689,8 @@ class KeyoraSettingsActivity : AppCompatActivity() {
                 "Hold a key" to "Numbers and symbols. Z, X, C, V and A also offer undo, cut, copy, paste and select all",
                 "Spacebar slide" to "Slide left or right to move the cursor",
                 "Hold the spacebar, then slide" to "Shows your languages above the bar. Slide to one and let go to switch",
-                "Backspace drag" to "Slide left from backspace to select letter by letter, slide back to select less, lift to delete",
+                "Backspace drag" to "Slide left from backspace to select what to delete, slide back to select less, lift to delete. Undo brings it back",
+                "Hold ?123" to "Opens the tools, also while the toolbar is hidden",
                 "Hold a toolbar icon" to "Lifts it so you can drag it. Move it along the bar, or drop it below to take it off",
                 "Hold a suggestion" to "Forgets a word Keyora learned, like a typo that keeps coming back"
             )
@@ -2060,6 +2180,7 @@ class KeyoraSettingsActivity : AppCompatActivity() {
         val generation = routeGeneration
         root.addView(card().apply {
             addView(sectionLabel("Privacy"))
+            addView(cardNote("In password boxes Keyora offers no words, learns nothing and saves nothing you copy. Your clipboard never leaves this phone unless you put it in a backup."))
             addView(makeToggleRow(
                 "Skip codes and passwords",
                 "Ignore 4–8 digit codes and anything that mentions a password",
@@ -2086,11 +2207,12 @@ class KeyoraSettingsActivity : AppCompatActivity() {
             val retentionLabel = when (prefs.clipRetentionHours) {
                 1 -> "Auto-clear unpinned: 1 hour"
                 24 -> "Auto-clear unpinned: 24 hours"
+                168 -> "Auto-clear unpinned: 7 days"
                 else -> "Auto-clear unpinned: Never"
             }
             addView(actionRow(retentionLabel, true) {
                 val options = KeyoraPrefs.RETENTION_OPTIONS
-                val labels = arrayOf("Never", "After 1 hour", "After 24 hours")
+                val labels = arrayOf("Never", "After 1 hour", "After 24 hours", "After 7 days")
                 AlertDialog.Builder(this@KeyoraSettingsActivity)
                     .setTitle("Auto-clear unpinned clips")
                     .setSingleChoiceItems(labels, options.indexOf(prefs.clipRetentionHours).coerceAtLeast(0)) { d, i ->
@@ -2501,7 +2623,6 @@ class KeyoraSettingsActivity : AppCompatActivity() {
                     prefs.inlineCalc = true
                     prefs.clipOnStrip = true
                     prefs.clipRetentionHours = 0
-                    prefs.oneHand = 0
                     prefs.banglaLayout = "probhat"
                     prefs.skinTone = 0
                     prefs.skipOtp = true

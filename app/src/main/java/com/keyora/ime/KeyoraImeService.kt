@@ -51,6 +51,7 @@ import com.keyora.ime.voice.VoiceInput
 import com.keyora.ime.ui.DrawerType
 import com.keyora.ime.ui.KeyoraDrawerOverlay
 import com.keyora.ime.ui.KeyoraKeyboardListener
+import com.keyora.ime.ui.KeyboardFrame
 import com.keyora.ime.ui.KeyoraKeyboardView
 import com.keyora.ime.ui.Strip
 import kotlinx.coroutines.CancellationException
@@ -72,6 +73,9 @@ class KeyoraImeService : InputMethodService(), KeyoraKeyboardListener, DrawerAct
     private val aiClient by lazy { ByokAiClient(this) }
     private var keyboardView: KeyoraKeyboardView? = null
     private var drawer: KeyoraDrawerOverlay? = null
+    private var frame: KeyboardFrame? = null
+    /** What panels leave free under them; floating, they cover the drag bar. */
+    private val drawerClearPx: Int get() = if (frame?.floating == true) 0 else keyboardView?.bottomClearPx ?: 0
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val feedback by lazy { KeyFeedback(this, prefs) }
@@ -208,14 +212,32 @@ class KeyoraImeService : InputMethodService(), KeyoraKeyboardListener, DrawerAct
     private fun otherDictionaries(): List<Dictionary> = dictionaries.values.filter { it !== dictionary }
 
     override fun onCreateInputView(): View {
-        val root = FrameLayout(this)
         val keyboard = KeyoraKeyboardView(this, prefs, this).also { keyboardView = it }
         val overlay = KeyoraDrawerOverlay(this, prefs, vault, { aiClient }, { emoji }, this).apply {
             visibility = View.GONE
         }.also { drawer = it }
-        root.addView(keyboard, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-        root.addView(overlay, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
-        return root
+        return KeyboardFrame(this, prefs, keyboard, overlay).also { frame = it }
+    }
+
+    override fun onStartInput(attribute: EditorInfo?, restarting: Boolean) {
+        super.onStartInput(attribute, restarting)
+        // Before the window is shown: games have their own size, place and full-screen rule
+        prefs.gameMode = attribute?.packageName?.let { it in prefs.gameApps } == true
+    }
+
+    /** Sideways, Android covers the app with a big text box unless told not to; a floating keyboard or a game wants the app. */
+    override fun onEvaluateFullscreenMode(): Boolean =
+        !prefs.gameMode && !prefs.showAppBehind && frame?.floating != true && prefs.layoutMode != KeyoraPrefs.FLOAT && super.onEvaluateFullscreenMode()
+
+    /** A floating keyboard pushes nothing up, and touches around it go to the app. */
+    override fun onComputeInsets(outInsets: Insets) {
+        super.onComputeInsets(outInsets)
+        val floating = frame?.takeIf { it.floating && it.isShown } ?: return
+        val height = window?.window?.decorView?.height ?: return
+        outInsets.contentTopInsets = height
+        outInsets.visibleTopInsets = height
+        outInsets.touchableInsets = Insets.TOUCHABLE_INSETS_REGION
+        floating.touchable(outInsets.touchableRegion)
     }
 
     override fun onStartInputView(info: EditorInfo, restarting: Boolean) {
@@ -241,6 +263,7 @@ class KeyoraImeService : InputMethodService(), KeyoraKeyboardListener, DrawerAct
         glided = null
         selectAnchor = -1
         dictionary?.replaceLearned(prefs.learnedWords)
+        if (!restarting && prefs.perAppLanguage && smartField) prefs.languageFor(info.packageName.orEmpty())?.let { if (it != prefs.language) prefs.language = it }
         // Picked other languages in Settings
         if (applied != languageState()) applyLanguage()
         pruneExpiredClips()
@@ -295,6 +318,7 @@ class KeyoraImeService : InputMethodService(), KeyoraKeyboardListener, DrawerAct
         finishAvro()
         resetAvroState()
         selectAnchor = -1
+        deleted = ""
         model?.let { m -> scope.launch(Dispatchers.IO) { m.save() } }
     }
 
@@ -494,7 +518,8 @@ class KeyoraImeService : InputMethodService(), KeyoraKeyboardListener, DrawerAct
             selectAnchor = extracted.selectionEnd.coerceIn(0, dragText.length)
         }
         // Never split a Bangla conjunct/vowel sign or an emoji
-        val start = TextRules.floorGraphemeBoundary(dragText, (selectAnchor - chars).coerceAtLeast(0))
+        val start = if (prefs.backspaceWords) (0 until chars).fold(selectAnchor) { at, _ -> TextRules.wordLeft(dragText, at) }
+            else TextRules.floorGraphemeBoundary(dragText, (selectAnchor - chars).coerceAtLeast(0))
         ic.setSelection(dragOffset + start, dragOffset + selectAnchor)
     }
 
@@ -503,7 +528,10 @@ class KeyoraImeService : InputMethodService(), KeyoraKeyboardListener, DrawerAct
         selectAnchor = -1
         dragText = ""
         // Dragged back to the start: nothing selected, nothing deleted
-        if (hasSelection()) currentInputConnection?.commitText("", 1)
+        if (hasSelection()) {
+            keepSelected()
+            currentInputConnection?.commitText("", 1)
+        }
         refresh()
     }
 
@@ -521,6 +549,7 @@ class KeyoraImeService : InputMethodService(), KeyoraKeyboardListener, DrawerAct
         finishAvro()
         val wasBangla = prefs.bangla
         prefs.language = code
+        currentInputEditorInfo?.packageName?.takeIf { prefs.perAppLanguage && mayLearn() }?.let { prefs.rememberLanguage(it, code) }
         applyLanguage()
         if (prefs.bangla) keyboardView?.clearShift()
         keyboardView?.refreshAppearance()
@@ -690,6 +719,34 @@ class KeyoraImeService : InputMethodService(), KeyoraKeyboardListener, DrawerAct
         }
     }
 
+    // ===== Deleted text =====
+
+    /** What the last run of deleting took away, for Undo; only until something else is typed or the field closes. */
+    private var deleted = ""
+    /** The text before the cursor right after it. */
+    private var deletedAt = ""
+
+    /** Call before deleting [text] from the end of [before]. Deletes in a row add up. */
+    private fun keepDeleted(text: String, before: String) {
+        if (!smartField || text.isEmpty()) return
+        deleted = if (deleted.isNotEmpty() && before.takeLast(UNDO_CONTEXT) == deletedAt) text + deleted else text
+        deletedAt = before.dropLast(text.length).takeLast(UNDO_CONTEXT)
+    }
+
+    private fun keepSelected() {
+        val text = runCatching { currentInputConnection?.getSelectedText(0)?.toString() }.getOrNull() ?: return
+        // The selection isn't part of the text before the cursor
+        if (smartField) { deleted = text; deletedAt = before(UNDO_CONTEXT) }
+    }
+
+    /** Puts the last deleted text back if the cursor is still where it was. */
+    private fun restoreDeleted(ic: InputConnection): Boolean {
+        val text = deleted
+        deleted = ""
+        if (text.isEmpty() || hasSelection() || before(UNDO_CONTEXT) != deletedAt) return false
+        return ic.commitText(text, 1)
+    }
+
     // ===== Typing =====
 
     private fun before(n: Int = 64): String = currentInputConnection?.getTextBeforeCursor(n, 0)?.toString().orEmpty()
@@ -810,7 +867,7 @@ class KeyoraImeService : InputMethodService(), KeyoraKeyboardListener, DrawerAct
         val before = snapshot ?: before()
         if (!TextRules.isPlainWord(before)) return false
         val typed = TextRules.trailingWord(before)
-        val fixed = WordSuggestions.correction(before, dictionary, model, otherDictionaries()) ?: return false
+        val fixed = WordSuggestions.correction(before, dictionary, model, otherDictionaries(), gentle = !prefs.strongCorrect) ?: return false
         ic.deleteSurroundingText(typed.length, 0)
         ic.commitText(fixed + separator, 1)
         lastFix = Fix(typed, fixed, separator, TextRules.previousWord(before))
@@ -844,6 +901,7 @@ class KeyoraImeService : InputMethodService(), KeyoraKeyboardListener, DrawerAct
             resetAvroState()
             lastFix = null
             autoSpace = null
+            keepSelected()
             whileUpdatingAvro {
                 if (composing) ic.finishComposingText()
                 ic.commitText("", 1)
@@ -866,6 +924,7 @@ class KeyoraImeService : InputMethodService(), KeyoraKeyboardListener, DrawerAct
         // One delete takes back a whole swiped word
         liveGlide(before)?.let {
             glided = null
+            keepDeleted(it.word + " ", before)
             ic.deleteSurroundingText(it.word.length + 1, 0)
             if (mayLearn()) model?.unrecord(TextRules.previousWord(before.dropLast(it.word.length + 1)), it.word)
             return refresh()
@@ -885,7 +944,10 @@ class KeyoraImeService : InputMethodService(), KeyoraKeyboardListener, DrawerAct
             }
             // Terminals and games expect a real key press
             before.isEmpty() -> sendDownUpKeyEvents(android.view.KeyEvent.KEYCODE_DEL)
-            else -> ic.deleteSurroundingText(TextRules.lastGraphemeLength(before), 0)
+            else -> TextRules.lastGraphemeLength(before).let {
+                keepDeleted(before.takeLast(it), before)
+                ic.deleteSurroundingText(it, 0)
+            }
         }
         refresh()
     }
@@ -906,8 +968,10 @@ class KeyoraImeService : InputMethodService(), KeyoraKeyboardListener, DrawerAct
             cancelAvro()
             return refresh()
         }
-        val match = LAST_WORD.find(before(256)) ?: return
+        val before = before(256)
+        val match = LAST_WORD.find(before) ?: return
         rawToken = null
+        keepDeleted(match.value, before)
         ic.deleteSurroundingText(match.value.length, 0)
         refresh()
     }
@@ -992,8 +1056,26 @@ class KeyoraImeService : InputMethodService(), KeyoraKeyboardListener, DrawerAct
         refresh()
     }
 
+    /** The layout tools: they change the keyboard, not the text. True when [id] was one. */
+    private fun switchLayout(id: String): Boolean {
+        when (id) {
+            "one_hand" -> prefs.layoutMode = if (prefs.oneHand == 0) KeyoraPrefs.RIGHT else KeyoraPrefs.FULL
+            "float" -> prefs.layoutMode = if (prefs.layoutMode == KeyoraPrefs.FLOAT) KeyoraPrefs.FULL else KeyoraPrefs.FLOAT
+            "game" -> {
+                val app = currentInputEditorInfo?.packageName ?: return true
+                prefs.gameMode = app !in prefs.gameApps
+                prefs.gameApps = if (prefs.gameMode) prefs.gameApps + app else prefs.gameApps - app
+            }
+            else -> return false
+        }
+        if (id == "game") notice = if (prefs.gameMode) "Game mode on for this app" else "Game mode off for this app"
+        onAppearanceChanged()
+        return true
+    }
+
     override fun onShortcut(shortcut: String) {
         finishAvro()
+        if (switchLayout(shortcut)) return
         val ic = currentInputConnection ?: return
         when (shortcut) {
             "cut" -> { clearTypingState(); ic.performContextMenuAction(android.R.id.cut) }
@@ -1015,7 +1097,7 @@ class KeyoraImeService : InputMethodService(), KeyoraKeyboardListener, DrawerAct
             "paste" -> pasteLatest()
             "undo" -> {
                 clearTypingState()
-                if (!ic.performContextMenuAction(android.R.id.undo)) sendUndoKey(ic, redo = false)
+                if (!restoreDeleted(ic) && !ic.performContextMenuAction(android.R.id.undo)) sendUndoKey(ic, redo = false)
             }
             "selectall" -> { clearTypingState(); ic.performContextMenuAction(android.R.id.selectAll) }
             "redo" -> {
@@ -1069,6 +1151,7 @@ class KeyoraImeService : InputMethodService(), KeyoraKeyboardListener, DrawerAct
             val before = before(2000)
             val left = before.substringAfterLast('\n').length
             val right = ic.getTextAfterCursor(2000, 0)?.toString().orEmpty().substringBefore('\n').length
+            if (right == 0) keepDeleted(before.takeLast(left), before)
             if (left + right > 0) ic.deleteSurroundingText(left, right)
             else if (before.isNotEmpty()) ic.deleteSurroundingText(1, 0)
         } finally {
@@ -1087,7 +1170,9 @@ class KeyoraImeService : InputMethodService(), KeyoraKeyboardListener, DrawerAct
         val sensitive = description.extras?.getBoolean("android.content.extra.IS_SENSITIVE") == true
         // Whatever the strip was offering is no longer the latest copy
         if (description.label != OWN_LABEL) clipOffer.clear()
-        if (prefs.incognito || sensitive || description.label == OWN_LABEL) return refresh()
+        // Some apps let a password that is showing be copied
+        val fromPassword = viewShowing && currentInputEditorInfo?.inputType?.let(::isPassword) == true
+        if (prefs.incognito || sensitive || fromPassword || description.label == OWN_LABEL) return refresh()
         val items = (0 until clip.itemCount).map { clip.getItemAt(it) }
         val uri = items.firstNotNullOfOrNull { it.uri }
         val text = if (uri == null) items.firstOrNull()?.coerceToText(this)?.toString() else items.firstOrNull()?.text?.toString()
@@ -1278,6 +1363,10 @@ class KeyoraImeService : InputMethodService(), KeyoraKeyboardListener, DrawerAct
             if (before.endsWith(it.text.takeLast(64))) return view.setStrip(Strip.Clip(it.text, null))
             pasteAgain = null
         }
+        // Quick chat: games often don't say what kind of box they have
+        if (prefs.gameMode && before.isBlank() && (smartField || info?.inputType == InputType.TYPE_NULL)) {
+            prefs.gamePhrases.takeIf { it.isNotEmpty() }?.let { return view.setStrip(Strip.Suggestions(it, 0, null)) }
+        }
         if (!smartField || !prefs.wordSuggestions || before.isBlank()) return view.setStrip(Strip.Tools)
         val code = wordsCode(prefs.language)
         val others = otherDictionaries()
@@ -1290,7 +1379,7 @@ class KeyoraImeService : InputMethodService(), KeyoraKeyboardListener, DrawerAct
                 if (grammar != null) {
                     return@withContext WordSuggestions.SuggestionResult(listOf(grammar.replacement, grammar.original), grammar.replaceLength, null)
                 }
-                val words = WordSuggestions.suggest(before, dictionary, model, prefs.textShortcuts, next = if (code == "en") nextWords else emptyMap(), bangla = bangla, starters = if (prefs.bangla) WordSuggestions.banglaStarters else Languages.of(this@KeyoraImeService, code)?.starters, others = others)
+                val words = WordSuggestions.suggest(before, dictionary, model, prefs.textShortcuts, next = if (code == "en") nextWords else emptyMap(), bangla = bangla, starters = if (prefs.bangla) WordSuggestions.banglaStarters else Languages.of(this@KeyoraImeService, code)?.starters, others = others, gentle = !prefs.strongCorrect)
                 // The word with its emoji takes the third place: tapping it keeps the word and adds the emoji
                 val typed = TextRules.trailingWord(before)
                 val pick = typed.takeIf { code == "en" && prefs.emojiSuggestions && words.replaceLength > 0 }?.let { emoji?.forWord(it) }
@@ -1393,14 +1482,12 @@ class KeyoraImeService : InputMethodService(), KeyoraKeyboardListener, DrawerAct
     // ===== Panels =====
 
     private fun showDrawer(type: DrawerType, query: String = "") {
-        val view = keyboardView ?: return
-        drawer?.show(type, view.bottomClearPx, query)
+        drawer?.show(type, drawerClearPx, query)
     }
 
     override fun onOpenTools() = showDrawer(DrawerType.TOOLS)
     override fun onEditBar(id: String?, x: Float, y: Float) {
-        val view = keyboardView ?: return
-        drawer?.editBar(view.bottomClearPx, id, x, y)
+        drawer?.editBar(drawerClearPx, id, x, y)
     }
     override fun onBarDrag(x: Float, y: Float) { drawer?.dragBar(x, y) }
     override fun onBarDrop(cancelled: Boolean) { drawer?.dropBar(cancelled) }
@@ -1415,6 +1502,8 @@ class KeyoraImeService : InputMethodService(), KeyoraKeyboardListener, DrawerAct
     override fun onAppearanceChanged() {
         matchSystemBar()
         keyboardView?.refreshAppearance()
+        frame?.requestLayout()
+        updateFullscreenMode()
         refresh()
     }
 
@@ -1597,6 +1686,18 @@ class KeyoraImeService : InputMethodService(), KeyoraKeyboardListener, DrawerAct
             InputType.TYPE_TEXT_VARIATION_PASSWORD, InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD,
             InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD, InputType.TYPE_TEXT_VARIATION_URI
         )
+
+        private const val UNDO_CONTEXT = 64
+
+        fun isPassword(inputType: Int): Boolean {
+            val variation = inputType and InputType.TYPE_MASK_VARIATION
+            return when (inputType and InputType.TYPE_MASK_CLASS) {
+                InputType.TYPE_CLASS_TEXT -> variation == InputType.TYPE_TEXT_VARIATION_PASSWORD ||
+                    variation == InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD || variation == InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD
+                InputType.TYPE_CLASS_NUMBER -> variation == InputType.TYPE_NUMBER_VARIATION_PASSWORD
+                else -> false
+            }
+        }
 
         /** True while the cursor still sits right after the text we just inserted. */
         fun keepsOwnCommit(beforeCursor: String, expected: String): Boolean = beforeCursor.endsWith(expected)

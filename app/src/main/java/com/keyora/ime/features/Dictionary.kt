@@ -7,7 +7,7 @@ import kotlin.math.abs
  * Offline word list: completion and spelling correction. Built from lines of "word<TAB>frequency", sorted by lowercase
  * word; in the languages of languages.txt, by that word without its accents, so "manana" finds "mañana".
  */
-class Dictionary(reader: BufferedReader, learned: Collection<String> = emptyList(), private val language: String = "en") {
+class Dictionary(reader: BufferedReader, learned: Collection<String> = emptyList(), val language: String = "en") {
     private val words: Array<String>
     private val lower: Array<String>
     /** [lower] without accents, which is what gets searched. English and বাংলা share the array. */

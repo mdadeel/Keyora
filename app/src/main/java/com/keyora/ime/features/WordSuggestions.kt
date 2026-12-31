@@ -21,6 +21,7 @@ object WordSuggestions {
     /**
      * [model] holds what this user types (any language, incl. Banglish). Their own words rank first, and a word
      * they use is never "corrected" into English. In a Banglish sentence only clear English typos are.
+     * [gentle] is what [correction] means by it.
      * [dictionary] is the language in use, [others] the other languages the user picked, [starters] how its sentences begin.
      */
     fun suggest(
@@ -32,7 +33,8 @@ object WordSuggestions {
         next: Map<String, String> = emptyMap(),
         bangla: Dictionary? = null,
         starters: List<String>? = null,
-        others: Collection<Dictionary> = emptyList()
+        others: Collection<Dictionary> = emptyList(),
+        gentle: Boolean = false
     ): SuggestionResult {
         val typed = TextRules.trailingWord(before)
         val previous = TextRules.previousWord(before)?.let(Letters::lower)
@@ -64,7 +66,7 @@ object WordSuggestions {
         }
         val banglish = isBanglishText(before.dropLast(typed.length), dictionary, model)
         val fix = fix(typed, banglish, dictionary, model, others)
-        val correction = fix?.takeIf { it.sure }?.word
+        val correction = fix?.takeIf { it.sure && (!gentle || isClear(typed, it.word, banglish, dictionary, model, others)) }?.word
         val known = model?.complete(typed, max * 2, previous).orEmpty().filterNot { isForeign(it, dictionary, others) }
         val (own, listed) = known.partition { model!!.uses(it) >= UserModel.KNOWN_AFTER }
         val english = dictionary?.complete(typed, max).orEmpty()
@@ -91,19 +93,27 @@ object WordSuggestions {
         return SuggestionResult(final, typed.length, correction)
     }
 
-    /** What autocorrect should turn the word before the cursor into, or null to leave it. */
-    fun correction(before: String, dictionary: Dictionary?, model: UserModel?, others: Collection<Dictionary> = emptyList()): String? {
+    /**
+     * What autocorrect should turn the word before the cursor into, or null to leave it. [gentle] leaves anything but
+     * an almost certain slip until the words before it show the sentence is in English.
+     */
+    fun correction(before: String, dictionary: Dictionary?, model: UserModel?, others: Collection<Dictionary> = emptyList(), gentle: Boolean = false): String? {
         val typed = TextRules.trailingWord(before)
         if (typed.isEmpty()) return null
-        return fix(typed, isBanglishText(before.dropLast(typed.length), dictionary, model), dictionary, model, others)?.takeIf { it.sure }?.word
+        val banglish = isBanglishText(before.dropLast(typed.length), dictionary, model)
+        return fix(typed, banglish, dictionary, model, others)
+            ?.takeIf { it.sure && (!gentle || isClear(typed, it.word, banglish, dictionary, model, others)) }?.word
     }
+
+    private fun isClear(typed: String, word: String, banglish: Boolean?, dictionary: Dictionary?, model: UserModel?, others: Collection<Dictionary>): Boolean =
+        banglish == false || word.equals(typed, ignoreCase = true) || isTypo(typed, dictionary, model, others)
 
     /**
      * An almost certain slip on a common word: "teh", "dont", "seperate". Typing it often doesn't make it a word of
      * the user's own; undoing its fix or picking it does. Short words one letter off may be names or Banglish, so they don't count.
      */
     fun isTypo(typed: String, dictionary: Dictionary?, model: UserModel?, others: Collection<Dictionary> = emptyList()): Boolean {
-        if (dictionary == null || model?.isPackWord(typed) == true || others.any { it.isKnown(typed) }) return false
+        if (dictionary == null || isProtected(typed, dictionary) || model?.isPackWord(typed) == true || others.any { it.isKnown(typed) }) return false
         val fixed = dictionary.correct(typed) ?: return false
         if (dictionary.frequency(fixed) < COMMON_ENGLISH || !dictionary.isSure(typed, fixed)) return false
         val t = Letters.lower(typed)
@@ -117,6 +127,7 @@ object WordSuggestions {
     private fun fix(typed: String, banglish: Boolean?, dictionary: Dictionary?, model: UserModel?, others: Collection<Dictionary>): Fix? {
         // Bangla written directly (Probhat) or already committed by Avro is never an English typo
         if (typed.any { it in '\u0980'..'\u09FF' }) return null
+        if (isProtected(typed, dictionary)) return null
         if (model?.isKnown(typed) == true && (banglish == true || !isTypo(typed, dictionary, model, others))) return null
         // An everyday word of another language the user picked isn't a mistake
         if (others.any { it.frequency(typed) >= COMMON_ENGLISH }) return null
@@ -216,6 +227,9 @@ object WordSuggestions {
     fun isBanglish(word: String, dictionary: Dictionary?, model: UserModel?): Boolean =
         model?.isPackWord(word) == true && (dictionary?.frequency(word) ?: 0) < COMMON_ENGLISH
 
+    private fun isProtected(typed: String, dictionary: Dictionary?): Boolean =
+        dictionary?.language == "en" && Letters.lower(typed) in PROTECTED
+
     private fun isBangla(c: Char) = c in '\u0980'..'\u09FF'
 
     private val WORD = Regex("[\\p{L}\\p{M}']+")
@@ -223,6 +237,11 @@ object WordSuggestions {
     private const val WORDS_JUDGED = 5
     private const val COMMON_ENGLISH = 100
     private const val COMMON_BANGLISH = 120
+
+    /** Everyday Banglish that English autocorrect leaves alone even when Banglish isn't among the picked languages. */
+    private val PROTECTED = ("ei ai to na ki je se ek dui tin ar o te e theke diye kore hobe ache nai chai jai khai boli dekhi " +
+        "shuni bujhi jani pari lage mone ekhon tokhon kokhon keno kothay kemne kemon bhalo kharap onek kom beshi shob kichu keu " +
+        "ami tumi apni tara amra tomra amar tomar apnar bhai bondhu ajke kalke ekhane okhane jekhane").split(' ').toSet()
 
     private val JUKTOBORNO_HINTS = mapOf(
         'ক' to listOf("ক্ষ", "ক্র", "ক্ত", "ক্য", "ক্ল", "ক্স"),

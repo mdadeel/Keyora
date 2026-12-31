@@ -28,6 +28,9 @@ object KeyoraIcons {
         ToolMeta("emoji", "Emoji"),
         ToolMeta("num_row", "Number row"),
         ToolMeta("adjust", "Adjust"),
+        ToolMeta("one_hand", "One hand"),
+        ToolMeta("float", "Floating"),
+        ToolMeta("game", "Game mode"),
         ToolMeta("theme", "Theme"),
         ToolMeta("hints", "Hints"),
         ToolMeta("undo", "Undo"),
@@ -223,6 +226,25 @@ object KeyoraIcons {
             "one_hand" -> {
                 canvas.drawRoundRect(cx - r * 1.1f, cy - r * 0.8f, cx + r * 1.1f, cy + r * 0.8f, dp(3f), dp(3f), strokePaint)
                 canvas.drawRoundRect(cx - r * 0.2f, cy - r * 0.4f, cx + r * 0.75f, cy + r * 0.4f, dp(1.5f), dp(1.5f), fillPaint)
+            }
+            "float" -> {
+                canvas.drawRoundRect(cx - r * 1.1f, cy - r * 0.9f, cx + r * 1.1f, cy + r * 0.9f, dp(3f), dp(3f), strokePaint)
+                canvas.drawRoundRect(cx - r * 0.5f, cy - r * 0.2f, cx + r * 0.75f, cy + r * 0.55f, dp(1.5f), dp(1.5f), fillPaint)
+            }
+            "dock" -> {
+                arrow(0f, -0.95f, 0f, 0.35f)
+                line(-0.95f, 0.9f, 0.95f, 0.9f)
+            }
+            "float_size" -> {
+                line(-0.7f, 0.8f, 0.8f, -0.7f)
+                line(0.05f, 0.8f, 0.8f, 0.05f)
+            }
+            "game" -> {
+                canvas.drawRoundRect(cx - r * 1.15f, cy - r * 0.65f, cx + r * 1.15f, cy + r * 0.7f, r * 0.65f, r * 0.65f, strokePaint)
+                line(-0.8f, 0f, -0.2f, 0f)
+                line(-0.5f, -0.3f, -0.5f, 0.3f)
+                canvas.drawCircle(cx + r * 0.35f, cy + r * 0.2f, r * 0.13f, fillPaint)
+                canvas.drawCircle(cx + r * 0.72f, cy - r * 0.15f, r * 0.13f, fillPaint)
             }
             "full" -> {
                 arrow(0f, 0f, -1.1f, 0f)

@@ -92,12 +92,21 @@ class EmojiData(context: Context) {
             "lips" to listOf("biting lip", "mouth", "kiss mark"), "lip" to listOf("biting lip", "mouth"), "bite" to listOf("biting lip"), "flirt" to listOf("biting lip", "winking", "smirking"),
             "car" to listOf("automobile"), "bike" to listOf("bicycle", "motorcycle"), "birthday" to listOf("cake", "wrapped gift"),
             // Banglish
-            "valobashi" to listOf("red heart"), "bhalobashi" to listOf("red heart"), "hasi" to listOf("tears of joy"),
+            "valobashi" to listOf("red heart"), "bhalobashi" to listOf("red heart"), "hasi" to listOf("tears of joy"), "hashi" to listOf("tears of joy"),
             "dukkho" to listOf("crying face"), "kanna" to listOf("loudly crying"), "khushi" to listOf("smiling face with smiling eyes"),
             "rag" to listOf("enraged"), "ghum" to listOf("sleeping face"), "cha" to listOf("hot beverage"),
             "bhat" to listOf("cooked rice"), "khabar" to listOf("curry rice"), "taka" to listOf("money bag"),
             "bristi" to listOf("cloud with rain"), "dhonnobad" to listOf("folded hands"), "shuvo" to listOf("sparkles"),
-            "accha" to listOf("thumbs up"), "thik" to listOf("thumbs up"), "osthir" to listOf("fire"), "joss" to listOf("fire"), "lit" to listOf("fire")
+            "accha" to listOf("thumbs up"), "thik" to listOf("thumbs up"), "osthir" to listOf("fire"), "joss" to listOf("fire"), "lit" to listOf("fire"),
+            "agun" to listOf("fire"), "ful" to listOf("rose", "blossom", "bouquet"), "phul" to listOf("rose", "blossom", "bouquet"), "bari" to listOf("house"),
+            "chad" to listOf("crescent moon", "full moon"), "surjo" to listOf("sun"), "jonmodin" to listOf("birthday cake"), "khela" to listOf("video game", "soccer ball"),
+            // বাংলা
+            "হাসি" to listOf("tears of joy"), "ভালোবাসা" to listOf("red heart"), "ভালোবাসি" to listOf("red heart"), "দুঃখ" to listOf("crying face"),
+            "কান্না" to listOf("loudly crying"), "খুশি" to listOf("smiling face with smiling eyes"), "রাগ" to listOf("enraged"), "ঘুম" to listOf("sleeping face"),
+            "চা" to listOf("hot beverage"), "ভাত" to listOf("cooked rice"), "খাবার" to listOf("curry rice"), "টাকা" to listOf("money bag"),
+            "বৃষ্টি" to listOf("cloud with rain"), "ধন্যবাদ" to listOf("folded hands"), "শুভ" to listOf("sparkles"), "ঠিক" to listOf("thumbs up"),
+            "আচ্ছা" to listOf("thumbs up"), "আগুন" to listOf("fire"), "ফুল" to listOf("rose", "blossom", "bouquet"), "বাড়ি" to listOf("house"),
+            "চাঁদ" to listOf("crescent moon", "full moon"), "সূর্য" to listOf("sun"), "জন্মদিন" to listOf("birthday cake"), "খেলা" to listOf("video game", "soccer ball")
         )
     }
 }

@@ -132,6 +132,7 @@ object KeyoraThemes {
         KeyoraTheme("liquid-glass-dark", "Liquid Glass Dark", c("#16171A"), c("#36FFFFFF"), c("#1EFFFFFF"), c("#F5F7FA"), c("#80F5F7FA"), c("#60000000"), c("#38FFFFFF"), c("#54FFFFFF"), c("#0A84FF"), c("#FFFFFF"), c("#1AFFFFFF"), bg2 = c("#111215"), sheen = c("#4DFFFFFF"), glass = true, borderDp = 1f, accentShift = true),
         KeyoraTheme("neon-tokyo", "Neon Tokyo", c("#0A0614"), c("#120B22"), c("#0C0718"), c("#F8E9FF"), c("#80F8E9FF"), Color.TRANSPARENT, c("#80FF2D95"), c("#2A1846"), c("#00F0FF"), c("#001417"), c("#1FFF2D95"), bg2 = c("#050310"), bgMid = c("#140A2A")),
         KeyoraTheme("paper", "Paper", c("#F2EBD9"), c("#FCF8EF"), c("#E3D8C2"), c("#28221B"), c("#8028221B"), c("#2228221B"), c("#3028221B"), c("#EAE0CB"), c("#2B251D"), c("#FCF8EF"), c("#2028221B"), bg2 = c("#EAE1CC"), sheen = c("#A8FFFFFF"), borderDp = 0.9f, decor = "paper", bevelDp = 1.6f, bevelColor = c("#D5C8B0"), accentShift = true, sound = "typewriter"),
+        KeyoraTheme("high-contrast", "High Contrast", c("#000000"), c("#000000"), c("#262626"), c("#FFFFFF"), c("#FFFFFF"), Color.TRANSPARENT, c("#FFFFFF"), c("#5A5A5A"), c("#FFE600"), c("#000000"), c("#66FFFFFF"), borderDp = 1.4f, accentShift = true),
         KeyoraTheme("terminal", "Terminal", c("#050805"), c("#0B140B"), c("#081008"), c("#39FF7A"), c("#6639FF7A"), Color.TRANSPARENT, c("#3339FF7A"), c("#143214"), c("#39FF7A"), c("#021006"), c("#1A39FF7A"), sound = "mechanical"),
         // From Bangladesh
         KeyoraTheme("shapla", "Shapla", c("#FBE9EF"), c("#FFFDFE"), c("#EBC4D1"), c("#3A1424"), c("#5A3A1424"), c("#2E3A1424"), Color.TRANSPARENT, c("#F5DCE5"), c("#2E7D4F"), c("#FFFFFF"), c("#183A1424"), bg2 = c("#F3D3DE"), sheen = c("#FFFFFFFF"), bevelDp = 1.5f, accentShift = true),
@@ -184,7 +185,7 @@ object KeyoraThemes {
         "Signature" to listOf("keyora-day", "keyora-night", "shapla", "padma", "krishnachura", "crimson-web", "arc-armor", "steel-sovereign", "paper", "terminal"),
         "Keycaps" to listOf("ivory-typist", "tangerine-noir", "indigo-festival", "slate-fade", "cotton-candy", "biscuit-tin", "mochi-cat"),
         "Light" to listOf("ios-light", "silk-white", "warm-linen", "sage-mist", "blush-cloud", "sky-frost"),
-        "Dark" to listOf("ios-dark", "oled-pure", "obsidian", "midnight-plum", "nord-slate", "espresso"),
+        "Dark" to listOf("high-contrast", "ios-dark", "oled-pure", "obsidian", "midnight-plum", "nord-slate", "espresso"),
         "Glass and glow" to listOf("liquid-glass", "liquid-glass-2", "liquid-glass-dark", "neon-tokyo", "matcha-night"),
         "Playful" to listOf("candy-pastel", "bubblegum", "blue-ribbon", "clover-jelly", "comic-doodle", "plush-pink")
     )
@@ -242,6 +243,11 @@ class KeyoraPrefs(private val context: Context) {
 
     /** The theme to draw now; "auto" follows the phone's light/dark setting. */
     val theme: KeyoraTheme
+        get() = chosenTheme.let { t ->
+            if (!keyBorders || t.keyBorder != 0) t else t.copy(keyBorder = ColorUtils.setAlphaComponent(t.keyText, 0x99), borderDp = 1f)
+        }
+
+    private val chosenTheme: KeyoraTheme
         get() = when {
             themeId == KeyoraThemes.CUSTOM -> KeyoraThemes.custom(customBackdrop, customAccent, customKeyStyle)
             themeId != KeyoraThemes.AUTO -> KeyoraThemes.byId(themeId)
@@ -266,24 +272,167 @@ class KeyoraPrefs(private val context: Context) {
         get() = sp.getInt("custom_key_style", 1).coerceIn(0, 2)
         set(v) = sp.edit().putInt("custom_key_style", v).apply()
 
+    // ===== Size and place: upright, sideways and games each keep their own =====
+
+    /** The app being typed in is one the user marked as a game; set by the keyboard, not saved. */
+    var gameMode = false
+
+    /** The settings screen edits one of [SLOTS] whichever way the phone is held; null follows the phone. */
+    var editSlot: String? = null
+
+    private val slot: String
+        get() = editSlot ?: ((if (gameMode) "_game" else "") + if (context.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE) "_land" else "")
+    val landscape: Boolean get() = slot.endsWith("_land")
+    private val game: Boolean get() = slot.startsWith("_game")
+
+    private fun slotFloat(key: String, default: Float, range: ClosedFloatingPointRange<Float>) = sp.getFloat(key + slot, default).coerceIn(range)
+    private fun putSlotFloat(key: String, v: Float) = sp.edit().putFloat(key + slot, v).apply()
+
     var keyHeightDp: Float
-        get() = sp.getFloat("key_height_dp", DEFAULT_KEY_HEIGHT_DP).coerceIn(MIN_KEY_HEIGHT_DP, MAX_KEY_HEIGHT_DP)
-        set(v) = sp.edit().putFloat("key_height_dp", v.coerceIn(MIN_KEY_HEIGHT_DP, MAX_KEY_HEIGHT_DP)).apply()
+        get() = slotFloat("key_height_dp", if (game) 38f else sp.getFloat("key_height_dp", DEFAULT_KEY_HEIGHT_DP), MIN_KEY_HEIGHT_DP..MAX_KEY_HEIGHT_DP)
+        set(v) = putSlotFloat("key_height_dp", v.coerceIn(MIN_KEY_HEIGHT_DP, MAX_KEY_HEIGHT_DP))
+
+    /** Between the keys, both ways. */
+    var keyGapDp: Float
+        get() = slotFloat("key_gap_dp", DEFAULT_KEY_GAP_DP, MIN_KEY_GAP_DP..MAX_KEY_GAP_DP)
+        set(v) = putSlotFloat("key_gap_dp", v.coerceIn(MIN_KEY_GAP_DP, MAX_KEY_GAP_DP))
+
+    /** One of [LAYOUTS]. */
+    var layoutMode: String
+        get() = sp.getString("kb_mode$slot", null)?.takeIf { it in LAYOUTS } ?: defaultLayout(
+            game, landscape, sp.getInt("one_hand", 0),
+            // That setting never split an upright phone
+            sp.getBoolean("split_wide", false) && (landscape || context.resources.configuration.smallestScreenWidthDp >= 600)
+        )
+        set(v) = sp.edit().putString("kb_mode$slot", v).apply()
 
     /** One-handed keyboard: 0 off, 1 docked left, 2 docked right. */
-    var oneHand: Int
-        get() = sp.getInt("one_hand", 0).coerceIn(0, 2)
-        set(v) = sp.edit().putInt("one_hand", v).apply()
+    val oneHand: Int get() = when (layoutMode) { LEFT -> 1; RIGHT -> 2; else -> 0 }
+
+    /** Share of the width the keys take when docked to the hand in use. */
+    var handWidth: Float
+        get() = slotFloat("hand_width_${layoutMode}", 0.8f, 0.6f..0.85f)
+        set(v) = putSlotFloat("hand_width_${layoutMode}", v.coerceIn(0.6f, 0.85f))
+
+    /** Share of the width left empty in the middle of a split keyboard. */
+    var splitGap: Float
+        get() = slotFloat("split_gap", 0.22f, 0f..MAX_SPLIT_GAP)
+        set(v) = putSlotFloat("split_gap", v.coerceIn(0f, MAX_SPLIT_GAP))
+
+    /** A split keyboard has a space bar in each half instead of one across the gap. */
+    var splitSpace: Boolean
+        get() = sp.getBoolean("split_space$slot", false)
+        set(v) = sp.edit().putBoolean("split_space$slot", v).apply()
+
+    /** The switches among the tools that this file knows the state of. */
+    fun toolOn(id: String): Boolean = when (id) {
+        "one_hand" -> oneHand != 0
+        "float" -> layoutMode == FLOAT
+        "game" -> gameMode
+        else -> false
+    }
+
+    var floatWidthDp: Float
+        get() = slotFloat("float_width_dp", if (landscape) 400f else 320f, MIN_FLOAT_DP..MAX_FLOAT_DP)
+        set(v) = putSlotFloat("float_width_dp", v.coerceIn(MIN_FLOAT_DP, MAX_FLOAT_DP))
+
+    /** Where the floating keyboard is, as a share of the free space around it, so it is on screen however that changes. */
+    var floatX: Float
+        get() = slotFloat("float_x", 0.5f, 0f..1f)
+        set(v) = putSlotFloat("float_x", v.coerceIn(0f, 1f))
+    var floatY: Float
+        get() = slotFloat("float_y", 1f, 0f..1f)
+        set(v) = putSlotFloat("float_y", v.coerceIn(0f, 1f))
+
+    /** How solid the floating keyboard is. */
+    var floatAlpha: Float
+        get() = slotFloat("float_alpha", 1f, 0.4f..1f)
+        set(v) = putSlotFloat("float_alpha", v.coerceIn(0.4f, 1f))
+
+    /** The toolbar: 0 across the keyboard, 1 together on the left, 2 hidden (holding ?123 opens the tools). */
+    var barMode: Int
+        get() = sp.getInt("bar_mode$slot", if (landscape) 1 else 0).coerceIn(0, 2)
+        set(v) = sp.edit().putInt("bar_mode$slot", v).apply()
+
+    /** Back to the normal size and place for the way the phone is held now; the others keep theirs. */
+    fun resetSize() {
+        val edit = sp.edit()
+        SLOT_KEYS.forEach { edit.remove(it + slot) }
+        if (slot.isEmpty()) edit.remove("one_hand")
+        // Without these the old settings would come straight back
+        edit.putString("kb_mode$slot", if (game) FLOAT else FULL)
+        if (slot == "_land") edit.putFloat("key_height_dp_land", DEFAULT_KEY_HEIGHT_DP).putBoolean("show_num_row_land", false)
+        edit.apply()
+    }
+
+    /** Tools beside a one-handed keyboard; empty for none. */
+    var sideTools: List<String>
+        get() = (sp.getString("side_tools", null) ?: "vault,voice").split(',').filter { it in SIDE_TOOLS }
+        set(v) = sp.edit().putString("side_tools", v.joinToString(",")).apply()
+
+    /** In landscape, keep the app on screen instead of Android's full-screen text box. */
+    var showAppBehind: Boolean
+        get() = sp.getBoolean("show_app_behind", false)
+        set(v) = sp.edit().putBoolean("show_app_behind", v).apply()
+
+    /** Package names of the apps the user turned Game mode on in. */
+    var gameApps: Set<String>
+        get() = sp.getStringSet("game_apps", emptySet()).orEmpty().toSet()
+        set(v) = sp.edit().putStringSet("game_apps", v).apply()
+
+    /** Quick chat for games, one tap each while the box is empty. */
+    var gamePhrases: List<String>
+        get() = (sp.getString("game_phrases", null) ?: DEFAULT_PHRASES).split(',').map { it.trim() }.filter { it.isNotEmpty() }
+        set(v) = sp.edit().putString("game_phrases", v.joinToString(",")).apply()
+
+    // ===== Typing =====
+
+    /** Go back to the language last used in each app. */
+    var perAppLanguage: Boolean
+        get() = sp.getBoolean("per_app_language", true)
+        set(v) {
+            sp.edit().putBoolean("per_app_language", v).apply()
+            if (!v) sp.edit().remove("app_languages").apply()
+        }
+
+    fun languageFor(app: String): String? = appLanguages().firstOrNull { it.first == app }?.second?.takeIf { it in languages }
+
+    /** The newest 60 apps are kept. */
+    fun rememberLanguage(app: String, language: String) = sp.edit()
+        .putString("app_languages", (listOf(app to language) + appLanguages().filter { it.first != app }).take(60).joinToString(" ") { "${it.first}=${it.second}" }).apply()
+
+    private fun appLanguages(): List<Pair<String, String>> =
+        sp.getString("app_languages", "").orEmpty().split(' ').filter { '=' in it }.map { it.substringBefore('=') to it.substringAfter('=') }
+
+    /** Sliding along the space bar moves the cursor. */
+    var spaceCursor: Boolean
+        get() = sp.getBoolean("space_cursor", true)
+        set(v) = sp.edit().putBoolean("space_cursor", v).apply()
+
+    /** Sliding left from backspace takes whole words instead of letters. */
+    var backspaceWords: Boolean
+        get() = sp.getBoolean("backspace_words", false)
+        set(v) = sp.edit().putBoolean("backspace_words", v).apply()
+
+    /** How fast a held backspace deletes: 0 slow, 1 normal, 2 fast. */
+    var backspaceSpeed: Int
+        get() = sp.getInt("backspace_speed", 1).coerceIn(0, 2)
+        set(v) = sp.edit().putInt("backspace_speed", v).apply()
+
+    /** An outline around every key, in themes that have none. */
+    var keyBorders: Boolean
+        get() = sp.getBoolean("key_borders", false)
+        set(v) = sp.edit().putBoolean("key_borders", v).apply()
+
+    /** Autocorrect also guesses before the sentence has shown it is in English. */
+    var strongCorrect: Boolean
+        get() = sp.getBoolean("strong_correct", false)
+        set(v) = sp.edit().putBoolean("strong_correct", v).apply()
 
     /** Offer an emoji on the strip for the word being typed ("love" → ❤️). */
     var emojiSuggestions: Boolean
         get() = sp.getBoolean("emoji_suggestions", true)
         set(v) = sp.edit().putBoolean("emoji_suggestions", v).apply()
-
-    /** Split the keys in two on wide screens (landscape, tablets, foldables). */
-    var splitWide: Boolean
-        get() = sp.getBoolean("split_wide", true)
-        set(v) = sp.edit().putBoolean("split_wide", v).apply()
 
     /** Latin letters of English and Avro: qwerty, qwertz or azerty. Other languages have their own, see [layoutOf]. */
     var latinLayout: String
@@ -296,8 +445,8 @@ class KeyoraPrefs(private val context: Context) {
         set(v) = sp.edit().putBoolean("bg_photo", v).apply()
 
     var bottomLiftDp: Float
-        get() = sp.getFloat("bottom_lift_dp", 0f).coerceIn(0f, MAX_LIFT_DP)
-        set(v) = sp.edit().putFloat("bottom_lift_dp", v.coerceIn(0f, MAX_LIFT_DP)).apply()
+        get() = slotFloat("bottom_lift_dp", 0f, 0f..MAX_LIFT_DP)
+        set(v) = putSlotFloat("bottom_lift_dp", v.coerceIn(0f, MAX_LIFT_DP))
 
     var keyFontScale: Float
         get() = sp.getFloat("key_font_scale", 1.0f).coerceIn(0.8f, 1.3f)
@@ -308,8 +457,8 @@ class KeyoraPrefs(private val context: Context) {
         set(v) = sp.edit().putBoolean("follow_dev_font", v).apply()
 
     var showNumberRow: Boolean
-        get() = sp.getBoolean("show_num_row", false)
-        set(v) = sp.edit().putBoolean("show_num_row", v).apply()
+        get() = sp.getBoolean("show_num_row$slot", false)
+        set(v) = sp.edit().putBoolean("show_num_row$slot", v).apply()
 
     var showShortcutHints: Boolean
         get() = sp.getBoolean("show_hints", true)
@@ -520,18 +669,16 @@ class KeyoraPrefs(private val context: Context) {
 
     fun resetLayoutDefaults() {
         val edit = sp.edit()
-            .putFloat("key_height_dp", DEFAULT_KEY_HEIGHT_DP)
-            .putFloat("bottom_lift_dp", 0f)
             .putFloat("key_font_scale", 1.0f)
             .putBoolean("follow_dev_font", false)
-            .putBoolean("show_num_row", false)
             .putBoolean("show_hints", true)
-            .putBoolean("split_wide", true)
             .putBoolean("key_popup", true)
             .putBoolean("theme_charms", true)
             .putString("bangla_layout", "probhat")
             .putInt("hold_delay", 1)
+            .remove("one_hand").remove("split_wide").remove("side_tools").remove("key_borders")
         sp.all.keys.filter { it.startsWith("layout_") }.forEach { edit.remove(it) }
+        for (s in SLOTS) SLOT_KEYS.forEach { edit.remove(it + s) }
         edit.remove("smartbar_pinned").apply()
     }
 
@@ -547,7 +694,7 @@ class KeyoraPrefs(private val context: Context) {
         const val MIN_KEY_HEIGHT_DP = 32f
         const val MAX_KEY_HEIGHT_DP = 68f
         const val DEFAULT_KEY_HEIGHT_DP = 47f
-        val RETENTION_OPTIONS = listOf(0, 1, 24)
+        val RETENTION_OPTIONS = listOf(0, 1, 24, 168)
         /** Each picked language keeps its word list in memory; Banglish and বাংলা share the English one. */
         const val MAX_LANGUAGES = 7
         val LATIN_LAYOUTS = listOf("qwerty", "qwertz", "azerty")
@@ -558,8 +705,39 @@ class KeyoraPrefs(private val context: Context) {
         val DEFAULT_SMARTBAR_PINNED = listOf("tools", "vault", "avro", "edit_pad", "ai", "voice")
         private val ALLOWED_SMARTBAR_IDS = setOf(
             "vault", "voice", "avro", "switch_kb", "ctrl", "edit_pad", "ai", "emoji",
-            "num_row", "adjust", "theme", "hints", "undo", "incog", "settings"
+            "num_row", "adjust", "theme", "hints", "undo", "incog", "settings", "one_hand", "float", "game"
         )
+
+        const val FULL = "full"
+        const val SPLIT = "split"
+        const val LEFT = "left"
+        const val RIGHT = "right"
+        const val FLOAT = "float"
+        val LAYOUTS = listOf(FULL, SPLIT, LEFT, RIGHT, FLOAT)
+        /** Endings of the settings in [SLOT_KEYS]: upright, sideways, and the same two in games. */
+        val SLOTS = listOf("", "_land", "_game", "_game_land")
+        internal val SLOT_KEYS = listOf(
+            "kb_mode", "key_height_dp", "key_gap_dp", "bottom_lift_dp", "show_num_row", "hand_width_left", "hand_width_right",
+            "split_gap", "split_space", "float_width_dp", "float_x", "float_y", "float_alpha", "bar_mode"
+        )
+        const val MAX_SPLIT_GAP = 0.45f
+        /** Narrower than this and the letters are too small to hit. */
+        const val MIN_FLOAT_DP = 280f
+        const val MAX_FLOAT_DP = 700f
+        const val DEFAULT_KEY_GAP_DP = 5f
+        const val MIN_KEY_GAP_DP = 2f
+        const val MAX_KEY_GAP_DP = 8f
+        val SIDE_TOOLS = listOf("vault", "emoji", "voice", "settings")
+        const val DEFAULT_PHRASES = "gg, help, push, wait, rush, thanks bhai"
+
+        /** Until the user picks one. [oneHand] and [split] are the settings from before layouts, when split was on unless turned off. */
+        internal fun defaultLayout(game: Boolean, landscape: Boolean, oneHand: Int, split: Boolean): String = when {
+            game -> FLOAT
+            !landscape && oneHand == 1 -> LEFT
+            !landscape && oneHand == 2 -> RIGHT
+            split -> SPLIT
+            else -> FULL
+        }
 
         /** The languages that write Bangla letters. */
         val BANGLA = setOf("banglish", "bn")

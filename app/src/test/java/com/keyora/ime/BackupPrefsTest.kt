@@ -1,6 +1,7 @@
 package com.keyora.ime
 
 import com.keyora.ime.data.BackupPrefs
+import com.keyora.ime.theme.KeyoraPrefs
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -51,6 +52,12 @@ class BackupPrefsTest {
         // An Int is never taken for a Long, or a Float for an Int
         assertFalse(BackupPrefs.Type.LONG.matches(5))
         assertFalse(BackupPrefs.Type.INT.matches(5f))
+    }
+
+    @Test fun sizesAreCheckedForEveryWayThePhoneIsHeld() {
+        for (key in KeyoraPrefs.SLOT_KEYS) for (slot in KeyoraPrefs.SLOTS)
+            assertTrue(key + slot, BackupPrefs.typeOf(key + slot) != null)
+        assertEquals(mapOf("key_height_dp_land" to 40f), BackupPrefs.restorable(mapOf("key_height_dp_land" to 40f, "bar_mode_game" to "1")))
     }
 
     // A setting added to KeyoraPrefs without a type here would be restored unchecked

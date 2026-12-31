@@ -274,8 +274,8 @@ class KeyoraDrawerOverlay(
                 actions.onAppearanceChanged()
                 show(DrawerType.TOOLS)
             }
-            "undo" -> {
-                actions.onShortcut("undo")
+            "undo", "one_hand", "float", "game" -> {
+                actions.onShortcut(id)
                 actions.onClose()
             }
             "incog" -> {

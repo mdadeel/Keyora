@@ -1,5 +1,30 @@
 # Changelog
 
+## Unreleased
+
+**A keyboard that fits landscape and games, and autocorrect that leaves Banglish alone.**
+
+**Landscape, one hand and floating**
+- Five layouts: Full, Split, Left, Right and Float. Upright, sideways and games each remember their own layout, size, number row and toolbar.
+- Landscape is full width unless you pick Split. Drag the gap as wide as you like, with one space bar or one in each half.
+- The floating keyboard moves anywhere, resizes from its corner, can be see-through, and lets you use the app around it.
+- One-handed width is adjustable for each side, with your own buttons beside the keys.
+- **Adjust** now changes the layout, gaps, number row and toolbar too. The toolbar can sit on the left or be hidden; hold `?123` for the tools.
+
+**Games**
+- **Game mode** is remembered per app: a small floating keyboard, no full-screen text box, and quick chat phrases you can edit.
+
+**Typing**
+- English autocorrect no longer changes everyday Banglish such as `ei`, `ki`, `nai` and `chai`, even when Banglish isn't one of your languages.
+- Autocorrect can be Off, Gentle or Strong. Gentle is the default.
+- Undo brings back text you just deleted. The speed of a held delete, sliding by whole words and the space bar cursor are settings.
+- Each app opens in the language you last used there. You can turn this off in Settings → Typing.
+- A `.com` key in email and web address boxes, and more emoji for Bangla and Banglish words.
+
+**Privacy and look**
+- Copies made while a password box is open are not saved to the clipboard. Unpinned clips can clear after 7 days.
+- New High Contrast theme and a key borders option.
+
 ## 1.8.4
 
 **Paste as often as you like, a smoother backspace drag, seven new themes and fewer repeated typos.**
