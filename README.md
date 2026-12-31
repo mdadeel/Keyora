@@ -236,3 +236,13 @@ Keyora is free software under the [GNU General Public License v3.0](LICENSE). Yo
 ---
 
 *Keyora: an offline, open-source Android keyboard for 30+ languages, with swipe typing, autocorrect, a clipboard manager, emoji suggestions and custom themes.*
+
+## Support Keyora
+
+Keyora is free and open source. If it helps you and you would like to support its development, you can contribute using any of the following:
+
+- **bKash:** `01533970377`
+- **Solana (SOL):** `5RMdQVJyeRrMKvz2pXzfU5TJzcPq4sZv9ocz9FYRjxr1`
+- **Ethereum (ETH):** `0x3c358c7d5d228e15d30808c35d9f189bbff00733`
+
+Thank you for supporting Keyora.
