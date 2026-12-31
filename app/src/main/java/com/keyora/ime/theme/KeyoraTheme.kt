@@ -311,8 +311,11 @@ class KeyoraPrefs(private val context: Context) {
 
     /** Share of the width the keys take when docked to the hand in use. */
     var handWidth: Float
-        get() = slotFloat("hand_width_${layoutMode}", 0.8f, 0.6f..0.85f)
-        set(v) = putSlotFloat("hand_width_${layoutMode}", v.coerceIn(0.6f, 0.85f))
+        get() = slotFloat("hand_width_${layoutMode}", 0.8f, minHandWidth..MAX_HAND_WIDTH)
+        set(v) = putSlotFloat("hand_width_${layoutMode}", v.coerceIn(minHandWidth, MAX_HAND_WIDTH))
+
+    /** Sideways a hand's keyboard can be much narrower and still have big keys. */
+    val minHandWidth: Float get() = if (landscape) 0.4f else 0.6f
 
     /** Share of the width left empty in the middle of a split keyboard. */
     var splitGap: Float
@@ -349,7 +352,7 @@ class KeyoraPrefs(private val context: Context) {
         get() = slotFloat("float_alpha", 1f, 0.4f..1f)
         set(v) = putSlotFloat("float_alpha", v.coerceIn(0.4f, 1f))
 
-    /** The toolbar: 0 across the keyboard, 1 together on the left, 2 hidden (holding ?123 opens the tools). */
+    /** The toolbar: 0 across the keyboard, 1 together on the left, 2 hidden (a small arrow brings it back; holding ?123 opens the tools). */
     var barMode: Int
         get() = sp.getInt("bar_mode$slot", if (landscape) 1 else 0).coerceIn(0, 2)
         set(v) = sp.edit().putInt("bar_mode$slot", v).apply()
@@ -599,6 +602,18 @@ class KeyoraPrefs(private val context: Context) {
         get() = sp.getBoolean("screenshot_on_strip", false)
         set(v) = sp.edit().putBoolean("screenshot_on_strip", v).apply()
 
+    /** Keyora's own voice typing, still a test. While off, or until its models are here, the phone's speech service listens. */
+    var voiceTest: Boolean
+        get() = sp.getBoolean("voice_test", false)
+        set(v) = sp.edit().putBoolean("voice_test", v).apply()
+
+    /** True once, for telling the user about [screenshotOnStrip] while it is off. */
+    fun takeScreenshotTip(): Boolean {
+        if (screenshotOnStrip || sp.getBoolean("screenshot_tip", false)) return false
+        sp.edit().putBoolean("screenshot_tip", true).apply()
+        return true
+    }
+
     /** When the last clipboard change was handled, so restarts and field changes never offer it again. */
     var lastClipCopyAt: Long
         get() = sp.getLong("last_clip_copy_at", 0L)
@@ -691,6 +706,7 @@ class KeyoraPrefs(private val context: Context) {
 
     companion object {
         const val MAX_LIFT_DP = 120f
+        const val MAX_HAND_WIDTH = 0.85f
         const val MIN_KEY_HEIGHT_DP = 32f
         const val MAX_KEY_HEIGHT_DP = 68f
         const val DEFAULT_KEY_HEIGHT_DP = 47f
@@ -722,7 +738,7 @@ class KeyoraPrefs(private val context: Context) {
         )
         const val MAX_SPLIT_GAP = 0.45f
         /** Narrower than this and the letters are too small to hit. */
-        const val MIN_FLOAT_DP = 280f
+        const val MIN_FLOAT_DP = 240f
         const val MAX_FLOAT_DP = 700f
         const val DEFAULT_KEY_GAP_DP = 5f
         const val MIN_KEY_GAP_DP = 2f

@@ -204,25 +204,6 @@ object KeyoraIcons {
                 canvas.drawCircle(cx - r * 0.85f, cy + y * r, dp(1.2f), fillPaint)
                 line(-0.4f, y, 0.95f, y)
             }
-            // Adjust mode
-            "lower" -> {
-                arrow(0f, -0.95f, 0f, 0.5f)
-                canvas.drawLine(cx - r * 0.75f, cy + r * 0.95f, cx + r * 0.75f, cy + r * 0.95f, strokePaint)
-            }
-            "higher" -> {
-                arrow(0f, 0.95f, 0f, -0.5f)
-                canvas.drawLine(cx - r * 0.75f, cy - r * 0.95f, cx + r * 0.75f, cy - r * 0.95f, strokePaint)
-            }
-            "smaller" -> {
-                arrow(0f, -1.1f, 0f, -0.3f)
-                arrow(0f, 1.1f, 0f, 0.3f)
-                canvas.drawLine(cx - r * 0.75f, cy, cx + r * 0.75f, cy, strokePaint)
-            }
-            "bigger" -> {
-                arrow(0f, -0.35f, 0f, -1.1f)
-                arrow(0f, 0.35f, 0f, 1.1f)
-                canvas.drawLine(cx - r * 0.75f, cy, cx + r * 0.75f, cy, strokePaint)
-            }
             "one_hand" -> {
                 canvas.drawRoundRect(cx - r * 1.1f, cy - r * 0.8f, cx + r * 1.1f, cy + r * 0.8f, dp(3f), dp(3f), strokePaint)
                 canvas.drawRoundRect(cx - r * 0.2f, cy - r * 0.4f, cx + r * 0.75f, cy + r * 0.4f, dp(1.5f), dp(1.5f), fillPaint)
@@ -234,10 +215,6 @@ object KeyoraIcons {
             "dock" -> {
                 arrow(0f, -0.95f, 0f, 0.35f)
                 line(-0.95f, 0.9f, 0.95f, 0.9f)
-            }
-            "float_size" -> {
-                line(-0.7f, 0.8f, 0.8f, -0.7f)
-                line(0.05f, 0.8f, 0.8f, 0.05f)
             }
             "game" -> {
                 canvas.drawRoundRect(cx - r * 1.15f, cy - r * 0.65f, cx + r * 1.15f, cy + r * 0.7f, r * 0.65f, r * 0.65f, strokePaint)

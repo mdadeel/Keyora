@@ -50,10 +50,11 @@ class BanglaTest {
         assertTrue(offers("ami tha").first() in listOf("thaki", "thako", "thakbo", "thak"))
     }
 
-    @Test fun clearEnglishTyposAreFixedInsideBanglish() {
-        for ((typed, fixed) in mapOf("ami kal office e jabo, meeting ta importnat" to "important", "ajke meetign" to "meeting", "tumi ki assignmnt" to "assignment"))
-            assertEquals(fixed, fix(typed))
-        // Less certain ones, and names, are offered but not put in
+    @Test fun englishTyposInsideBanglishAreOnlyOffered() {
+        for ((typed, fixed) in mapOf("ami kal office e jabo, meeting ta importnat" to "important", "ajke meetign" to "meeting", "tumi ki assignmnt" to "assignment")) {
+            assertNull(fix(typed))
+            assertTrue(typed, fixed in offers(typed))
+        }
         assertNull(fix("ami kal logaan"))
         assertNull(fix("ami kal ofice"))
         assertTrue("office" in offers("ami kal ofice"))

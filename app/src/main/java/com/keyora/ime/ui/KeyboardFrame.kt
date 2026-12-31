@@ -3,6 +3,7 @@ package com.keyora.ime.ui
 import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Outline
+import android.graphics.RectF
 import android.graphics.Region
 import android.view.View
 import android.view.ViewGroup
@@ -20,6 +21,17 @@ internal fun floatShare(at: Float, free: Float, snap: Float): Float = when {
 }
 
 /**
+ * The layout for a docked keyboard whose sides were pulled to [left] and [right], as shares of the screen's width:
+ * nearly all of it is the full keyboard, less goes to the nearer hand. Also how much of the width its keys take.
+ */
+internal fun dockedLayout(left: Float, right: Float, narrowest: Float): Pair<String, Float> {
+    val share = (right - left).coerceIn(narrowest, 1f)
+    val mode = if (share > FULL_FROM) KeyoraPrefs.FULL else if (left <= 1f - right) KeyoraPrefs.LEFT else KeyoraPrefs.RIGHT
+    return mode to share
+}
+private const val FULL_FROM = 0.92f
+
+/**
  * Holds the keys and the panel over them. Docked, it is as tall as the keys. Floating, it fills the screen, shows
  * nothing outside the keyboard and lets touches there through to the app (see [touchable]).
  */
@@ -35,11 +47,13 @@ class KeyboardFrame(
     private var navLeft = 0
     private var navRight = 0
     private var navBottom = 0
-    private var top = 0
+    private var navTop = 0
 
     /** Where a finger is holding the keyboard, until it lets go. */
     private var heldX: Float? = null
     private var heldY = 0f
+    private var heldRight = false
+    private var heldBottom = false
 
     val floating: Boolean get() = prefs.layoutMode == KeyoraPrefs.FLOAT
 
@@ -56,14 +70,14 @@ class KeyboardFrame(
             navLeft = bars.left
             navRight = bars.right
             navBottom = bars.bottom
-            top = bars.top
+            navTop = bars.top
             if (floating) requestLayout()
             insets
         }
     }
 
     private val freeX get() = (width - navLeft - navRight - panel.width).coerceAtLeast(0)
-    private val freeY get() = (height - top - navBottom - panel.height).coerceAtLeast(0)
+    private val freeY get() = (height - navTop - navBottom - panel.height).coerceAtLeast(0)
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val w = MeasureSpec.getSize(widthMeasureSpec)
@@ -84,27 +98,36 @@ class KeyboardFrame(
         keyboard.alpha = if (on) prefs.floatAlpha else 1f
         if (!on) return panel.layout(0, 0, panel.measuredWidth, panel.measuredHeight)
         val roomX = (r - l - navLeft - navRight - panel.measuredWidth).coerceAtLeast(0)
-        val roomY = (b - t - top - navBottom - panel.measuredHeight).coerceAtLeast(0)
-        val x = navLeft + (heldX?.toInt()?.coerceIn(0, roomX) ?: (prefs.floatX * roomX).toInt())
-        val y = top + (if (heldX != null) heldY.toInt().coerceIn(0, roomY) else (prefs.floatY * roomY).toInt())
+        val roomY = (b - t - navTop - navBottom - panel.measuredHeight).coerceAtLeast(0)
+        val x = navLeft + (heldX?.let { if (heldRight) it - panel.measuredWidth else it }?.toInt()?.coerceIn(0, roomX) ?: (prefs.floatX * roomX).toInt())
+        val y = navTop + (if (heldX != null) (if (heldBottom) heldY - panel.measuredHeight else heldY).toInt().coerceIn(0, roomY) else (prefs.floatY * roomY).toInt())
         panel.layout(x, y, x + panel.measuredWidth, y + panel.measuredHeight)
     }
 
     /** The keyboard's place now, for [hold]. */
-    fun place(): Pair<Float, Float> = (panel.left - navLeft).toFloat() to (panel.top - top).toFloat()
+    fun place() = RectF(panel.left.toFloat(), panel.top.toFloat(), panel.right.toFloat(), panel.bottom.toFloat()).apply { offset(-navLeft.toFloat(), -navTop.toFloat()) }
 
-    /** Keeps the top left corner at [x], [y] while a finger moves or resizes the keyboard. */
-    fun hold(x: Float, y: Float) {
+    /** Widest the floating keyboard fits on this screen, and the lowest its top can go. */
+    val maxWidth: Int get() = width - navLeft - navRight
+    val lowestTop: Int get() = freeY
+
+    /**
+     * Keeps a corner at [x], [y] while a finger moves or resizes the keyboard: the top left one, or the right or
+     * bottom one when it is the opposite side that is being pulled.
+     */
+    fun hold(x: Float, y: Float, right: Boolean = false, bottom: Boolean = false) {
         heldX = x
         heldY = y
+        heldRight = right
+        heldBottom = bottom
         requestLayout()
     }
 
     fun release() {
         if (heldX == null) return
-        val (x, y) = place()
-        prefs.floatX = floatShare(x, freeX.toFloat(), SNAP_DP * density)
-        prefs.floatY = floatShare(y, freeY.toFloat(), SNAP_DP * density)
+        val at = place()
+        prefs.floatX = floatShare(at.left, freeX.toFloat(), SNAP_DP * density)
+        prefs.floatY = floatShare(at.top, freeY.toFloat(), SNAP_DP * density)
         heldX = null
         requestLayout()
     }

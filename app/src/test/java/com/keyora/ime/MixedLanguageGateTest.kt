@@ -185,7 +185,7 @@ class MixedLanguageGateTest {
         assertTrue("Missing literal keep options:\n${missing.joinToString("\n")}", missing.isEmpty())
     }
 
-    @Test fun englishTyposInMixedSentencesCanBeUndoneAndLearned() {
+    @Test fun englishTyposInMixedSentencesAreOfferedAndLearned() {
         val model = freshModel()
         val cases = listOf(
             "ajke meetign" to "meeting",
@@ -194,11 +194,9 @@ class MixedLanguageGateTest {
         )
         for ((before, expected) in cases) {
             val typed = TextRules.trailingWord(before)
-            val fixed = WordSuggestions.correction(before, english, model)
-            assertEquals(before, expected, fixed)
+            assertNull(before, WordSuggestions.correction(before, english, model))
             val strip = WordSuggestions.suggest(before, english, model, next = next, bangla = bangla).words
-            assertTrue("Literal '$typed' must stay on strip beside '$fixed': $strip", typed in strip)
-            // After one-backspace undo, Keyora learns the typed word so it is never corrected again
+            assertTrue("'$typed' and '$expected' must both be on the strip: $strip", typed in strip && expected in strip)
             model.record(TextRules.previousWord(before), typed, UserModel.KNOWN_AFTER)
             assertNull("Learned '$typed' must not be corrected again", WordSuggestions.correction(before, english, model))
         }

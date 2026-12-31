@@ -42,6 +42,7 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.lifecycleScope
+import com.keyora.ime.voice.VoiceModels
 import com.keyora.ime.R
 import com.keyora.ime.ai.ByokAiClient
 import com.keyora.ime.data.ClipboardVaultDb
@@ -846,12 +847,12 @@ class KeyoraSettingsActivity : AppCompatActivity() {
                     setPadding(dp(4), dp(2), dp(4), dp(8))
                 })
                 listOf(
-                    "Paste the same copy as often as you like: Paste stays until you type",
-                    "Drag backspace left to delete faster and more smoothly",
-                    "Seven new Keycaps themes with lifelike keys, and a shorter Theme page",
-                    "A clearer update screen that shows what's new and how far the download is",
-                    "Repeated typos such as teh are no longer learned",
-                    "Optional: offer new screenshots, in Clipboard"
+                    "Drag any corner or side of the keyboard to resize it, upright, sideways, split or floating",
+                    "New layouts: Full, Split, Left, Right and Float, remembered for upright, sideways and games",
+                    "Game mode: a small floating keyboard with quick chat phrases",
+                    "Banglish is never autocorrected, and English corrections are smoother",
+                    "Optional: new screenshots wait above the keys, one tap from pasted, in Clipboard",
+                    "Test: new voice typing that hears which language you speak. Turn it on in Typing"
                 ).forEach { line ->
                     addView(TextView(context).apply {
                         text = "•  $line"
@@ -1435,7 +1436,7 @@ class KeyoraSettingsActivity : AppCompatActivity() {
 
         root.addView(card().apply {
             addView(sectionLabel("Size and layout"))
-            addView(cardNote("Upright, sideways and games each keep their own. While typing, the Adjust tool changes the same things by dragging."))
+            addView(cardNote("Upright, sideways and games each keep their own. While typing, the Adjust tool does this by dragging: pull a corner or side, or move the middle."))
             val sideways = prefs.landscape
             val games = slotShown?.startsWith("_game") == true
             fun choose(sideways: Boolean, games: Boolean) {
@@ -1460,7 +1461,7 @@ class KeyoraSettingsActivity : AppCompatActivity() {
                     addView(makeToggleRow("Space bar in each half", "Off: one space bar across the gap", prefs.splitSpace) { prefs.splitSpace = it; preview.refreshAppearance() })
                 }
                 KeyoraPrefs.LEFT, KeyoraPrefs.RIGHT -> {
-                    percent("Width", null, prefs.handWidth, 60, 85) { prefs.handWidth = it }
+                    percent("Width", null, prefs.handWidth, (prefs.minHandWidth * 100).roundToInt(), 85) { prefs.handWidth = it }
                     KeyoraPrefs.SIDE_TOOLS.forEach { id ->
                         val name = if (id == "vault") "Clipboard" else id.replaceFirstChar(Char::uppercaseChar)
                         addView(makeToggleRow("$name button beside the keys", null, id in prefs.sideTools) { on ->
@@ -1486,7 +1487,7 @@ class KeyoraSettingsActivity : AppCompatActivity() {
             addView(fullDivider())
             addView(rowTitle("Toolbar"))
             addView(choiceRow(listOf("Wide", "On the left", "Hidden"), { prefs.barMode }) { prefs.barMode = it; preview.refreshAppearance() }.first)
-            addView(cardNote("Hidden also hides suggestions. Hold ?123 to open the tools."))
+            addView(cardNote("Hidden also hides suggestions. Tap the small arrow above the keys to bring the toolbar back until the keyboard closes, or hold 123 for the tools."))
             addView(fullDivider())
             if (prefs.layoutMode != KeyoraPrefs.FLOAT) addView(makeSliderRow(
                 "Keyboard position",
@@ -1603,7 +1604,7 @@ class KeyoraSettingsActivity : AppCompatActivity() {
                 prefs.autoCorrect = it > 0
                 prefs.strongCorrect = it == 2
             }.first)
-            addView(cardNote("Gentle fixes sure slips like “teh”, and guesses only once a sentence is clearly English. Everyday Banglish is left alone either way. Press delete right after a fix to undo it."))
+            addView(cardNote("Gentle fixes sure slips like “teh”, and guesses only once a sentence is clearly English. Banglish is never changed, only offered. Press delete right after a fix to undo it."))
             addView(fullDivider())
             addView(makeToggleRow("Word suggestions", "Offer words above the keys while you type. Swipe typing and Avro still show their choices", prefs.wordSuggestions) { prefs.wordSuggestions = it })
             addView(fullDivider())
@@ -1627,6 +1628,19 @@ class KeyoraSettingsActivity : AppCompatActivity() {
             addView(choiceRow(listOf("Slow", "Normal", "Fast"), { prefs.backspaceSpeed }) { prefs.backspaceSpeed = it }.first)
             addView(fullDivider())
             addView(actionRow("Avro typing guide", true, accentInk) { showAvroGuide() })
+        })
+
+        if (VoiceModels.supported(this)) root.addView(card().apply {
+            addView(sectionLabel("Voice typing"))
+            addView(makeToggleRow("New voice typing (Test)", "Hears which language you speak and writes the punctuation, all on this phone. Off: Voice uses your phone's own speech service", prefs.voiceTest) {
+                prefs.voiceTest = it
+                if (it) VoiceModels.fetchMissing(context) else VoiceModels.remove(context)
+                redraw(SettingsRoute.TYPING)
+            })
+            if (prefs.voiceTest) addView(cardNote(
+                if (VoiceModels.ready(context)) "Ready. Tap Voice above the keys and speak Bangla, English, Hindi and more."
+                else "Downloads about 106 MB by itself, once, on Wi-Fi. Until then Voice uses your phone's own speech service."
+            ))
         })
 
         root.addView(card().apply {
@@ -1875,8 +1889,10 @@ class KeyoraSettingsActivity : AppCompatActivity() {
     }
 
     /** Shows the page again without losing the place in it. */
-    private fun redrawLanguages() {
-        if (currentRoute != SettingsRoute.LANGUAGES) return
+    private fun redrawLanguages() = redraw(SettingsRoute.LANGUAGES)
+
+    private fun redraw(route: SettingsRoute) {
+        if (currentRoute != route) return
         val y = pageScroll()?.scrollY ?: 0
         renderRoute()
         pageScroll()?.let { it.post { it.scrollTo(0, y) } }
@@ -2190,8 +2206,8 @@ class KeyoraSettingsActivity : AppCompatActivity() {
             addView(makeToggleRow("Offer what I just copied", "Show it above the keys for one-tap pasting", prefs.clipOnStrip) { prefs.clipOnStrip = it })
             addView(fullDivider())
             addView(makeToggleRow(
-                "Offer new screenshots",
-                "Show a screenshot above the keys right after you take it. Needs access to photos",
+                "Paste new screenshots",
+                "Copies each screenshot you take and shows it above the keys, ready to paste. Needs access to photos",
                 prefs.screenshotOnStrip && ScreenshotWatcher.hasPermission(this@KeyoraSettingsActivity)
             ) { on ->
                 prefs.screenshotOnStrip = on
@@ -2683,6 +2699,7 @@ class KeyoraSettingsActivity : AppCompatActivity() {
                 "Downloading an extra language word list from GitHub (SHA-256 verified, then offline)",
                 "Checking GitHub for updates when you tap Check for updates or turn on update alerts",
                 "Voice typing, which uses your phone's speech service only after you tap Voice",
+                "Downloading the models for the new voice typing test from Hugging Face (SHA-256 verified), only if you turn it on; with it your voice stays on this phone",
                 "Quiet AI, which shows your text first and sends it directly to your provider with your encrypted API key"
             ), this)
             addView(TextView(context).apply {

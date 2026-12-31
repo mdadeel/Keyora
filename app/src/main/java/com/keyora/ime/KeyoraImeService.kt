@@ -47,7 +47,10 @@ import com.keyora.ime.settings.KeyoraSettingsActivity
 import com.keyora.ime.theme.KeyoraPrefs
 import com.keyora.ime.ui.DrawerActions
 import com.keyora.ime.voice.MicPermissionActivity
+import java.util.Locale
+import com.keyora.ime.voice.VoiceEngine
 import com.keyora.ime.voice.VoiceInput
+import com.keyora.ime.voice.VoiceModels
 import com.keyora.ime.ui.DrawerType
 import com.keyora.ime.ui.KeyoraDrawerOverlay
 import com.keyora.ime.ui.KeyoraKeyboardListener
@@ -128,7 +131,7 @@ class KeyoraImeService : InputMethodService(), KeyoraKeyboardListener, DrawerAct
         var clips: List<ClipItem> = emptyList()
     }
 
-    private class FreshClip(val item: ClipItem, val ephemeral: Boolean = false)
+    private class FreshClip(val item: ClipItem, val ephemeral: Boolean = false, val screenshot: Boolean = false)
 
     /** The thing just copied; shown on the strip until the user types or hides the keyboard. */
     private val clipOffer = ClipOffer<FreshClip>()
@@ -153,6 +156,7 @@ class KeyoraImeService : InputMethodService(), KeyoraKeyboardListener, DrawerAct
         MicPermissionActivity.onGranted = ::startVoiceIfJustAllowed
         prefs = KeyoraPrefs(this)
         if (prefs.screenshotOnStrip) screenshots.start()
+        VoiceModels.fetchMissing(this)
         vault = ClipboardVaultDb(this)
         clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
         clipboard.addPrimaryClipChangedListener(clipListener)
@@ -278,6 +282,7 @@ class KeyoraImeService : InputMethodService(), KeyoraKeyboardListener, DrawerAct
                 // Not web addresses: a browser takes searches in the same box
                 latinOnly = isText && variation in PLAIN_VARIATIONS && variation != InputType.TYPE_TEXT_VARIATION_URI)
             catchUpOnCopy()
+            if (smartField && !prefs.incognito && prefs.takeScreenshotTip()) showNotice("New: paste screenshots from here. Tap to turn on") { onOpenSettings("vault") }
         }
         refresh()
         startVoiceIfJustAllowed()
@@ -610,12 +615,14 @@ class KeyoraImeService : InputMethodService(), KeyoraKeyboardListener, DrawerAct
         if (level >= ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) {
             keyboardView?.releaseMemory()
             ClipImages.trimMemory()
+            VoiceEngine.release()
             search = null
         }
     }
 
     override fun onDestroy() {
         voice.cancel()
+        VoiceEngine.release()
         MicPermissionActivity.onGranted = null
         screenshots.stop()
         clipboard.removePrimaryClipChangedListener(clipListener)
@@ -867,12 +874,15 @@ class KeyoraImeService : InputMethodService(), KeyoraKeyboardListener, DrawerAct
         val before = snapshot ?: before()
         if (!TextRules.isPlainWord(before)) return false
         val typed = TextRules.trailingWord(before)
-        val fixed = WordSuggestions.correction(before, dictionary, model, otherDictionaries(), gentle = !prefs.strongCorrect) ?: return false
+        val fixed = WordSuggestions.correction(before, dictionary, model, otherDictionaries(), gentle = !prefs.strongCorrect, next = if (prefs.language == "en") nextWords else emptyMap()) ?: return false
         ic.deleteSurroundingText(typed.length, 0)
         ic.commitText(fixed + separator, 1)
         lastFix = Fix(typed, fixed, separator, TextRules.previousWord(before))
         return true
     }
+
+    override fun onBorderTap(hit: String, near: String): Boolean =
+        prefs.autoCorrect && correctable && prefs.language == "en" && WordSuggestions.meantNeighbour(before(), hit, near, dictionary, model)
 
     private fun learn(word: String) {
         dictionary?.learn(word)
@@ -1222,7 +1232,11 @@ class KeyoraImeService : InputMethodService(), KeyoraKeyboardListener, DrawerAct
         if (!prefs.screenshotOnStrip || prefs.incognito) return
         scope.launch {
             val saved = withVault { vault.saveImageFrom(uri, mime) } ?: return@launch
-            clipOffer.offer(FreshClip(saved), SystemClock.elapsedRealtime(), FRESH_MS)
+            // On the clipboard too, for apps that only paste from their own menu
+            val file = saved.file?.let(vault.images::file)
+            if (file != null) runCatching { clipboard.setPrimaryClip(ClipData(OWN_LABEL, arrayOf(saved.mime ?: "image/*"), ClipData.Item(vault.images.shareUri(file)))) }
+                .onFailure { Log.w("Keyora", "Could not copy the screenshot", it) }
+            clipOffer.offer(FreshClip(saved, screenshot = true), SystemClock.elapsedRealtime(), FRESH_MS)
             drawer?.refreshIfVault()
             refresh()
         }
@@ -1310,13 +1324,13 @@ class KeyoraImeService : InputMethodService(), KeyoraKeyboardListener, DrawerAct
         }
     }
 
-    private fun showNotice(text: String, onTap: (() -> Unit)? = null) {
+    private fun showNotice(text: String, ms: Long = 4500, onTap: (() -> Unit)? = null) {
         notice = text
         noticeTap = onTap
         refresh()
         noticeJob?.cancel()
         noticeJob = scope.launch {
-            delay(4500)
+            delay(ms)
             notice = null
             refresh()
         }
@@ -1336,7 +1350,7 @@ class KeyoraImeService : InputMethodService(), KeyoraKeyboardListener, DrawerAct
             val hint = if (it.type == DrawerType.EMOJI) "Search emoji" else "Search clipboard"
             return view.setStrip(Strip.Search(it.query, hint, if (it.type == DrawerType.EMOJI) it.emoji else it.clips.map(ClipItem::label)))
         }
-        voiceState?.let { return view.setStrip(Strip.Voice(it, Languages.name(this, if (prefs.bangla) "bn" else prefs.language))) }
+        voiceState?.let { return view.setStrip(Strip.Voice(it, voiceName(voiceLanguage ?: if (prefs.bangla) "bn" else prefs.language))) }
         notice?.let { return view.setStrip(Strip.Notice(it)) }
 
         if (avroBuf.isNotEmpty()) {
@@ -1350,9 +1364,11 @@ class KeyoraImeService : InputMethodService(), KeyoraKeyboardListener, DrawerAct
         liveGlide(before)?.let { return view.setStrip(Strip.Suggestions(it.alternatives, it.word.length + 1, null)) }
         glided = null
         if (prefs.inlineCalc) InlineCalc.evaluateIfTriggered(before)?.let { return view.setStrip(Strip.Calc(it)) }
-        clipOffer.take(SystemClock.elapsedRealtime(), viewShowing && prefs.clipOnStrip, before)?.item?.let {
+        clipOffer.take(SystemClock.elapsedRealtime(), viewShowing && prefs.clipOnStrip, before)?.let { offered ->
+            val it = offered.item
             val thumb = it.file?.let(vault.images::cachedThumbnail)
             val label = when {
+                offered.screenshot -> "Screenshot"
                 it.isImage -> "Photo copied"
                 it.type == "otp" -> "Code: ${it.text}"
                 else -> it.text
@@ -1534,6 +1550,8 @@ class KeyoraImeService : InputMethodService(), KeyoraKeyboardListener, DrawerAct
     private var voiceCaps = false
     /** What the strip says while the microphone is in use; null when it isn't. */
     private var voiceState: String? = null
+    /** What the voice is heard in; null until that is known. */
+    private var voiceLanguage: String? = null
 
     override fun onVoiceInput() {
         when {
@@ -1558,16 +1576,41 @@ class KeyoraImeService : InputMethodService(), KeyoraKeyboardListener, DrawerAct
     private fun startVoice() {
         finishAvro()
         val ic = currentInputConnection ?: return
+        // What a cut-off download left; until enough is here the phone's own service listens
+        VoiceModels.fetchMissing(this)
         val before = before()
         heard = ""
+        voiceLanguage = null
         voiceLead = if (before.isNotEmpty() && !before.last().isWhitespace() && before.last() !in OPENERS) " " else ""
         voiceCaps = prefs.autoCapitals && ic.getCursorCapsMode(currentInputEditorInfo?.inputType ?: 0) != 0
         voiceStopJob?.cancel()
         voiceStopJob = null
-        if (!voice.start(if (prefs.bangla) "bn-BD" else Languages.of(this, prefs.language)?.tag ?: "en-US")) return voiceUnavailable()
+        if (!voice.start(voiceTag(), prefs.voiceTest, VoiceModels.languages(prefs))) return voiceUnavailable()
         voiceState = "Starting…"
         notice = null
         refresh()
+    }
+
+    private fun voiceTag() = if (prefs.bangla) "bn-BD" else Languages.of(this, prefs.language)?.tag ?: "en-US"
+
+    private fun voiceName(code: String): String =
+        Languages.name(this, code).takeIf { it != code } ?: Locale.forLanguageTag(code).getDisplayLanguage(Locale.ENGLISH)
+
+    override fun onVoiceLanguage(language: String) {
+        voiceLanguage = language
+        refresh()
+    }
+
+    override fun onVoiceMissing(language: String) {
+        val pack = VoiceModels.pack(language) ?: return
+        // After onVoiceEnd, which has its own say on the strip
+        scope.launch {
+            delay(50)
+            showNotice("That sounds like ${voiceName(language)}. Tap to add it (${pack.bytes / 1_000_000} MB)", 8000) {
+                VoiceModels.fetch(this@KeyoraImeService, pack)
+                showNotice("${voiceName(language)} will work in a minute")
+            }
+        }
     }
 
     override fun onVoiceReady() {
@@ -1604,7 +1647,7 @@ class KeyoraImeService : InputMethodService(), KeyoraKeyboardListener, DrawerAct
         // Some speech services never answer stopListening(); keep what was heard instead of hanging on "Finishing…"
         voiceStopJob?.cancel()
         voiceStopJob = scope.launch {
-            delay(2500)
+            delay(if (voice.onDevice) 6000 else 2500)
             if (voiceState == FINISHING) endVoice()
         }
     }
@@ -1621,10 +1664,13 @@ class KeyoraImeService : InputMethodService(), KeyoraKeyboardListener, DrawerAct
         refresh()
     }
 
-    override fun onVoiceText(text: String) {
-        val formatted = VoiceInput.formatTranscript(text, bangla = prefs.bangla, english = prefs.language == "en")
+    override fun onVoiceText(text: String, language: String?) {
+        val bangla = if (language == null) prefs.bangla else language == "bn"
+        // Keyora's own models write the marks themselves
+        val formatted = if (language == null) VoiceInput.formatTranscript(text, bangla, english = prefs.language == "en") else text
         val lead = if (formatted.isNotEmpty() && formatted[0] in ",.?!;:।\n") "" else voiceLead
-        heard = lead + if (voiceCaps && !prefs.bangla) Letters.capital(formatted) else formatted
+        // The words can go again, when the sentence starts over in another language
+        heard = if (formatted.isEmpty()) "" else lead + if (voiceCaps && !bangla) Letters.capital(formatted) else formatted
         currentInputConnection?.setComposingText(heard, 1)
     }
 

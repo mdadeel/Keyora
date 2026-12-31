@@ -10,7 +10,7 @@ import android.speech.RecognitionService
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 
-/** Voice typing through the phone's own speech service. Listens only between [start] and the end of what was said. */
+/** Voice typing through the phone's speech service or, as a test, with Keyora's own models in any language. Listens only between [start] and the end of what was said. */
 class VoiceInput(private val context: Context, private val events: Events) {
 
     interface Events {
@@ -18,18 +18,32 @@ class VoiceInput(private val context: Context, private val events: Events) {
         fun onVoiceReady()
         /** How loud the voice is, 0 to 1. */
         fun onVoiceLevel(level: Float)
-        /** What was heard so far; it may still change until [onVoiceEnd]. */
-        fun onVoiceText(text: String)
+        /** What was heard so far; it may still change until [onVoiceEnd]. [language] is null when it is the one asked for. */
+        fun onVoiceText(text: String, language: String?)
+        /** The language being heard, when Keyora's own models work it out. */
+        fun onVoiceLanguage(language: String)
+        /** Someone speaks [language], and its model isn't on this phone yet. */
+        fun onVoiceMissing(language: String)
         /** Listening is over. [error] is a SpeechRecognizer error, or 0. */
         fun onVoiceEnd(error: Int)
     }
 
     private var recognizer: SpeechRecognizer? = null
-    val listening get() = recognizer != null
+    private var session: VoiceEngine.Session? = null
+    val listening get() = recognizer != null || session != null
+    /** Listening without the phone's speech service. */
+    val onDevice get() = session != null
 
-    /** Starts listening for [language], e.g. "bn-BD". False when the phone has no speech service. */
-    fun start(language: String): Boolean {
+    /**
+     * Starts listening. With Keyora's [own] models, if they are here and there is memory for them, in any language, those
+     * in [typed] first; otherwise for [tag], e.g. "bn-BD". False when the phone has no speech service.
+     */
+    fun start(tag: String, own: Boolean, typed: List<String>): Boolean {
         cancel()
+        if (own && VoiceModels.supported(context) && VoiceModels.ready(context) && VoiceModels.fits(context)) {
+            session = VoiceEngine.start(context, typed, events) { session = null }
+            return true
+        }
         val service = service()
         if (service == null && !SpeechRecognizer.isRecognitionAvailable(context)) return false
         val r = SpeechRecognizer.createSpeechRecognizer(context, service)
@@ -38,7 +52,7 @@ class VoiceInput(private val context: Context, private val events: Events) {
         r.startListening(
             Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
                 .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                .putExtra(RecognizerIntent.EXTRA_LANGUAGE, language)
+                .putExtra(RecognizerIntent.EXTRA_LANGUAGE, tag)
                 .putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
                 .putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, context.packageName)
         )
@@ -47,11 +61,14 @@ class VoiceInput(private val context: Context, private val events: Events) {
 
     /** Stops the microphone; what was said still arrives. */
     fun stop() {
+        session?.stop()
         recognizer?.stopListening()
     }
 
     /** Stops at once and reports nothing more. */
     fun cancel() {
+        session?.cancel()
+        session = null
         recognizer?.let {
             recognizer = null
             it.cancel()
@@ -68,7 +85,7 @@ class VoiceInput(private val context: Context, private val events: Events) {
     private inner class Listener(private val owner: SpeechRecognizer) : RecognitionListener {
         private fun heard(results: Bundle?) {
             val text = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()?.trim()
-            if (owner === recognizer && !text.isNullOrEmpty()) events.onVoiceText(text)
+            if (owner === recognizer && !text.isNullOrEmpty()) events.onVoiceText(text, null)
         }
 
         private fun end(error: Int) {

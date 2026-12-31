@@ -81,6 +81,7 @@ internal object BackupPrefs {
         "probhat" to Type.BOOLEAN,
         "recent_emoji" to Type.STRING,
         "screenshot_on_strip" to Type.BOOLEAN,
+        "screenshot_tip" to Type.BOOLEAN,
         "show_app_behind" to Type.BOOLEAN,
         "show_hints" to Type.BOOLEAN,
         "show_num_row" to Type.BOOLEAN,
@@ -97,6 +98,7 @@ internal object BackupPrefs {
         "theme_charms" to Type.BOOLEAN,
         "theme_id" to Type.STRING,
         "update_alerts" to Type.BOOLEAN,
+        "voice_test" to Type.BOOLEAN,
         "word_suggestions" to Type.BOOLEAN,
     )
 

@@ -2,8 +2,10 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
-    <!-- Internet is used only for optional Quiet AI, adding a language, and manual or opted-in update checks -->
+    <!-- Internet is used only for optional Quiet AI, adding a language, the opt-in voice test, and manual or opted-in update checks -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Only to keep the opt-in voice test from downloading its models over mobile data -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.VIBRATE" />
     <!-- Update alerts opt-in only (Android 13+) -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
@@ -12,7 +14,7 @@
 
     <!-- Voice typing only: asked for the first time the user taps Voice -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
-    <!-- Only for the opt-in "Offer new screenshots" setting -->
+    <!-- Only for the opt-in "Paste new screenshots" setting -->
     <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
     <uses-feature android:name="android.hardware.microphone" android:required="false" />

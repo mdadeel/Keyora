@@ -60,7 +60,7 @@ class ScreenshotWatcher(private val context: Context, private val onScreenshot: 
     }
 
     companion object {
-        private const val RECENT_S = 15L
+        private const val RECENT_S = 60L
 
         val PERMISSION = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) Manifest.permission.READ_MEDIA_IMAGES
         else Manifest.permission.READ_EXTERNAL_STORAGE

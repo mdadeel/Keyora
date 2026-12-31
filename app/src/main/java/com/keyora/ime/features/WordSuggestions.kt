@@ -20,7 +20,7 @@ object WordSuggestions {
 
     /**
      * [model] holds what this user types (any language, incl. Banglish). Their own words rank first, and a word
-     * they use is never "corrected" into English. In a Banglish sentence only clear English typos are.
+     * they use is never "corrected" into English. In a Banglish sentence nothing is; a better spelling is only offered.
      * [gentle] is what [correction] means by it.
      * [dictionary] is the language in use, [others] the other languages the user picked, [starters] how its sentences begin.
      */
@@ -65,7 +65,7 @@ object WordSuggestions {
             return SuggestionResult((listOfNotNull(expansion) + conjuncts + words).distinct().take(max), typed.length)
         }
         val banglish = isBanglishText(before.dropLast(typed.length), dictionary, model)
-        val fix = fix(typed, banglish, dictionary, model, others)
+        val fix = fix(typed, banglish, dictionary, model, others, expected(previous, next, model))
         val correction = fix?.takeIf { it.sure && (!gentle || isClear(typed, it.word, banglish, dictionary, model, others)) }?.word
         val known = model?.complete(typed, max * 2, previous).orEmpty().filterNot { isForeign(it, dictionary, others) }
         val (own, listed) = known.partition { model!!.uses(it) >= UserModel.KNOWN_AFTER }
@@ -97,12 +97,31 @@ object WordSuggestions {
      * What autocorrect should turn the word before the cursor into, or null to leave it. [gentle] leaves anything but
      * an almost certain slip until the words before it show the sentence is in English.
      */
-    fun correction(before: String, dictionary: Dictionary?, model: UserModel?, others: Collection<Dictionary> = emptyList(), gentle: Boolean = false): String? {
+    fun correction(
+        before: String, dictionary: Dictionary?, model: UserModel?, others: Collection<Dictionary> = emptyList(), gentle: Boolean = false,
+        next: Map<String, String> = emptyMap()
+    ): String? {
         val typed = TextRules.trailingWord(before)
         if (typed.isEmpty()) return null
         val banglish = isBanglishText(before.dropLast(typed.length), dictionary, model)
-        return fix(typed, banglish, dictionary, model, others)
+        val previous = TextRules.previousWord(before)?.let(Letters::lower)
+        return fix(typed, banglish, dictionary, model, others, expected(previous, next, model))
             ?.takeIf { it.sure && (!gentle || isClear(typed, it.word, banglish, dictionary, model, others)) }?.word
+    }
+
+    /** What usually follows [previous], for everyone and for this user. */
+    private fun expected(previous: String?, next: Map<String, String>, model: UserModel?): Set<String> =
+        if (previous == null) emptySet() else (next[previous].orEmpty().split(' ') + model?.next(previous, 6).orEmpty()).mapTo(HashSet()) { Letters.lower(it) }
+
+    /**
+     * A tap on the border of two keys: whether [near] was meant rather than [hit], because only it can still become a
+     * word. Never outside a sentence that has shown it is in English.
+     */
+    fun meantNeighbour(before: String, hit: String, near: String, dictionary: Dictionary?, model: UserModel?): Boolean {
+        val typed = TextRules.trailingWord(before)
+        if (typed.length < 2 || dictionary == null || isBanglishText(before.dropLast(typed.length), dictionary, model) != false) return false
+        fun fits(letter: String) = dictionary.continues(typed + letter)
+        return !fits(hit) && model?.complete(typed + hit, 1).isNullOrEmpty() && fits(near)
     }
 
     private fun isClear(typed: String, word: String, banglish: Boolean?, dictionary: Dictionary?, model: UserModel?, others: Collection<Dictionary>): Boolean =
@@ -124,7 +143,7 @@ object WordSuggestions {
     /** A better spelling; only a [sure] one is put in without asking. */
     private class Fix(val word: String, val sure: Boolean)
 
-    private fun fix(typed: String, banglish: Boolean?, dictionary: Dictionary?, model: UserModel?, others: Collection<Dictionary>): Fix? {
+    private fun fix(typed: String, banglish: Boolean?, dictionary: Dictionary?, model: UserModel?, others: Collection<Dictionary>, expected: Set<String>): Fix? {
         // Bangla written directly (Probhat) or already committed by Avro is never an English typo
         if (typed.any { it in '\u0980'..'\u09FF' }) return null
         if (isProtected(typed, dictionary)) return null
@@ -132,21 +151,18 @@ object WordSuggestions {
         // An everyday word of another language the user picked isn't a mistake
         if (others.any { it.frequency(typed) >= COMMON_ENGLISH }) return null
         if (banglish == true) {
-            // Banglish has no fixed spelling, so a word no list knows is only fixed when it can hardly be Banglish
+            // Banglish has no fixed spelling: a word no list knows stays as typed, and an English one is only offered
             if (typed.length < 4 || dictionary?.isKnown(typed) != false) return null
-            val word = dictionary.correct(typed) ?: return null
-            // Names like "Logan" are too often a guess
-            val isName = word[0].isUpperCase() && typed[0].isLowerCase()
-            val sure = typed.length >= 6 && !isName && UserModel.oneEditApart(Letters.lower(typed), Letters.lower(word)) &&
-                model?.nearPackWord(typed) { dictionary.frequency(it) >= COMMON_ENGLISH } != true
-            return Fix(word, sure)
+            return dictionary.correct(typed, expected)?.let { Fix(it, sure = false) }
         }
         // A slip on one of the user's own words, e.g. "shuov" for "shuvo"; never turns a real English word into one
-        val word = dictionary?.correct(typed) ?: if (dictionary?.isKnown(typed) != true) model?.closest(typed) else null
+        val word = dictionary?.correct(typed, expected) ?: if (dictionary?.isKnown(typed) != true) model?.closest(typed) else null
         return word?.let {
             // When Banglish is active, don't force lowercase words into different capitalized proper nouns (e.g. "ashle" -> "Ashley")
             val isProperNounGuess = model?.packOn == true && it[0].isUpperCase() && typed[0].isLowerCase() && !it.equals(typed, ignoreCase = true)
-            Fix(it, !isProperNounGuess && dictionary?.isSure(typed, it) != false)
+            // The first word of a sentence may be Banglish too, when the user writes it
+            val maybeBanglish = banglish == null && model?.packOn == true && !isTypo(typed, dictionary, model, others) && model.nearPackWord(typed) { w -> (dictionary?.frequency(w) ?: 0) >= COMMON_ENGLISH }
+            Fix(it, !isProperNounGuess && !maybeBanglish && dictionary?.isSure(typed, it) != false)
         }
     }
 

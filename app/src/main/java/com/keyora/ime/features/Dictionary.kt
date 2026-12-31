@@ -97,13 +97,19 @@ class Dictionary(reader: BufferedReader, learned: Collection<String> = emptyList
         return (mine + best.map { words[it] }).map { matchCase(prefix, it) }.distinct().take(max)
     }
 
-    /** The word the user most likely meant, or null when [typed] should be left alone. */
-    fun correct(typed: String): String? {
+    /** Some everyday word, or one the user taught it, starts with [prefix]. */
+    fun continues(prefix: String): Boolean {
+        val p = low(prefix)
+        return rangeOf(fold(p)).any { freq[it] >= MIN_CORRECT_FREQ } || learned.any { it.startsWith(p) }
+    }
+
+    /** The word the user most likely meant, or null when [typed] should be left alone. [expected]: lowercase words that often come here. */
+    fun correct(typed: String, expected: Set<String> = emptySet()): String? {
         val t = low(typed)
         if (t in learned) return null
         if (folds && '\'' in typed) {
             val at = joined(typed)
-            return if (at in 1 until typed.length) correct(typed.drop(at))?.let { typed.take(at) + it } else null
+            return if (at in 1 until typed.length) correct(typed.drop(at), expected)?.let { typed.take(at) + it } else null
         }
         if (typed.any { !it.isLetter() && it != '\'' }) return null
         if (language == "en") {
@@ -130,11 +136,12 @@ class Dictionary(reader: BufferedReader, learned: Collection<String> = emptyList
             for (i in rangeOf(first.toString())) {
                 val w = plain[i]
                 if (freq[i] < MIN_CORRECT_FREQ || abs(w.length - p.length) > 2) continue
-                if (freq[i] <= bestScore) continue
+                val fit = freq[i] + if (expected.isNotEmpty() && lower[i] in expected) EXPECTED_BONUS else 0
+                if (fit <= bestScore) continue
                 // Each letter only one of the two has costs at least a neighbouring-key slip
                 if (maxOf((mine and letters[i].inv()).countOneBits(), (letters[i] and mine.inv()).countOneBits()) * 0.6f > limit) continue
                 val cost = distance(p, w, limit)
-                val score = freq[i] - weight * cost
+                val score = fit - weight * cost
                 if (cost <= limit && score > bestScore) {
                     bestScore = score
                     best = i
@@ -220,6 +227,8 @@ class Dictionary(reader: BufferedReader, learned: Collection<String> = emptyList
         private const val COMMON_FREQ = 75
         private const val VERY_COMMON = 170
         private const val COST_WEIGHT = 110f
+        /** Enough to choose between two close spellings, not to reach for a distant one. */
+        private const val EXPECTED_BONUS = 25
         private val ELIDING = setOf("fr", "it", "ca")
         private const val VOWELS = "aeiou"
         private val CONTRACTIONS = listOf("n't", "'ve", "'re", "'m")
