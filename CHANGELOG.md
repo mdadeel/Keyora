@@ -1,25 +1,35 @@
 # Changelog
 
-## Unreleased
+## 1.9.0
 
 **A keyboard that fits landscape and games, and autocorrect that leaves Banglish alone.**
 
 **Landscape, one hand and floating**
 - Five layouts: Full, Split, Left, Right and Float. Upright, sideways and games each remember their own layout, size, number row and toolbar.
 - Landscape is full width unless you pick Split. Drag the gap as wide as you like, with one space bar or one in each half.
-- The floating keyboard moves anywhere, resizes from its corner, can be see-through, and lets you use the app around it.
+- **Drag to resize.** Adjust puts a frame around the keys: pull any corner or side to change their shape, and drag the middle to move them. Pull a side in and the keyboard goes to that hand. It works the same upright, sideways, split and floating.
+- The floating keyboard moves anywhere, resizes from both bottom corners, docks when you drop it at the bottom, can be see-through, and lets you use the app around it.
 - One-handed width is adjustable for each side, with your own buttons beside the keys.
-- **Adjust** now changes the layout, gaps, number row and toolbar too. The toolbar can sit on the left or be hidden; hold `?123` for the tools.
+- **Adjust** also changes the layout and the number row. The toolbar can sit on the left or be hidden: tap the small arrow above the keys to bring it back, or hold `123` for the tools.
 
 **Games**
 - **Game mode** is remembered per app: a small floating keyboard, no full-screen text box, and quick chat phrases you can edit.
 
 **Typing**
-- English autocorrect no longer changes everyday Banglish such as `ei`, `ki`, `nai` and `chai`, even when Banglish isn't one of your languages.
+- **Banglish is never autocorrected.** You type it your way; better spellings are only offered above the keys. Everyday words such as `ei`, `ki`, `nai` and `chai` are safe even when Banglish isn't one of your languages.
+- Smoother English: the word before helps choose the right correction, and a tap on the border of two keys goes to the letter that makes a word.
 - Autocorrect can be Off, Gentle or Strong. Gentle is the default.
 - Undo brings back text you just deleted. The speed of a held delete, sliding by whole words and the space bar cursor are settings.
 - Each app opens in the language you last used there. You can turn this off in Settings → Typing.
 - A `.com` key in email and web address boxes, and more emoji for Bangla and Banglish words.
+
+**Voice (test)**
+- **New voice typing**, off until you turn it on in Settings → Typing. It runs on the phone itself, hears which language you speak without switching anything, and writes the punctuation. Bangla, English, Hindi, Spanish, Italian, Portuguese, Marathi and Urdu come first; speak another language, such as Arabic, and Keyora offers to add it.
+- It downloads about 106 MB by itself, on Wi-Fi. It needs a 64-bit phone with 4 GB of memory. In Bangla it writes only full stops and question marks for now.
+- Left off, Voice works as before, through your phone's speech service.
+
+**Screenshots**
+- Turn on **Paste new screenshots** in Settings → Clipboard: each screenshot is copied and waits above the keys with a small preview, one tap from pasted.
 
 **Privacy and look**
 - Copies made while a password box is open are not saved to the clipboard. Unpinned clips can clear after 7 days.

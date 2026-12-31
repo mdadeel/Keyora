@@ -16,8 +16,8 @@ android {
         applicationId = "com.keyora.ime"
         minSdk = 26
         targetSdk = 37
-        versionCode = 15
-        versionName = "1.8.4"
+        versionCode = 16
+        versionName = "1.9.0"
     }
 
     signingConfigs {

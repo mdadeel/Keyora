@@ -1,0 +1,7 @@
+• Drag any corner or side to resize the keyboard, in every mode
+• Full, Split, Left, Right and Float layouts for upright, sideways and games
+• Game mode with quick chat
+• Banglish is never autocorrected; smoother English corrections
+• Optional: new screenshots wait above the keys, one tap from pasted
+• Hide the toolbar, faster or slower delete, High Contrast theme
+• Test: new voice typing that hears your language (off by default)

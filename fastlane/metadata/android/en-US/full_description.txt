@@ -19,7 +19,7 @@ Banglish (Avro): type "ami", get আমি, with backtick escaping and an offlin
 • One-time codes are never saved
 
 <b>Your style</b>
-• 40 themes, including Jamdani, Rickshaw, Shapla, Padma and Sundarban
+• 41 themes, including Jamdani, Rickshaw, Shapla, Padma and Sundarban
 • Build your own theme or put your photo behind the keys
 • Resize and move the keyboard with your finger, one-handed mode, split keys on wide screens
 • Key sounds and vibration levels

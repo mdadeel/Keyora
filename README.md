@@ -2,7 +2,7 @@
 
 <h1 align="center">Keyora: a private Android keyboard for 30+ languages</h1>
 
-<p align="center"><b>Swipe typing, autocorrect, a visual clipboard and 40 themes. Works offline. No ads, no tracking, no account.</b></p>
+<p align="center"><b>Swipe typing, autocorrect, a visual clipboard and 41 themes. Works offline. No ads, no tracking, no account.</b></p>
 
 <p align="center">
 <a href="https://github.com/mdadeel/Keyora/releases/latest"><img alt="Download APK" src="https://img.shields.io/badge/Download_APK-2ea44f?style=for-the-badge&logo=android&logoColor=white"></a>
@@ -50,7 +50,7 @@ Already installed? Go to **Settings → About → Check for updates** to downloa
 | **Swipe typing** | Slide across letters in any Latin-script language, and for your own words. One delete takes back the whole word. |
 | **Learns you, privately** | Your words, names and what you type next stay in one small file on your phone. See, add and delete them in Settings → Your words. |
 | **Visual clipboard** | Text, links and photos you copy, with pins, search and filters. One-time codes aren't saved. |
-| **40 themes + your own** | Clover Jelly, Comic Doodle, Plush Pink, Bubblegum, Liquid Glass, Shapla, Padma, Jamdani, Rickshaw, Sundarban… or build one, or put your own photo behind the keys. |
+| **41 themes + your own** | Clover Jelly, Comic Doodle, Plush Pink, Bubblegum, Liquid Glass, Shapla, Padma, Jamdani, Rickshaw, Sundarban… or build one, or put your own photo behind the keys. |
 | **Emoji suggestions** | Type `love` and ❤️ waits on the strip; Banglish too (`cha` ☕). All 1,914 Unicode 17 emojis, with skin tones. |
 | **Fits your hands** | One-handed mode, split keys in landscape and on tablets, adjustable height and position. |
 
@@ -80,14 +80,14 @@ Already installed? Go to **Settings → About → Check for updates** to downloa
 
 <a href="#themes"><img alt="Themes" src="https://img.shields.io/badge/%F0%9F%8E%A8_Themes-db2777?style=for-the-badge"></a>
 
-40 themes to type on, from Rickshaw and Jamdani to Clover Jelly and Comic Doodle, plus a theme builder and your own photo behind the keys. A few of them:
+41 themes to type on, from Rickshaw and Jamdani to Clover Jelly and Comic Doodle, plus a theme builder and your own photo behind the keys. A few of them:
 
 | | | |
 |---|---|---|
 | <img src="docs/themes/rickshaw.webp" width="260" alt="The Rickshaw theme keyboard, full keyboard with space bar and Return key"><br>**Rickshaw** | <img src="docs/themes/krishnachura.webp" width="260" alt="The Krishnachura theme keyboard, full keyboard with space bar and Return key"><br>**Krishnachura** | <img src="docs/themes/shapla.webp" width="260" alt="The Shapla theme keyboard, full keyboard with space bar and Return key"><br>**Shapla** |
 | <img src="docs/themes/clover-jelly.webp" width="260" alt="The Clover Jelly theme keyboard, full keyboard with space bar and Return key"><br>**Clover Jelly** | <img src="docs/themes/bubblegum.webp" width="260" alt="The Bubblegum theme keyboard, full keyboard with space bar and Return key"><br>**Bubblegum** | <img src="docs/themes/candy-pastel.webp" width="260" alt="The Candy Pastel theme keyboard, full keyboard with space bar and Return key"><br>**Candy Pastel** |
 | <img src="docs/themes/comic-doodle.webp" width="260" alt="The Comic Doodle theme keyboard, full keyboard with space bar and Return key"><br>**Comic Doodle** | <img src="docs/themes/plush-pink.webp" width="260" alt="The Plush Pink theme keyboard, full keyboard with space bar and Return key"><br>**Plush Pink** | <img src="docs/themes/aurora.webp" width="260" alt="The Aurora theme keyboard, full keyboard with space bar and Return key"><br>**Aurora** |
-| <img src="docs/themes/liquid-glass-dark.webp" width="260" alt="The Liquid Glass Dark theme keyboard, full keyboard with space bar and Return key"><br>**Liquid Glass Dark** | <img src="docs/themes/keyora-day.webp" width="260" alt="The Keyora Day theme keyboard, full keyboard with space bar and Return key"><br>**Keyora Day** | <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/3.png" width="260" alt="Keys from five of the 40 themes: Neon Tokyo, Shapla, Sundarban, Bubblegum and Comic Doodle"><br>**Neon Tokyo, Shapla, Sundarban, Bubblegum & Comic Doodle** |
+| <img src="docs/themes/liquid-glass-dark.webp" width="260" alt="The Liquid Glass Dark theme keyboard, full keyboard with space bar and Return key"><br>**Liquid Glass Dark** | <img src="docs/themes/keyora-day.webp" width="260" alt="The Keyora Day theme keyboard, full keyboard with space bar and Return key"><br>**Keyora Day** | <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/3.png" width="260" alt="Keys from five of the 41 themes: Neon Tokyo, Shapla, Sundarban, Bubblegum and Comic Doodle"><br>**Neon Tokyo, Shapla, Sundarban, Bubblegum & Comic Doodle** |
 
 ## Features
 
@@ -98,7 +98,7 @@ Already installed? Go to **Settings → About → Check for updates** to downloa
 - Swipe (glide) typing with alternatives on the strip.
 - Text shortcuts: `addr` expands to your address.
 - Emoji suggestions while you type.
-- Voice typing in the language you are using, through your phone's speech service.
+- Voice typing in the language you are using, through your phone's speech service. **Test:** Keyora's own voice typing, which runs on the phone, hears which language you speak and writes the punctuation. It is off until you turn it on in Settings → Typing.
 - Hold the space bar, then slide to a language and let go to switch. Slide without holding to move the cursor. Drag backspace left to select letter by letter, then lift to delete.
 - Hold keys for numbers and symbols, and a big number pad in number and phone fields.
 - Layouts: QWERTY, QWERTZ, AZERTY, Bangla Probhat and Unijoy, and Spanish, German, Turkish, Nordic and Estonian letters. Each layout is a small text file in [`app/src/main/assets/layouts`](app/src/main/assets/layouts).
@@ -121,8 +121,8 @@ Already installed? Go to **Settings → About → Check for updates** to downloa
 - Your own photo as the background.
 - Spring-back keys, popups that grow from their key, and panels that rise in.
 - Four key sounds of Keyora's own, with a volume, and light, medium or strong vibration.
-- One-handed mode and split keys.
-- Adjust mode: drag the top handle (or pinch) to resize the keyboard, drag the middle to move it, sideways to dock it to a hand. Icons above the keys do the same in steps, and one resets everything.
+- Full, split, one-handed and floating layouts, remembered for upright, sideways and games.
+- Adjust mode: pull any corner or side of the frame to resize the keyboard (or pinch), drag the middle to move it, sideways to dock it to a hand. One button resets everything.
 - The live theme preview stays pinned above the theme list while you browse.
 
 **Backup**
@@ -140,8 +140,8 @@ Already installed? Go to **Settings → About → Check for updates** to downloa
 - Learned words, the clipboard and your photo stay in Keyora's private storage on the phone.
 - It doesn't learn in password, email or web-address fields, in incognito mode, or when an app asks keyboards not to learn.
 - **Quiet AI** is optional and off until you add your own API key. It works on the text you selected, or the last 300 characters you typed if nothing is selected. It shows you that text first and sends it only when you pick a style, straight to the provider you chose.
-- **Offering new screenshots** is optional and off. Turning it on asks for access to photos; Keyora then looks only at new screenshots and keeps a copy in its clipboard on the phone.
-- **Voice typing** is optional. Keyora asks for the microphone the first time you tap Voice, listens only until you finish speaking, and keeps no recording. Your phone's speech service, usually Google's, turns the sound into text and may send it over the internet.
+- **Pasting new screenshots** is optional and off. Turning it on asks for access to photos; Keyora then looks only at new screenshots, copies them and keeps a copy in its clipboard on the phone.
+- **Voice typing** is optional. Keyora asks for the microphone the first time you tap Voice, listens only until you finish speaking, and keeps no recording. Your phone's speech service, usually Google's, turns the sound into text and may send it over the internet. The new voice typing test is off by default. With it on, Keyora downloads its voice models once from Hugging Face (about 106 MB, on Wi-Fi; another language only when you tap to add it) and your voice stays on the phone; until they are there, or when memory is very short, the phone's speech service is used.
 - **Adding a language** downloads its word list from this GitHub repository once. GitHub sees your IP address and which list you asked for, never what you type.
 - **Update checks** are off until you tap Check for updates or turn on update alerts. Both ask GitHub's public release feed for the latest version; downloading an update fetches the APK from GitHub's release assets. GitHub sees your IP address. Update alerts ask for notification permission and check about once a day.
 
@@ -151,7 +151,7 @@ Already installed? Go to **Settings → About → Check for updates** to downloa
 Yes. There are no ads, subscriptions or in-app purchases.
 
 **Does Keyora send what I type anywhere?**
-No. Suggestions, learning, swipe typing, autocorrect and emoji suggestions all run on the phone. Network features are optional: Quiet AI uses your own key, voice typing uses your phone's speech service, adding a language downloads its word list from GitHub once, and update checks or downloads contact GitHub only when you ask for them or turn on update alerts.
+No. Suggestions, learning, swipe typing, autocorrect and emoji suggestions all run on the phone. Network features are optional: Quiet AI uses your own key, voice typing uses your phone's speech service (the opt-in voice test downloads its models from Hugging Face once instead), adding a language downloads its word list from GitHub once, and update checks or downloads contact GitHub only when you ask for them or turn on update alerts.
 
 **Which languages does Keyora support?**
 More than 30, listed under [Languages](#languages): most languages written in Latin letters, plus বাংলা. Hindi, Arabic, Russian and other scripts aren't supported yet.
@@ -229,6 +229,7 @@ Keyora is free software under the [GNU General Public License v3.0](LICENSE). Yo
 - The Bangla words come from [FrequencyWords](https://github.com/hermitdave/FrequencyWords), and the Banglish spellings from it and Google's [Dakshina dataset](https://github.com/google-research-datasets/dakshina) (both CC BY-SA 4.0).
 - The other languages' words also come from FrequencyWords, with capitals and sentence starters counted from [Tatoeba](https://tatoeba.org) (CC BY 2.0 FR).
 - The next-word lists are counted from [Tatoeba](https://tatoeba.org) sentences (CC BY 2.0 FR).
+- The voice typing test runs on [TinyASR](https://github.com/dkaraush/tinyasr) by Telegram (Apache 2.0) and Silero VAD (MIT). To rebuild the bundled library, see [`tools/voice/build.sh`](tools/voice/build.sh).
 - Emoji data comes from Unicode `emoji-test.txt` 17.0 (Unicode License v3).
 - These parts keep their own licenses. Full texts: [`assets/licenses.txt`](app/src/main/assets/licenses.txt).
 
