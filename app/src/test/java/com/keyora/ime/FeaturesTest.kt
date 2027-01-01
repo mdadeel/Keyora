@@ -5,6 +5,7 @@ import com.keyora.ime.data.ClipboardVaultDb
 import com.keyora.ime.data.ClipImages
 import com.keyora.ime.data.ClipOffer
 import com.keyora.ime.data.CopyPaste
+import com.keyora.ime.data.ScreenshotWatcher
 import com.keyora.ime.features.Dictionary
 import com.keyora.ime.features.InlineCalc
 import com.keyora.ime.features.KeyFeedback
@@ -456,5 +457,14 @@ class FeaturesTest {
     @Test fun copyPasteReturnsFallbackWhenReaderThrows() {
         assertEquals("safe", CopyPaste.readClipText { "safe" })
         assertNull(CopyPaste.readClipText { throw SecurityException("denied") })
+    }
+
+    @Test fun screenshotWatcherSkipsSeedAndDuplicateIds() {
+        assertFalse(ScreenshotWatcher.shouldEmit(id = 42L, lastId = -1L, seeded = false))
+        assertFalse(ScreenshotWatcher.shouldEmit(id = 42L, lastId = 42L, seeded = true))
+        assertFalse(ScreenshotWatcher.shouldEmit(id = 41L, lastId = 42L, seeded = true))
+        assertFalse(ScreenshotWatcher.shouldEmit(id = 0L, lastId = -1L, seeded = true))
+        assertTrue(ScreenshotWatcher.shouldEmit(id = 43L, lastId = 42L, seeded = true))
+        assertTrue(ScreenshotWatcher.shouldEmit(id = 10L, lastId = -1L, seeded = true))
     }
 }
