@@ -153,7 +153,8 @@ internal class CopyPaste(private val host: ImeHost, private val vault: Clipboard
     }
 
     private fun onScreenshot(uri: android.net.Uri, mime: String?) {
-        if (!prefs.screenshotOnStrip || prefs.incognito) return
+        val fromPassword = host.editor?.inputType?.let(FieldKind::isPassword) == true
+        if (!shouldSaveScreenshot(prefs.screenshotOnStrip, prefs.incognito, host.showing, fromPassword)) return
         scope.launch {
             val saved = withVault { vault.saveImageFrom(uri, mime) } ?: return@launch
             // On the clipboard too, for apps that only paste from their own menu
@@ -182,15 +183,13 @@ internal class CopyPaste(private val host: ImeHost, private val vault: Clipboard
                 return
             }
             scope.launch {
-                val latest = withVault {
-                    vault.list(limit = 200).filter { it.isImage }.maxByOrNull { it.createdAt }
-                }
+                val latest = withVault { vault.latestImage() }
                 if (latest != null) paste(latest)
                 else host.connection?.performContextMenuAction(android.R.id.paste)
                 offer.clear()
             }
         } else {
-            val text = item?.coerceToText(context)
+            val text = readClipText { item?.coerceToText(context) }
             if (!text.isNullOrEmpty()) host.connection?.commitText(text, 1)
             // Android 13+ empties the clipboard after an hour; the last copy is still in ours
             else scope.launch {
@@ -243,7 +242,8 @@ internal class CopyPaste(private val host: ImeHost, private val vault: Clipboard
                 null
             )
             if (!sent) {
-                clipboard.setPrimaryClip(ClipData(OWN_LABEL, arrayOf(type), ClipData.Item(uri)))
+                runCatching { clipboard.setPrimaryClip(ClipData(OWN_LABEL, arrayOf(type), ClipData.Item(uri))) }
+                    .onFailure { Log.w("Keyora", "Could not copy the photo", it) }
                 host.showNotice("Photos can't go in this box. It's copied for elsewhere.")
             }
         }
@@ -256,10 +256,17 @@ internal class CopyPaste(private val host: ImeHost, private val vault: Clipboard
         scope.launch { withVault { vault.pruneOlderThan(cutoff) } }
     }
 
-    private companion object {
-        const val OWN_LABEL = "Keyora"
-        const val FRESH_MS = 3 * 60_000L
-        const val OTP_MS = 60_000L
+    companion object {
+        private const val OWN_LABEL = "Keyora"
+        private const val FRESH_MS = 3 * 60_000L
+        private const val OTP_MS = 60_000L
+
+        /** Skip screenshots while incognito or while a password box is visible, matching [onCopied]. */
+        fun shouldSaveScreenshot(enabled: Boolean, incognito: Boolean, showing: Boolean, isPassword: Boolean): Boolean =
+            enabled && !incognito && !(showing && isPassword)
+
+        /** Reads clipboard text safely; malformed or revoked provider URIs yield null instead of crashing the IME. */
+        inline fun readClipText(read: () -> CharSequence?): CharSequence? = runCatching(read).getOrNull()
     }
 }
 

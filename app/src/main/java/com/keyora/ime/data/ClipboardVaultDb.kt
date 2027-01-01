@@ -108,6 +108,9 @@ class ClipboardVaultDb(context: Context) : SQLiteOpenHelper(context, "keyora_vau
     /** The clip copied last, pinned or not. */
     fun latest(): ClipItem? = query("ORDER BY created_at DESC LIMIT 1", emptyArray()).firstOrNull()
 
+    /** The image copied last, pinned or not, without scanning text clips. */
+    fun latestImage(): ClipItem? = query("WHERE file IS NOT NULL ORDER BY created_at DESC LIMIT 1", emptyArray()).firstOrNull()
+
     /** [filter] is "all", "pinned", or a clip type. */
     fun list(query: String = "", limit: Int = 200, filter: String = "all"): List<ClipItem> {
         val where = mutableListOf<String>()
