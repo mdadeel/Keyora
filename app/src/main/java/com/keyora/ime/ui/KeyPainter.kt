@@ -71,6 +71,7 @@ internal class KeyPainter(private val state: KeyboardState, private val layout: 
     private var cachedThumbW = 0f
     private var cachedThumbH = 0f
     private var cachedThumbShader: BitmapShader? = null
+    private var cachedFontScale = prefs.effectiveFontScale(context)
     private var lastFrameMs = 0L
     var lastBubbleCell: KeyCell? = null
     var lastBubbleAt = 0L
@@ -142,7 +143,7 @@ internal class KeyPainter(private val state: KeyboardState, private val layout: 
         val now = SystemClock.uptimeMillis()
         val dtSec = if (lastFrameMs == 0L) 1f / 60f else ((now - lastFrameMs) / 1000f).coerceIn(0.001f, 0.05f)
         lastFrameMs = now
-        val fontScale = prefs.effectiveFontScale(context)
+        val fontScale = cachedFontScale
         var animating = false
         for (index in keys.indices) {
             val cell = keys[index]
@@ -197,6 +198,7 @@ internal class KeyPainter(private val state: KeyboardState, private val layout: 
 
     /** Gradients, patterns and the photo: only when the theme or size changes, never per keystroke. */
     fun restyle() {
+        cachedFontScale = prefs.effectiveFontScale(context)
         plateDark = ColorUtils.blendARGB(theme.board, android.graphics.Color.BLACK, 0.45f)
         bgShader = when {
             height <= 0 || (theme.bg2 == theme.bg && theme.bgMid == 0) -> null

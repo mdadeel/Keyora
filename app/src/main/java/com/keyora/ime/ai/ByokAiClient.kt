@@ -72,6 +72,7 @@ class ByokAiClient(context: Context) {
             connectTimeout = 10_000
             readTimeout = 20_000
             doOutput = true
+            instanceFollowRedirects = false
             setRequestProperty("Authorization", "Bearer $apiKey")
             setRequestProperty("Content-Type", "application/json")
         }
