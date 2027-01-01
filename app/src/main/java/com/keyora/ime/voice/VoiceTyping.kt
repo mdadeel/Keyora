@@ -26,7 +26,9 @@ internal class VoiceTyping(private val host: ImeHost, private val onLevel: (Floa
     /** A space when speaking right after a word. */
     private var lead = ""
     private var caps = false
-    private var writer: Lazy<ScriptWriter>? = null
+    @Volatile private var baseWriter: ScriptWriter? = null
+    @Volatile private var writer: ScriptWriter? = null
+    private var writerJob: Job? = null
     /** What the strip says while the microphone is in use; null when it isn't. */
     var state: String? = null
         private set
@@ -69,9 +71,22 @@ internal class VoiceTyping(private val host: ImeHost, private val onLevel: (Floa
         stopJob = null
         val model = UserModel.shared(context)
         val names = model.toListenFor(prefs.learnedWords, VoiceEngine.MAX_NAMES)
-        writer = lazy {
-            ScriptWriter(listOf("banglish.txt", "romanized.txt").asSequence().flatMap { context.assets.open(it).bufferedReader().readLines() }, names, model::uses)
-        }.also { host.scope.launch(Dispatchers.IO) { it.value } }
+        val cached = baseWriter
+        if (cached != null) {
+            writer = cached.withUser(names, model::uses)
+        } else {
+            writer = null
+            writerJob?.cancel()
+            writerJob = host.scope.launch(Dispatchers.IO) {
+                val loaded = ScriptWriter(
+                    listOf("banglish.txt", "romanized.txt").asSequence().flatMap { name ->
+                        context.assets.open(name).bufferedReader().use { it.readLines() }
+                    }
+                )
+                baseWriter = loaded
+                writer = loaded.withUser(names, model::uses)
+            }
+        }
         // Each keyboard is written in its own letters, whatever is spoken; বাংলা listens for Bangla only
         if (!input.start(tag(), prefs.voiceTest, VoiceModels.languages(prefs), if (prefs.probhat) "bn" else null, names)) return unavailable()
         state = "Starting…"
@@ -120,6 +135,10 @@ internal class VoiceTyping(private val host: ImeHost, private val onLevel: (Floa
     }
 
     fun release() {
+        writerJob?.cancel()
+        writerJob = null
+        writer = null
+        baseWriter = null
         input.cancel()
         VoiceEngine.release()
     }
@@ -153,7 +172,7 @@ internal class VoiceTyping(private val host: ImeHost, private val onLevel: (Floa
         // Keyora's own models write the marks themselves
         val said = if (language == null) VoiceInput.formatTranscript(text, bangla, english = prefs.language == "en") else text
         val inBangla = prefs.probhat
-        val formatted = writer?.value?.let { if (inBangla) it.toBangla(said) else it.toLatin(said) } ?: said
+        val formatted = writer?.let { if (inBangla) it.toBangla(said) else it.toLatin(said) } ?: said
         val gap = if (formatted.isNotEmpty() && formatted[0] in ",.?!;:।\n") "" else lead
         // The words can go again, when the sentence starts over in another language
         heard = if (formatted.isEmpty()) "" else gap + if (caps && !inBangla) Letters.capital(formatted) else formatted

@@ -7,30 +7,33 @@ import java.text.Normalizer
  * "ami bolte pari"), or English words in বাংলা. [spellings] are the lines of banglish.txt and romanized.txt, [uses]
  * tells how often the user typed a word, and [names] are written the user's way.
  */
-class ScriptWriter(spellings: Sequence<String>, private val names: List<String> = emptyList(), private val uses: (String) -> Int = { 0 }) {
+class ScriptWriter private constructor(
+    private val latin: Map<String, List<Spelling>>,
+    private val bangla: Map<String, String>,
+    /** The hand-kept Banglish words: the way people write them today. */
+    private val everyday: Set<String>,
+    names: List<String>,
+    private val uses: (String) -> Int
+) {
     private class Spelling(val latin: String, val weight: Int)
 
-    private val latin = HashMap<String, MutableList<Spelling>>()
-    private val bangla = HashMap<String, String>()
-    /** The hand-kept Banglish words: the way people write them today. */
-    private val everyday = HashSet<String>()
     private val nameSounds = names.associateBy { sound(Letters.lower(it)) }
 
-    init {
-        for (line in ENGLISH_WORDS.split(' ')) line.split('=').let { (english, word) -> bangla[english] = word }
-        for (word in BORROWED) latin.getOrPut(plain(bangla.getValue(word))) { ArrayList(1) } += Spelling(word, ENGLISH)
-        for (line in spellings) {
-            val p = line.split('\t')
-            if (p.size == 2) everyday += p[0]
-            if (p.size < 3 || line.startsWith("#")) continue
-            val word = plain(p[2])
-            // -1 marks English words; some of them only look like one ("can" is চান)
-            val weight = p[1].toIntOrNull() ?: continue
-            if (weight < 0 && !soundsAlike(p[0], word)) continue
-            latin.getOrPut(word) { ArrayList(1) } += Spelling(p[0], if (weight < 0) ENGLISH else weight)
-            bangla.putIfAbsent(p[0], p[2])
-        }
-    }
+    constructor(spellings: Sequence<String>, names: List<String> = emptyList(), uses: (String) -> Int = { 0 }) : this(
+        parsed = parse(spellings),
+        names = names,
+        uses = uses
+    )
+
+    private constructor(parsed: Parsed, names: List<String>, uses: (String) -> Int) : this(
+        parsed.latin, parsed.bangla, parsed.everyday, names, uses
+    )
+
+    /** Reuses the parsed word lists with fresh per-session [names] and [uses] counts (no file I/O or re-parsing). */
+    fun withUser(names: List<String> = emptyList(), uses: (String) -> Int = { 0 }): ScriptWriter =
+        ScriptWriter(latin, bangla, everyday, names, uses)
+
+    private class Parsed(val latin: Map<String, List<Spelling>>, val bangla: Map<String, String>, val everyday: Set<String>)
 
     /** Every Bangla and Hindi word in [text] in English letters; the rest stays. */
     fun toLatin(text: String): String {
@@ -126,6 +129,26 @@ class ScriptWriter(spellings: Sequence<String>, private val names: List<String> 
         const val BA = 0x2C
         const val ENGLISH = 1000
         const val OWN = 150
+
+        fun parse(spellings: Sequence<String>): Parsed {
+            val latin = HashMap<String, MutableList<Spelling>>()
+            val bangla = HashMap<String, String>()
+            val everyday = HashSet<String>()
+            for (line in ENGLISH_WORDS.split(' ')) line.split('=').let { (english, word) -> bangla[english] = word }
+            for (word in BORROWED) latin.getOrPut(plain(bangla.getValue(word))) { ArrayList(1) } += Spelling(word, ENGLISH)
+            for (line in spellings) {
+                val p = line.split('\t')
+                if (p.size == 2) everyday += p[0]
+                if (p.size < 3 || line.startsWith("#")) continue
+                val word = plain(p[2])
+                // -1 marks English words; some of them only look like one ("can" is চান)
+                val weight = p[1].toIntOrNull() ?: continue
+                if (weight < 0 && !soundsAlike(p[0], word)) continue
+                latin.getOrPut(word) { ArrayList(1) } += Spelling(p[0], if (weight < 0) ENGLISH else weight)
+                bangla.putIfAbsent(p[0], p[2])
+            }
+            return Parsed(latin, bangla, everyday)
+        }
         val BANGLA = '\u0980'..'\u09FF'
         val INDIC = '\u0900'..'\u09FF'
         val WORD = Regex("[\u0900-\u0963\u0971-\u097F]+|[\u0980-\u09E3\u09F0-\u09FF]+")

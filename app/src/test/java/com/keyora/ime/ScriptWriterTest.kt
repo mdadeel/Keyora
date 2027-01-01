@@ -40,4 +40,13 @@ class ScriptWriterTest {
         assertTrue(w.toBangla("Please finish the deployment by 5.").none { it in 'a'..'z' || it in 'A'..'Z' || it in '0'..'9' || it == '.' })
         assertEquals("আমি ভালো আছি।", w.toBangla("আমি ভালো আছি।"))
     }
+
+    @Test fun withUserReusesParsedTablesWithNewNamesAndUses() {
+        val custom = w.withUser(names = listOf("Tanvir"), uses = { if (it == "bhalo") 5 else 0 })
+        assertEquals("bhalo", custom.toLatin("ভালো"))
+        assertEquals("Tanvir", custom.toLatin("তানভীর"))
+        // Original cached base writer remains unaffected
+        assertEquals("valo", w.toLatin("ভালো"))
+        assertTrue(w.toLatin("তানভীর") != "Tanvir")
+    }
 }
