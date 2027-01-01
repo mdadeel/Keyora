@@ -100,6 +100,20 @@ internal class KeyPopups(private val state: KeyboardState, private val brush: Br
     /** Menus open towards the middle of the screen so they always fit. */
     fun holdDirection(cell: KeyCell) = if (cell.rect.centerX() > width / 2f) -1 else 1
 
+    /** Screen bounds for option [index] inside [cell]'s hold menu, shared by drawing and TalkBack. */
+    fun holdOptionRect(cell: KeyCell, count: Int, index: Int, out: RectF) {
+        val cw = dp(HOLD_CELL_DP)
+        val h = dp(50f)
+        val total = cw * count + dp(8f)
+        val dir = holdDirection(cell)
+        val start = cell.rect.centerX() - dir * (cw / 2 + dp(4f))
+        val left = (if (dir > 0) start else start - total).coerceIn(dp(3f), width - total - dp(3f))
+        val top = (cell.rect.top - h - dp(5f)).coerceAtLeast(dp(1f))
+        val slot = if (dir > 0) index else count - 1 - index
+        val x = left + dp(4f) + slot * cw
+        out.set(x, top + dp(4f), x + cw, top + h - dp(4f))
+    }
+
     fun drawHoldMenu(canvas: Canvas, touch: Touch, options: List<HoldOption>, now: Long, dtSec: Float): Boolean {
         val cw = dp(HOLD_CELL_DP)
         val h = dp(50f)
