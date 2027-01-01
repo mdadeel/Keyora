@@ -57,7 +57,7 @@ Already installed? Go to **Settings → About → Check for updates** to downloa
 ## Languages
 
 <details>
-  <summary>Show all 30+ languages</summary>
+  <summary>Show all 40+ languages</summary>
 
 <a href="#languages"><img alt="Languages" src="https://img.shields.io/badge/Languages-7c3aed?style=for-the-badge&logo=googletranslate&logoColor=white"></a>
 
