@@ -17,10 +17,12 @@ import com.keyora.ime.features.WordSuggestions
 import com.keyora.ime.theme.KeyoraPrefs
 import com.keyora.ime.theme.KeyoraThemes
 import com.keyora.ime.ui.KeyDecor
+import com.keyora.ime.ui.KeyoraIcons
 import com.keyora.ime.ui.dragCount
 import com.keyora.ime.ui.barCentres
 import com.keyora.ime.ui.barSlot
 import com.keyora.ime.ui.spokenHoldOption
+import com.keyora.ime.ui.toolSlot
 import com.keyora.ime.updates.UpdateChecker
 import com.keyora.ime.updates.UpdateInstaller
 import org.junit.Assert.assertEquals
@@ -383,6 +385,30 @@ class FeaturesTest {
         assertEquals(6, KeyoraPrefs.cleanSmartbar(full + "emoji" + "theme").size)
         assertEquals(full.drop(1) + "tools", KeyoraPrefs.cleanSmartbar(full.drop(1) + "emoji" + "tools"))
         assertEquals(listOf("tools", "switch_kb"), KeyoraPrefs.cleanSmartbar(listOf("tools", "switch_kb")))
+    }
+
+    @Test fun toolsKeepTheUsersOrder() {
+        val all = KeyoraPrefs.TOOLS
+        assertEquals(KeyoraIcons.PINNABLE_TOOLS.map { it.id }.toSet(), all.toSet())
+        assertEquals(all, KeyoraPrefs.orderTools(listOf("")))
+        // Unknown and repeated ones go; those never saved come last
+        assertEquals(listOf("undo", "theme") + (all - "undo" - "theme"), KeyoraPrefs.orderTools(listOf("undo", "nope", "theme", "undo")))
+
+        val order = listOf("a", "b", "c", "d")
+        assertEquals(listOf("d", "a", "b", "c"), KeyoraPrefs.placeTool(order, "d", "a"))
+        assertEquals(listOf("b", "a", "c", "d"), KeyoraPrefs.placeTool(order, "a", "c"))
+        assertEquals(listOf("b", "c", "d", "a"), KeyoraPrefs.placeTool(order, "a", null))
+    }
+
+    @Test fun aToolLandsUnderTheFinger() {
+        // Four across, two rows a page, each page under a heading 24 high
+        fun at(x: Float, y: Float, count: Int = 13) = toolSlot(x, y, 4, 100f, 60f, 24f, count)
+        assertEquals(listOf(0, 3, 4, 7), listOf(at(10f, 30f), at(390f, 80f), at(10f, 90f), at(390f, 140f)))
+        // The second page, past the last tool, and beyond every edge
+        assertEquals(listOf(8, 12, 12, 0, 3), listOf(at(10f, 180f), at(350f, 250f), at(10f, 999f), at(-50f, -50f), at(900f, 0f)))
+        // One row of eight, sideways
+        assertEquals(listOf(7, 8), listOf(toolSlot(790f, 40f, 8, 100f, 60f, 24f, 13), toolSlot(10f, 120f, 8, 100f, 60f, 24f, 13)))
+        assertEquals(0, at(200f, 200f, count = 1))
     }
 
     @Test fun toolbarKeepsCornersAndGroupsTheRest() {

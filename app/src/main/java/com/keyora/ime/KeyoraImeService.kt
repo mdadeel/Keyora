@@ -778,6 +778,8 @@ class KeyoraImeService : InputMethodService(), KeyoraKeyboardListener, DrawerAct
     }
 
     override fun onMoveCursor(delta: Int) = edits.moveCursor(delta)
+    override fun onEditMove(way: String) = edits.move(way)
+    override fun onSelecting(on: Boolean) { edits.selecting = on }
 
     override fun onApplySuggestion(word: String, replaceLength: Int) {
         val ic = currentInputConnection ?: return
@@ -850,7 +852,10 @@ class KeyoraImeService : InputMethodService(), KeyoraKeyboardListener, DrawerAct
         if (switchLayout(shortcut)) return
         val ic = currentInputConnection ?: return
         when (shortcut) {
-            "cut" -> { clearTypingState(); ic.performContextMenuAction(android.R.id.cut) }
+            "cut" -> {
+                clearTypingState()
+                if (hasSelection()) ic.performContextMenuAction(android.R.id.cut) else showNotice("Select text first")
+            }
             "copy" -> {
                 clearTypingState()
                 // Never put a whole password box on the clipboard
@@ -866,21 +871,9 @@ class KeyoraImeService : InputMethodService(), KeyoraKeyboardListener, DrawerAct
                 }
             }
             "paste" -> clips.pasteLatest()
-            "undo" -> {
-                clearTypingState()
-                if (!edits.restoreDeleted(ic) && !ic.performContextMenuAction(android.R.id.undo)) edits.sendUndoKey(ic, redo = false)
-            }
+            "undo", "redo" -> { clearTypingState(); edits.undo(ic, redo = shortcut == "redo") }
             "selectall" -> { clearTypingState(); ic.performContextMenuAction(android.R.id.selectAll) }
-            "redo" -> {
-                clearTypingState()
-                if (!ic.performContextMenuAction(android.R.id.redo)) edits.sendUndoKey(ic, redo = true)
-            }
-            "home" -> sendDownUpKeyEvents(android.view.KeyEvent.KEYCODE_MOVE_HOME)
-            "end" -> sendDownUpKeyEvents(android.view.KeyEvent.KEYCODE_MOVE_END)
-            "word_left" -> edits.select { text, start, _ -> TextRules.wordLeft(text, start).let { it to it } }
-            "word_right" -> edits.select { text, _, end -> TextRules.wordRight(text, end).let { it to it } }
             "selectword" -> edits.select { text, start, _ -> TextRules.wordAt(text, start)?.let { it.first to it.last + 1 } }
-            "delete_word" -> onDeleteWord()
             "delete_line" -> edits.deleteLine(ic)
         }
         refresh()

@@ -98,6 +98,7 @@ internal object BackupPrefs {
         "text_shortcuts" to Type.STRING,
         "theme_charms" to Type.BOOLEAN,
         "theme_id" to Type.STRING,
+        "tool_order" to Type.STRING,
         "update_alerts" to Type.BOOLEAN,
         "voice_offered" to Type.STRING_SET,
         "voice_test" to Type.BOOLEAN,

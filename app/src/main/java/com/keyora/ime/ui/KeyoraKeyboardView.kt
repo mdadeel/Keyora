@@ -207,7 +207,8 @@ class KeyoraKeyboardView(
             "dock" -> prefs.layoutMode = KeyoraPrefs.FULL
             "num_row" -> prefs.showNumberRow = !prefs.showNumberRow
             "bar" -> { prefs.barMode = (prefs.barMode + 1) % 3; barPeek = false }
-            "gap" -> prefs.keyGapDp = if (prefs.keyGapDp >= KeyoraPrefs.MAX_KEY_GAP_DP) KeyoraPrefs.MIN_KEY_GAP_DP else prefs.keyGapDp + 1.5f
+            "gap" -> return // only says how wide it is
+            "gap_less", "gap_more" -> prefs.keyGapDp = (prefs.keyGapDp + if (step == "gap_more") 1f else -1f).coerceIn(KeyoraPrefs.MIN_KEY_GAP_DP, KeyoraPrefs.MAX_KEY_GAP_DP)
             "space" -> prefs.splitSpace = !prefs.splitSpace
             "adjust" -> return startAdjust()
             "alpha" -> prefs.floatAlpha = if (prefs.floatAlpha <= 0.45f) 1f else prefs.floatAlpha - 0.15f
@@ -664,14 +665,13 @@ class KeyoraKeyboardView(
     private fun startRepeat() {
         var count = 0
         val speed = prefs.backspaceSpeed
-        val wordsAfter = intArrayOf(30, 22, 14)[speed]
         val task = object : Runnable {
             override fun run() {
                 count++
-                // Whole words once it is clear the user wants a lot gone
-                if (count > wordsAfter) listener.onDeleteWord() else listener.onBackspace()
+                val (words, wait) = backspaceRepeat(count, speed)
+                if (words) listener.onDeleteWord() else listener.onBackspace()
                 if (count % 3 == 0) listener.onHaptic()
-                handler.postDelayed(this, if (count > wordsAfter) longArrayOf(220L, 140L, 90L)[speed] else longArrayOf(90L, 55L, 32L)[speed])
+                handler.postDelayed(this, wait)
             }
         }
         pendingRepeat = task
@@ -1002,6 +1002,11 @@ class KeyoraKeyboardView(
 
     }
 }
+
+/** Whether delete, held for [count] steps, takes whole words by now, and the wait before its next step. */
+internal fun backspaceRepeat(count: Int, speed: Int): Pair<Boolean, Long> =
+    // Whole words once it is clear the user wants a lot gone
+    if (count > intArrayOf(30, 22, 14)[speed]) true to longArrayOf(220L, 140L, 90L)[speed] else false to longArrayOf(90L, 55L, 32L)[speed]
 
 /** Accessible name for an option inside a long-press popup menu. */
 internal fun spokenHoldOption(label: String, shortcut: String?): String = when (shortcut) {

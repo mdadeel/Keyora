@@ -66,7 +66,7 @@ internal class KeyLayout(private val state: KeyboardState, brush: Brush) {
 
     val keys = mutableListOf<KeyCell>()
     val stripKeys = mutableListOf<KeyCell>()
-    /** The layouts and other choices over the keys while adjusting. */
+    /** The buttons and handles over the keys while adjusting. */
     val adjustKeys = mutableListOf<KeyCell>()
     /** The bar under a floating keyboard: dock, adjust, drag and resize. */
     val floatKeys = mutableListOf<KeyCell>()
@@ -276,9 +276,7 @@ internal class KeyLayout(private val state: KeyboardState, brush: Brush) {
         fun cell(x: Float, y: Float, r: Float, id: String, spoken: String) {
             adjustKeys += KeyCell(RectF(x - r, y - r, x + r, y + r), id, KeyAction.ADJUST, id, spoken = spoken)
         }
-        cell(f.centerX() - dp(62f), f.centerY(), dp(24f), "reset", "Reset size and position")
-        cell(f.centerX(), f.centerY(), dp(28f), "move", "Drag to move the keyboard")
-        cell(f.centerX() + dp(62f), f.centerY(), dp(24f), "done", "Done")
+        layoutAdjustButtons(f)
         val reach = dp(26f)
         fun grab(edges: Int, x: Float, y: Float, spoken: String) = cell(x, y, reach, "grab$edges", "Drag to resize: $spoken")
         if (splitNow) {
@@ -297,6 +295,47 @@ internal class KeyLayout(private val state: KeyboardState, brush: Brush) {
         }
         grab(PULL_TOP, f.centerX(), f.top, "top")
         grab(PULL_BOTTOM, f.centerX(), f.bottom, "bottom")
+    }
+
+    /** Reset, move and Done, with the other choices under them. They come before the handles, so they win where the two meet. */
+    private fun layoutAdjustButtons(f: RectF) {
+        // Split, the middle belongs to the handles of the gap
+        val right = if (splitNow) width * (1f - prefs.splitGap) / 2f else f.right
+        val room = right - f.left
+        val gap = prefs.keyGapDp.roundToInt()
+        val choices = listOfNotNull(
+            Triple("num_row", "Number row", "Number row, ${if (prefs.showNumberRow) "on" else "off"}") to 1.5f,
+            (Triple("bar", listOf("Bar: wide", "Bar: left", "Bar: off")[prefs.barMode], "Toolbar, ${listOf("across the keyboard", "together on the left", "hidden")[prefs.barMode]}. Tap to change") to 1.2f)
+                .takeIf { !floating || width >= dp(400f) },
+            (Triple("alpha", "Solid ${(prefs.floatAlpha * 100).roundToInt()}%", "Solidness, ${(prefs.floatAlpha * 100).roundToInt()} percent. Tap to show more of the app") to 1.2f).takeIf { floating },
+            (Triple("space", if (prefs.splitSpace) "2 spaces" else "1 space", if (prefs.splitSpace) "A space bar in each half. Tap for one" else "One space bar. Tap for one in each half") to 1.2f).takeIf { splitNow }
+        )
+        val spacing = listOf(
+            Triple("gap_less", "", "Less space between keys") to 0.6f,
+            Triple("gap", "Gap $gap", "Space between keys, $gap of ${KeyoraPrefs.MAX_KEY_GAP_DP.roundToInt()}") to 0.9f,
+            Triple("gap_more", "", "More space between keys") to 0.6f
+        )
+        val rows = if (room >= dp(320f)) listOf(choices + spacing) else listOf(choices, spacing)
+        val rowH = dp(44f)
+        val x = (f.left + right) / 2f
+        // The key height is written above the buttons
+        var top = f.centerY() - (rowH * (rows.size + 1) - dp(18f)) / 2f
+        fun cell(left: Float, w: Float, id: String, label: String, spoken: String) {
+            adjustKeys += KeyCell(RectF(left, top, left + w, top + rowH), label, KeyAction.ADJUST, id, spoken = spoken)
+        }
+        val pill = minOf(dp(100f), (room - dp(56f) - rowH) / 2f)
+        cell(x - rowH / 2f - pill, pill, "reset", "Reset", "Reset size and position")
+        cell(x - rowH / 2f, rowH, "move", "", "Drag to move the keyboard")
+        cell(x + rowH / 2f, pill, "done", "Done", "Done")
+        for (row in rows) {
+            top += rowH
+            val each = minOf(room - dp(24f), dp(380f)) / row.sumOf { it.second.toDouble() }.toFloat()
+            var left = x - each * row.sumOf { it.second.toDouble() }.toFloat() / 2f
+            for ((what, share) in row) {
+                cell(left, each * share, what.first, what.second, what.third)
+                left += each * share
+            }
+        }
     }
 
     private fun layoutFloatBar() {
@@ -378,19 +417,10 @@ internal class KeyLayout(private val state: KeyboardState, brush: Brush) {
 
         if (adjusting) {
             val layouts = KeyoraPrefs.LAYOUTS.filter { it != KeyoraPrefs.SPLIT || context.resources.configuration.screenWidthDp >= SPLIT_MIN_DP }
-            val ids = layouts + "num_row" + listOfNotNull("alpha".takeIf { floating }, "bar".takeIf { !floating || w >= dp(400f) }, "gap", "space".takeIf { splitNow })
-            val each = (w - padX * 2) / ids.size
-            ids.forEachIndexed { i, id ->
-                val gap = prefs.keyGapDp.roundToInt()
-                val (label, spoken) = when (id) {
-                    "num_row" -> "" to "Number row"
-                    "alpha" -> "${(prefs.floatAlpha * 100).roundToInt()}%" to "Solidness, ${(prefs.floatAlpha * 100).roundToInt()} percent. Tap to show more of the app"
-                    "gap" -> "Gap $gap" to "Space between keys, $gap of ${KeyoraPrefs.MAX_KEY_GAP_DP.roundToInt()}. Tap for more"
-                    "bar" -> listOf("Bar wide", "Bar left", "Bar off")[prefs.barMode] to "Toolbar, ${listOf("across the keyboard", "together on the left", "hidden")[prefs.barMode]}. Tap to change"
-                    "space" -> (if (prefs.splitSpace) "2 spaces" else "1 space") to if (prefs.splitSpace) "A space bar in each half. Tap for one" else "One space bar. Tap for one in each half"
-                    else -> LAYOUT_NAMES.getValue(id).let { it to "$it layout" + if (id == prefs.layoutMode) ", selected" else "" }
-                }
-                stripKeys += KeyCell(RectF(padX + i * each, top, padX + (i + 1) * each, bottom), label, KeyAction.ADJUST, id, spoken = spoken)
+            val each = (w - padX * 2) / layouts.size
+            layouts.forEachIndexed { i, id ->
+                val name = LAYOUT_NAMES.getValue(id)
+                stripKeys += KeyCell(RectF(padX + i * each, top, padX + (i + 1) * each, bottom), name, KeyAction.ADJUST, id, spoken = "$name layout" + if (id == prefs.layoutMode) ", selected" else "")
             }
             return
         }

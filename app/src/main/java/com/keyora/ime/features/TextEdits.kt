@@ -1,10 +1,14 @@
 package com.keyora.ime.features
 
 import android.os.SystemClock
+import android.text.InputType
+import android.view.KeyCharacterMap
 import android.view.KeyEvent
 import android.view.inputmethod.ExtractedTextRequest
 import android.view.inputmethod.InputConnection
 import com.keyora.ime.ImeHost
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 /** Moving the cursor, selecting and deleting in the text box, and what Undo puts back. */
 internal class TextEdits(private val host: ImeHost) {
@@ -29,8 +33,33 @@ internal class TextEdits(private val host: ImeHost) {
         if (host.smartField) { deleted = text; deletedAt = host.before(UNDO_CONTEXT) }
     }
 
+    /**
+     * Undo, or redo. Android says a menu action worked as soon as it is sent, so what the text does is the only answer.
+     * Our own copy of deleted text comes last: putting it back is an edit too, which the app's next undo would take away.
+     */
+    fun undo(ic: InputConnection, redo: Boolean) {
+        val was = contents(ic)
+        ic.performContextMenuAction(if (redo) android.R.id.redo else android.R.id.undo)
+        if (contents(ic) != was) {
+            deleted = ""
+            return
+        }
+        // A terminal takes Ctrl+Z as "stop this program"
+        if (host.editor?.inputType == InputType.TYPE_NULL) return
+        sendKey(ic, KeyEvent.KEYCODE_Z, KeyEvent.META_CTRL_ON or if (redo) KeyEvent.META_SHIFT_ON else 0)
+        host.scope.launch {
+            // Keys take their own way into the app, so the answer isn't there yet
+            delay(KEY_MS)
+            if (contents(ic) != was) deleted = "" else if (!redo) restoreDeleted(ic)
+            host.refresh()
+        }
+    }
+
+    private fun contents(ic: InputConnection): String =
+        ic.getExtractedText(ExtractedTextRequest(), 0)?.text?.toString() ?: (host.before(2000) + "\n" + ic.getTextAfterCursor(2000, 0))
+
     /** Puts the last deleted text back if the cursor is still where it was. */
-    fun restoreDeleted(ic: InputConnection): Boolean {
+    private fun restoreDeleted(ic: InputConnection): Boolean {
         val text = deleted
         deleted = ""
         if (text.isEmpty() || host.hasSelection() || host.before(UNDO_CONTEXT) != deletedAt) return false
@@ -95,6 +124,52 @@ internal class TextEdits(private val host: ImeHost) {
         ic.setSelection(at, at)
     }
 
+    /** Select is on in the Edit panel: moving extends the selection. */
+    var selecting = false
+        set(on) { field = on; from = -1 }
+    /** The end of the selection that stays while [selecting]. */
+    private var from = -1
+
+    /** One step of the Edit panel's arrows. */
+    fun move(way: String) {
+        host.finishWord()
+        host.clearTypingState()
+        val ic = host.connection ?: return
+        val extracted = ic.getExtractedText(ExtractedTextRequest(), 0)
+        val text = extracted?.text
+        val code = when (way) {
+            "up" -> KeyEvent.KEYCODE_DPAD_UP
+            "down" -> KeyEvent.KEYCODE_DPAD_DOWN
+            "home" -> KeyEvent.KEYCODE_MOVE_HOME
+            "end" -> KeyEvent.KEYCODE_MOVE_END
+            else -> 0
+        }
+        if (text == null) {
+            if (code != 0) sendKey(ic, code)
+            return
+        }
+        val start = minOf(extracted.selectionStart, extracted.selectionEnd).coerceIn(0, text.length)
+        val end = maxOf(extracted.selectionStart, extracted.selectionEnd).coerceIn(0, text.length)
+        // The user may have moved the selection by hand since the last step
+        if (selecting && from - extracted.startOffset != start && from - extracted.startOffset != end) from = extracted.startOffset + start
+        val head = if (selecting && from - extracted.startOffset == end || !selecting && way in BACK) start else end
+        if (code != 0) {
+            // With nowhere to go, an arrow key would leave the text box
+            if (code == KeyEvent.KEYCODE_DPAD_UP && head == 0 || code == KeyEvent.KEYCODE_DPAD_DOWN && head == text.length) return
+            return sendKey(ic, code, if (selecting) KeyEvent.META_SHIFT_ON or KeyEvent.META_SHIFT_LEFT_ON else 0)
+        }
+        val to = when (way) {
+            // As everywhere, an arrow without Select first lets go of the selection
+            "left" -> if (!selecting && start != end) start else TextRules.moveCursor(text, head, -1)
+            "right" -> if (!selecting && start != end) end else TextRules.moveCursor(text, head, 1)
+            "word_left" -> TextRules.wordLeft(text, head)
+            "word_right" -> TextRules.wordRight(text, head)
+            else -> return
+        }
+        val at = extracted.startOffset + to
+        ic.setSelection(if (selecting) from else at, at)
+    }
+
     /** Moves the cursor or selection to what [pick] makes of the text and the selection in it; null leaves it. */
     fun select(pick: (CharSequence, Int, Int) -> Pair<Int, Int>?) {
         val ic = host.connection ?: return
@@ -129,16 +204,23 @@ internal class TextEdits(private val host: ImeHost) {
         }
     }
 
-    /** Ctrl+Z, or Ctrl+Shift+Z, for apps without an undo of their own. */
-    fun sendUndoKey(ic: InputConnection, redo: Boolean) {
+    private fun sendKey(ic: InputConnection, code: Int, meta: Int = 0) {
         val now = SystemClock.uptimeMillis()
-        val meta = KeyEvent.META_CTRL_ON or if (redo) KeyEvent.META_SHIFT_ON else 0
-        ic.sendKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_Z, 0, meta))
-        ic.sendKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_UP, KeyEvent.KEYCODE_Z, 0, meta))
+        fun send(action: Int, key: Int, held: Int) = ic.sendKeyEvent(
+            KeyEvent(now, now, action, key, 0, held, KeyCharacterMap.VIRTUAL_KEYBOARD, 0, KeyEvent.FLAG_SOFT_KEYBOARD or KeyEvent.FLAG_KEEP_TOUCH_MODE)
+        )
+        // Android's own text boxes extend a selection only after seeing shift itself go down
+        val shift = meta and KeyEvent.META_SHIFT_LEFT_ON != 0
+        if (shift) send(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SHIFT_LEFT, meta)
+        send(KeyEvent.ACTION_DOWN, code, meta)
+        send(KeyEvent.ACTION_UP, code, meta)
+        if (shift) send(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_SHIFT_LEFT, 0)
     }
 
     companion object {
         private const val UNDO_CONTEXT = 64
+        private const val KEY_MS = 150L
+        private val BACK = setOf("left", "up", "home", "word_left")
 
         /** Returns (deleteLeft, deleteRight, removedText) for deleting the current line and any prior selection. */
         internal fun deletedLineText(before: String, selected: String, after: String): Triple<Int, Int, String> {
