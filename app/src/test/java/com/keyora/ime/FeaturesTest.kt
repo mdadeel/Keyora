@@ -10,6 +10,7 @@ import com.keyora.ime.features.Dictionary
 import com.keyora.ime.features.InlineCalc
 import com.keyora.ime.features.KeyFeedback
 import com.keyora.ime.features.Letters
+import com.keyora.ime.features.TextEdits
 import com.keyora.ime.features.TextRules
 import com.keyora.ime.features.UserModel
 import com.keyora.ime.features.WordSuggestions
@@ -466,5 +467,20 @@ class FeaturesTest {
         assertFalse(ScreenshotWatcher.shouldEmit(id = 0L, lastId = -1L, seeded = true))
         assertTrue(ScreenshotWatcher.shouldEmit(id = 43L, lastId = 42L, seeded = true))
         assertTrue(ScreenshotWatcher.shouldEmit(id = 10L, lastId = -1L, seeded = true))
+    }
+
+    @Test fun deleteLinePreservesFullRemovedTextForUndo() {
+        // Cursor at end of line
+        assertEquals(Triple(3, 0, "two"), TextEdits.deletedLineText("one\ntwo", "", ""))
+        // Cursor in middle of line
+        assertEquals(Triple(3, 2, "hello"), TextEdits.deletedLineText("one\nhel", "", "lo\nthree"))
+        // Selection inside line
+        assertEquals(Triple(2, 1, "hello"), TextEdits.deletedLineText("one\nhe", "ll", "o\nthree"))
+        // Truly empty line deletes preceding newline
+        assertEquals(Triple(1, 0, "\n"), TextEdits.deletedLineText("one\n", "", "\ntwo"))
+        // Selection deleted on otherwise empty line does not also eat preceding newline
+        assertEquals(Triple(0, 0, "x"), TextEdits.deletedLineText("one\n", "x", "\ntwo"))
+        // Empty field
+        assertEquals(Triple(0, 0, ""), TextEdits.deletedLineText("", "", ""))
     }
 }

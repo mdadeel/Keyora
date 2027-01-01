@@ -112,14 +112,18 @@ internal class TextEdits(private val host: ImeHost) {
         host.clearTypingState()
         ic.beginBatchEdit()
         try {
-            if (host.hasSelection()) ic.commitText("", 1)
+            val hadSelection = host.hasSelection()
+            val selected = if (hadSelection) runCatching { ic.getSelectedText(0)?.toString() }.getOrNull().orEmpty() else ""
+            if (hadSelection) ic.commitText("", 1)
             // shortcut: 2000 characters each way, a longer line takes a second tap
             val before = host.before(2000)
-            val left = before.substringAfterLast('\n').length
-            val right = ic.getTextAfterCursor(2000, 0)?.toString().orEmpty().substringBefore('\n').length
-            if (right == 0) keepDeleted(before.takeLast(left), before)
+            val after = ic.getTextAfterCursor(2000, 0)?.toString().orEmpty()
+            val (left, right, removed) = deletedLineText(before, selected, after)
+            if (host.smartField && removed.isNotEmpty()) {
+                deleted = removed
+                deletedAt = before.dropLast(left).takeLast(UNDO_CONTEXT)
+            }
             if (left + right > 0) ic.deleteSurroundingText(left, right)
-            else if (before.isNotEmpty()) ic.deleteSurroundingText(1, 0)
         } finally {
             ic.endBatchEdit()
         }
@@ -133,7 +137,18 @@ internal class TextEdits(private val host: ImeHost) {
         ic.sendKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_UP, KeyEvent.KEYCODE_Z, 0, meta))
     }
 
-    private companion object {
-        const val UNDO_CONTEXT = 64
+    companion object {
+        private const val UNDO_CONTEXT = 64
+
+        /** Returns (deleteLeft, deleteRight, removedText) for deleting the current line and any prior selection. */
+        internal fun deletedLineText(before: String, selected: String, after: String): Triple<Int, Int, String> {
+            val leftPart = before.substringAfterLast('\n')
+            val rightPart = after.substringBefore('\n')
+            return if (leftPart.isEmpty() && rightPart.isEmpty() && selected.isEmpty() && before.isNotEmpty()) {
+                Triple(1, 0, before.takeLast(1))
+            } else {
+                Triple(leftPart.length, rightPart.length, leftPart + selected + rightPart)
+            }
+        }
     }
 }
