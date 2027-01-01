@@ -15,7 +15,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       # Refuses a gradle-wrapper.jar that doesn't match an official Gradle release
-      - uses: gradle/actions/wrapper-validation@v5
+      - uses: gradle/actions/wrapper-validation@v6
       # Gradle's daemon runs on JetBrains JDK 25 (gradle/gradle-daemon-jvm.properties), so install that one
       # rather than have Gradle download it on every uncached run
       - uses: actions/setup-java@v6
@@ -32,7 +32,7 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
-      - uses: gradle/actions/wrapper-validation@v5
+      - uses: gradle/actions/wrapper-validation@v6
       - uses: actions/setup-java@v6
         with:
           distribution: jetbrains
