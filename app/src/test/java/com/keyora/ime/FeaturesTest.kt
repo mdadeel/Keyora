@@ -4,6 +4,7 @@ import com.keyora.ime.ai.ByokAiClient
 import com.keyora.ime.data.ClipboardVaultDb
 import com.keyora.ime.data.ClipImages
 import com.keyora.ime.data.ClipOffer
+import com.keyora.ime.data.ScreenshotWatcher
 import com.keyora.ime.features.Dictionary
 import com.keyora.ime.features.InlineCalc
 import com.keyora.ime.features.KeyFeedback
@@ -441,5 +442,14 @@ class FeaturesTest {
         val computed = WordSuggestions.avro("korchi", bangla, model)
         assertEquals(computed, WordSuggestions.avro("korchi", bangla, model, best = best))
         assertEquals(best, WordSuggestions.avro("korchi", bangla, model, best = best).first())
+    }
+
+    @Test fun screenshotWatcherSkipsSeedAndDuplicateIds() {
+        assertFalse(ScreenshotWatcher.shouldEmit(id = 42L, lastId = -1L, seeded = false))
+        assertFalse(ScreenshotWatcher.shouldEmit(id = 42L, lastId = 42L, seeded = true))
+        assertFalse(ScreenshotWatcher.shouldEmit(id = 41L, lastId = 42L, seeded = true))
+        assertFalse(ScreenshotWatcher.shouldEmit(id = 0L, lastId = -1L, seeded = true))
+        assertTrue(ScreenshotWatcher.shouldEmit(id = 43L, lastId = 42L, seeded = true))
+        assertTrue(ScreenshotWatcher.shouldEmit(id = 10L, lastId = -1L, seeded = true))
     }
 }
