@@ -181,14 +181,15 @@ class ClipboardVaultDb(context: Context) : SQLiteOpenHelper(context, "keyora_vau
         private val imageLock = Any()
         private val URL_REGEX = Regex("^https?://", RegexOption.IGNORE_CASE)
         private val CODE_REGEX = Regex("[{};=<>]|\\bgit |\\bnpm |\\bSELECT ", RegexOption.IGNORE_CASE)
-        private val DIGITS_REGEX = Regex("^\\d{4,8}$")
-        private val OTP_REGEX = Regex("""(?i)\b(?:code|otp|pin|passcode|verification)\s*[:#-]?\s*(\d{4,8})\b""")
+        private val DIGITS_REGEX = Regex("^(\\d{4,8}|\\d{3}[- ]\\d{3})$")
+        private val OTP_REGEX = Regex("""(?i)\b(?:code|otp|pin|passcode|verification)(?:\s+is)?\s*[:#-]?\s*\d{4,8}\b|\b\d{4,8}\s+is\s+your\b.{0,40}\b(?:code|otp|pin|passcode)\b""")
         private val SECRET_REGEX = Regex(
             """(?i)password|\botp\b|secret|-----BEGIN [A-Z ]*PRIVATE KEY-----|""" +
                 """\bbearer\s+[a-z0-9._\-]{20,}|""" +
-                """\b(?:sk|pk)_[a-z0-9]{16,}|\bsk-[a-z0-9_\-]{20,}|""" +
-                """\b(?:ghp|gho|ghu|ghs|ghr)_[a-z0-9]{20,}|""" +
-                """\bglpat-[a-z0-9_\-]{20,}|\bAKIA[0-9A-Z]{16}\b"""
+                """\b(?:sk|pk|rk|gsk)_(?:live_|test_)?[a-z0-9]{16,}|\bsk-[a-z0-9_\-]{20,}|""" +
+                """\b(?:ghp|gho|ghu|ghs|ghr)_[a-z0-9]{20,}|\bgithub_pat_[a-z0-9_]{20,}|""" +
+                """\bglpat-[a-z0-9_\-]{20,}|\bAKIA[0-9A-Z]{16}\b|\bAIza[a-z0-9_\-]{30,}|\bxox[a-z]-[a-z0-9\-]{10,}|""" +
+                """\beyJ[a-z0-9_\-]{8,}\.[a-z0-9_\-]{8,}\.[a-z0-9_\-]{8,}"""
         )
 
         fun isOtpCode(text: String): Boolean {

@@ -27,6 +27,7 @@ class TestGameActivity : Activity() {
     @SuppressLint("ClickableViewAccessibility", "SetTextI18n")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (android.os.Build.VERSION.SDK_INT >= 27 && intent.getBooleanExtra(OVER_LOCK, false)) { setShowWhenLocked(true); setTurnScreenOn(true) }
         requestedOrientation = if (intent.getBooleanExtra(SIDEWAYS, false)) ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE else ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
         game = View(this).apply {
             setBackgroundColor(Color.rgb(20, 60, 40))
@@ -67,6 +68,8 @@ class TestGameActivity : Activity() {
     companion object {
         const val SIDEWAYS = "sideways"
         const val INPUT = "input"
+        /** Shows on top of the lock screen, as a call or an alarm does. */
+        const val OVER_LOCK = "over_lock"
         const val ACTION = "action"
         @SuppressLint("StaticFieldLeak")
         var current: TestGameActivity? = null

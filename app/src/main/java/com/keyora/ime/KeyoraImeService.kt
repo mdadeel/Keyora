@@ -1,5 +1,6 @@
 package com.keyora.ime
 
+import android.app.KeyguardManager
 import android.content.ComponentCallbacks2
 import android.inputmethodservice.InputMethodService
 import android.os.Build
@@ -39,6 +40,7 @@ import com.keyora.ime.settings.KeyoraSettingsActivity
 import com.keyora.ime.theme.KeyoraPrefs
 import com.keyora.ime.ui.DrawerActions
 import com.keyora.ime.ui.DrawerType
+import com.keyora.ime.ui.panelBlock
 import com.keyora.ime.ui.KeyTables
 import com.keyora.ime.ui.KeyboardFrame
 import com.keyora.ime.ui.KeyoraDrawerOverlay
@@ -271,6 +273,8 @@ class KeyoraImeService : InputMethodService(), KeyoraKeyboardListener, DrawerAct
             clips.catchUp()
             if (smartField && !prefs.incognito && prefs.takeScreenshotTip()) showNotice("New: paste screenshots from here. Tap to turn on") { onOpenSettings("vault") }
         }
+        if (search?.type == DrawerType.VAULT && locked) search = null
+        drawer?.hideIfBlocked()
         // The app may have started its text box over with text selected
         drawer?.refreshEditPad()
         refresh()
@@ -870,7 +874,8 @@ class KeyoraImeService : InputMethodService(), KeyoraKeyboardListener, DrawerAct
                     }
                 }
             }
-            "paste" -> clips.pasteLatest()
+            // The lock screen can show what is in its password box
+            "paste" -> if (locked) showNotice(UNLOCK_FIRST) else clips.pasteLatest()
             "undo", "redo" -> { clearTypingState(); edits.undo(ic, redo = shortcut == "redo") }
             "selectall" -> { clearTypingState(); ic.performContextMenuAction(android.R.id.selectAll) }
             "selectword" -> edits.select { text, start, _ -> TextRules.wordAt(text, start)?.let { it.first to it.last + 1 } }
@@ -922,11 +927,13 @@ class KeyoraImeService : InputMethodService(), KeyoraKeyboardListener, DrawerAct
 
         if (avro.active) {
             val shown = avro.shown
-            val picks = WordSuggestions.avro(avro.letters, bangla, model, TextRules.previousWord(before().removeSuffix(shown)), shown) + Avro.fold(avro.letters)
+            val picks = WordSuggestions.avro(avro.letters, bangla, model.takeUnless { locked }, TextRules.previousWord(before().removeSuffix(shown)), shown) + Avro.fold(avro.letters)
             return view.setStrip(Strip.Suggestions(picks.distinct(), 0, null))
         }
         // No Bangla suggestions over a URL or email being typed as Latin
         if (avro.rawToken != null) return view.setStrip(Strip.Tools)
+        // Copied text, learned words and text shortcuts are nobody else's business
+        if (locked) return view.setStrip(Strip.Tools)
         val before = before()
         liveGlide(before)?.let { return view.setStrip(Strip.Suggestions(it.alternatives, it.word.length + 1, null)) }
         glided = null
@@ -974,6 +981,15 @@ class KeyoraImeService : InputMethodService(), KeyoraKeyboardListener, DrawerAct
     }
 
     // ===== Search on the strip =====
+
+    /** Locked with a PIN, pattern or password: whoever is typing may not be the owner. */
+    private val locked get() = getSystemService(KeyguardManager::class.java).isDeviceLocked
+    private val inPassword get() = FieldKind.isPassword(currentInputEditorInfo?.inputType ?: 0)
+
+    override fun mayOpen(type: DrawerType): Boolean {
+        showNotice(panelBlock(type, locked, inPassword) ?: return true)
+        return false
+    }
 
     override fun onStartSearch(type: DrawerType) {
         finishAvro()
@@ -1023,7 +1039,7 @@ class KeyoraImeService : InputMethodService(), KeyoraKeyboardListener, DrawerAct
     // ===== Quiet AI =====
 
     override fun getTargetText(): String {
-        val ic = currentInputConnection ?: return ""
+        val ic = currentInputConnection?.takeUnless { inPassword } ?: return ""
         val selected = ic.getSelectedText(0)?.toString().orEmpty()
         return selected.ifBlank { before(300) }
     }
@@ -1089,6 +1105,7 @@ class KeyoraImeService : InputMethodService(), KeyoraKeyboardListener, DrawerAct
     }
 
     override fun onOpenSettings(route: String?) {
+        if (locked) return showNotice(UNLOCK_FIRST)
         startActivity(KeyoraSettingsActivity.createIntent(this, route))
     }
 
@@ -1105,6 +1122,7 @@ class KeyoraImeService : InputMethodService(), KeyoraKeyboardListener, DrawerAct
     override fun onHaptic() = feedback.buzz(keyboardView)
 
     internal companion object {
+        private const val UNLOCK_FIRST = "Unlock your phone first"
         const val WORD_ENDS = " .,!?;:)।،؟؛۔\n"
         const val CLOSING_PUNCTUATION = ".,!?;:)।،؟؛۔"
         const val OPENERS = "([{\"'“‘"

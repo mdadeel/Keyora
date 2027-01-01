@@ -32,10 +32,19 @@ import kotlinx.coroutines.cancelChildren
 
 enum class DrawerType { TOOLS, VAULT, EMOJI, EDIT_PAD, AI }
 
+/** Why this panel can't open now, or null when it can: a locked phone may be in anyone's hands, and a password goes to no AI. */
+internal fun panelBlock(type: DrawerType, locked: Boolean, password: Boolean): String? = when {
+    locked && (type == DrawerType.VAULT || type == DrawerType.AI) -> "Unlock your phone first"
+    password && type == DrawerType.AI -> "Quiet AI is off in password boxes"
+    else -> null
+}
+
 interface DrawerActions {
     fun onCommitText(text: String)
     fun onPickEmoji(emoji: String)
     fun onPasteClip(clip: ClipItem)
+    /** False, after saying why, for a panel that has to stay closed here. */
+    fun mayOpen(type: DrawerType): Boolean
     fun onStartSearch(type: DrawerType)
     fun onBackspace()
     fun onDeleteWord()
@@ -122,6 +131,7 @@ class KeyoraDrawerOverlay(
     }
 
     fun show(type: DrawerType, bottomPx: Int = bottomClearPx, query: String = "", editBar: Boolean = false) {
+        if (!actions.mayOpen(type)) return hide()
         val opening = visibility != View.VISIBLE
         currentDrawer = type
         bottomClearPx = bottomPx
@@ -158,6 +168,11 @@ class KeyoraDrawerOverlay(
     override fun onDetachedFromWindow() {
         scope.coroutineContext.cancelChildren()
         super.onDetachedFromWindow()
+    }
+
+    /** The box became a password, or the phone was locked with this panel open. */
+    fun hideIfBlocked() {
+        if (currentDrawer?.let(actions::mayOpen) == false) hide()
     }
 
     fun refreshIfVault() {

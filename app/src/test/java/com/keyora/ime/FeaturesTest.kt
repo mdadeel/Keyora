@@ -16,11 +16,13 @@ import com.keyora.ime.features.UserModel
 import com.keyora.ime.features.WordSuggestions
 import com.keyora.ime.theme.KeyoraPrefs
 import com.keyora.ime.theme.KeyoraThemes
+import com.keyora.ime.ui.DrawerType
 import com.keyora.ime.ui.KeyDecor
 import com.keyora.ime.ui.KeyoraIcons
 import com.keyora.ime.ui.dragCount
 import com.keyora.ime.ui.barCentres
 import com.keyora.ime.ui.barSlot
+import com.keyora.ime.ui.panelBlock
 import com.keyora.ime.ui.spokenHoldOption
 import com.keyora.ime.ui.toolSlot
 import com.keyora.ime.updates.UpdateChecker
@@ -256,6 +258,26 @@ class FeaturesTest {
         assertFalse(ClipboardVaultDb.isSensitive("Meet me at the subway station for a token"))
         assertFalse(ClipboardVaultDb.isSensitive("Follow the footpath to the shop"))
         assertTrue(ClipboardVaultDb.isSensitive("your OTP is on its way"))
+    }
+
+    @Test fun keysAndCodesStayOutOfTheClipboard() {
+        // Put together here, so nothing takes this file for one with real keys in it
+        val body = "a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6"
+        for (start in listOf("gsk_", "sk_live_", "rk_test_", "sk-proj-", "sk-or-v1-", "github_pat_", "AIza", "xoxb-12345-", "eyJhbGciOiJIUzI1NiJ9.$body.")) {
+            assertTrue(start, ClipboardVaultDb.isSensitive("key: $start$body"))
+        }
+        for (code in listOf("Your code is 482913", "G-482913 is your Google verification code", "482 913", "482-913")) assertTrue(code, ClipboardVaultDb.isOtpCode(code))
+        for (plain in listOf("The code is in the repo", "2027 is your best year", "House 12-345, Dhaka 1207", "risk_assessment_document_final", "task_list_for_monday", "Call 01712 345678")) {
+            assertFalse(plain, ClipboardVaultDb.isSensitive(plain))
+        }
+    }
+
+    @Test fun privatePanelsStayClosed() {
+        for (type in DrawerType.entries) {
+            assertEquals("$type", type == DrawerType.VAULT || type == DrawerType.AI, panelBlock(type, locked = true, password = false) != null)
+            assertEquals("$type", type == DrawerType.AI, panelBlock(type, locked = false, password = true) != null)
+            assertNull(panelBlock(type, locked = false, password = false))
+        }
     }
 
     @Test fun replaceLearnedClearsStaleDictionaryEntries() {

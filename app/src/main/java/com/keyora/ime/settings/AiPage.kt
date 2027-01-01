@@ -104,7 +104,8 @@ internal fun KeyoraSettingsActivity.buildAiRoute(root: LinearLayout) {
         setOnClickListener {
             showKey = !showKey
             apiKeyInput.inputType = if (showKey) {
-                InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+                // Still a password to the keyboard, so it is never learned or saved
+                InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
             } else {
                 InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
             }

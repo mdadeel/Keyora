@@ -121,10 +121,10 @@ class DeviceTests : Instrumentation() {
 
     private val act get() = TestGameActivity.current ?: error("The test screen is closed")
 
-    private fun open(sideways: Boolean = false, input: Int? = null, action: Int? = null): TestGameActivity {
+    private fun open(sideways: Boolean = false, input: Int? = null, action: Int? = null, overLock: Boolean = false): TestGameActivity {
         main { TestGameActivity.current?.finish() }
         until("the old screen to close") { TestGameActivity.current == null }
-        app.startActivity(Intent(app, TestGameActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK).putExtra(TestGameActivity.SIDEWAYS, sideways).apply {
+        app.startActivity(Intent(app, TestGameActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK).putExtra(TestGameActivity.SIDEWAYS, sideways).putExtra(TestGameActivity.OVER_LOCK, overLock).apply {
             input?.let { putExtra(TestGameActivity.INPUT, it) }
             action?.let { putExtra(TestGameActivity.ACTION, it) }
         })
@@ -547,6 +547,43 @@ class DeviceTests : Instrumentation() {
         set(""); tap(cells().first { it.name == "Clipboard" }); press("Paste copied words"); expect("copied words")
     }
 
+    /** What a stranger with the locked phone, a password box and another app's link must not get. */
+    private fun privacy() {
+        fun refused(tool: String, why: String) { tap(strip(tool)); settle(300); check(main { drawer() } == null, "$tool opened"); check(cells().any { it.name.startsWith(why) }, "Not told why: ${cells().take(8).map { it.name }}") }
+        where = "links"
+        val own = File(app.filesDir, "own.png").apply { outputStream().use { android.graphics.Bitmap.createBitmap(8, 8, android.graphics.Bitmap.Config.ARGB_8888).compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) } }
+        val images = com.keyora.ime.data.ClipImages(app)
+        check(images.import(android.net.Uri.fromFile(own), "image/png") == null, "Took a file of ours from a link")
+        val shared = File(app.filesDir, "clips/own.png").also { own.copyTo(it, overwrite = true); own.delete() }
+        val kept = images.import(images.shareUri(shared), "image/png"); shared.delete()
+        check(kept != null, "Refused a content link"); kept!!.file.delete()
+
+        where = "password box"
+        fresh("clip_on_strip" to true); open(input = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD)
+        refused("Quiet AI", "Quiet AI is off")
+
+        where = "unlocked"
+        open(); main { clipboard().setPrimaryClip(android.content.ClipData.newPlainText(null, "garden party")) }; settle(600)
+        check(cells().any { "garden party" in it.name }, "The strip doesn't offer the copy"); type("x"); set("")
+        tap(strip("Clipboard")); until("the clipboard") { drawer() != null }; settle(300); check("Paste garden party" in panel(), "${panel()}"); closePanel()
+        main { clipboard().setPrimaryClip(android.content.ClipData.newPlainText(null, "garden party 2")) }; settle(600)
+
+        where = "locked"
+        val guard = app.getSystemService(android.app.KeyguardManager::class.java)
+        try {
+            shell("locksettings set-password 1234a"); shell("input keyevent 223"); settle(1000); shell("input keyevent 224")
+            until("the lock", 8000) { guard.isDeviceLocked }
+            open(overLock = true); check(guard.isDeviceLocked, "It unlocked itself")
+            check(cells().none { "garden" in it.name }, "The strip shows the copy")
+            refused("Clipboard", "Unlock your phone"); settle(4600); refused("Quiet AI", "Unlock your phone"); settle(4600)
+            tap(strip("Text editing")); press("Paste"); settle(300); expect("", "Pasted while locked"); closePanel(); settle(4600)
+            type("hel"); settle(400); expect("hel", "Typing while locked"); check(cells().none { it.name.startsWith("hel") }, "Suggestions while locked")
+        } finally {
+            shell("locksettings clear --old 1234a"); shell("wm dismiss-keyguard"); settle(800)
+        }
+        check(!guard.isDeviceLocked, "Still locked")
+    }
+
     /** Autocorrect, suggestions, Banglish, sums, double space and Undo of a correction. */
     private fun typingHelp() {
         fresh("auto_correct" to true, "auto_capitals" to true); open(); settle(1500)
@@ -710,7 +747,7 @@ class DeviceTests : Instrumentation() {
     companion object {
         const val IME = "com.keyora.ime/.KeyoraImeService"
         private val TESTS: List<Pair<String, DeviceTests.() -> Unit>> = listOf(
-            "everyKey" to { everyKey() }, "holding" to { holding() }, "gestures" to { gestures() }, "everyTool" to { everyTool() }, "editPanel" to { editPanel() }, "arrangeTools" to { arrangeTools() },
+            "everyKey" to { everyKey() }, "holding" to { holding() }, "gestures" to { gestures() }, "everyTool" to { everyTool() }, "editPanel" to { editPanel() }, "arrangeTools" to { arrangeTools() }, "privacy" to { privacy() },
             "emojiAndClipboard" to { emojiAndClipboard() }, "typingHelp" to { typingHelp() }, "sideways" to { sideways() }, "game" to { game() },
             "fastThumbs" to { fastThumbs() }, "monkey" to { monkey() }, "openAndClose" to { openAndClose() }, "picture" to { picture() },
             "cyrillic" to { scripts("ru", "uk") }, "indic" to { scripts("hi", "mr", "ta", "te") }, "arabic" to { scripts("ar", "ur", "fa") }, "korean" to { scripts("ko") }, "composing" to { composing() }
