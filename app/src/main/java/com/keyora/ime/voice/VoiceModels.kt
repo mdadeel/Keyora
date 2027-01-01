@@ -101,6 +101,13 @@ object VoiceModels {
 
     fun has(context: Context, language: String): Boolean = pack(language)?.let { file(context, it).exists() } == true
 
+    /** A keyboard's [language] as the models call it. */
+    fun code(language: String): String = if (language == "banglish") "bn" else if (language.startsWith("pt-")) "pt" else language
+
+    /** Whether someone typing in [language] can speak it to the models that are here; the Bangla one writes English too. */
+    fun writes(context: Context, language: String): Boolean =
+        ready(context) && (has(context, language) || language == "en" && has(context, "bn"))
+
     /** Enough is here to listen, in one language at least. */
     fun ready(context: Context): Boolean =
         vad(context).exists() && detector(context).exists() && PACKS.any { file(context, it).exists() }
@@ -120,7 +127,7 @@ object VoiceModels {
 
     /** The keyboard's languages, as the models call them, the one in use first. */
     fun languages(prefs: KeyoraPrefs): List<String> {
-        val all = (listOf(prefs.language) + prefs.languages).map { if (it == "banglish") "bn" else it }
+        val all = (listOf(prefs.language) + prefs.languages).map(::code)
         return (if (prefs.bangla) listOf("bn") + all else all).distinct()
     }
 

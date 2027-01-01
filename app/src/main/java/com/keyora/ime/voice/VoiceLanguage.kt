@@ -13,22 +13,25 @@ internal object VoiceLanguage {
     private const val NOT_HERE = 0.75f
     /** Bangla, English and Hindi are spoken so often here that less will do. */
     private const val EVERYDAY_NOT_HERE = 0.5f
-    private val NEAR_HINDI = listOf("ur", "pa", "gu", "or")
+    private val NEAR_HINDI = listOf("ur", "hi", "pa", "gu", "or")
     private const val MOMENTS = 6
 
     /** The language to go on in; one that [has] says isn't here only when it is unmistakable. */
     fun choose(all: Map<String, Float>, current: String, typed: Set<String>, has: (String) -> Boolean): String {
         // The Bangla model writes English too, if not as well as the English one
         val english = if (has("bn") && !has("en")) all.counting("en", "bn") else all
-        // Spoken Hindi and Urdu are nearly one language, and in a second or two Hindi also passes for its neighbours
-        val heard = NEAR_HINDI.fold(english) { all, near ->
-            if (near == "ur" || !has(near) && near !in typed && (all[near] ?: 0f) < NOT_HERE) all.counting(near, "hi") else all
+        // Spoken Hindi and Urdu are nearly one language, written the way this user types it; in a second or two it also passes for its neighbours
+        val hindi = if ("ur" in typed && "hi" !in typed) "ur" else "hi"
+        val heard = (NEAR_HINDI - hindi).fold(english) { all, near ->
+            if (near == "ur" || near == "hi" || !has(near) && near !in typed && (all[near] ?: 0f) < NOT_HERE) all.counting(near, hindi) else all
         }
         heard.maxByOrNull { it.value }?.let { (language, p) ->
             val pack = VoiceModels.pack(language)
             if (pack != null && !has(language) && p >= if (pack in VoiceModels.EVERYDAY) EVERYDAY_NOT_HERE else NOT_HERE) return language
         }
-        val likely = heard.filterKeys(has).mapValues { (language, p) -> if (language in typed) p * TYPED else p }
+        // Ukrainian only came along in the file of Russian: nobody asked for it
+        fun cameAlong(language: String) = language != "en" && language !in typed && VoiceModels.pack(language)?.languages.orEmpty().any { it in typed }
+        val likely = heard.filter { (language, p) -> has(language) && (p >= NOT_HERE || !cameAlong(language)) }.mapValues { (language, p) -> if (language in typed) p * TYPED else p }
         val best = likely.maxByOrNull { it.value } ?: return current
         return if (best.value >= SHARE * likely.values.sum() && heard.getValue(best.key) >= AT_LEAST) best.key else current
     }

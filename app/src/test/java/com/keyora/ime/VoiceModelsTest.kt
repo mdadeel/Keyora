@@ -1,5 +1,6 @@
 package com.keyora.ime
 
+import com.keyora.ime.features.Languages
 import com.keyora.ime.voice.BanglaMarks
 import com.keyora.ime.voice.HeardWord
 import com.keyora.ime.voice.VoiceEngine
@@ -81,6 +82,25 @@ class VoiceModelsTest {
     }
 
     @Test fun spokenUrduIsWrittenAsHindi() = assertEquals("hi", choose("2.0 ur 0.5 hi 0.3 pa 0.1", "bn"))
+
+    @Test fun urduKeyboardsGetUrdu() {
+        assertEquals("ur", choose("2.0 ur 0.5 hi 0.3 pa 0.1", "ur", "ur", "en"))
+        assertEquals("ur", choose("2.0 hi 0.7 ur 0.2", "ur", "ur", "en"))
+        assertEquals("hi", choose("2.0 ur 0.5 hi 0.3", "hi", "ur", "hi"))
+    }
+
+    @Test fun aLanguageThatOnlyCameAlongMustBeUnmistakable() {
+        assertEquals("es", choose("1.6 it 0.6 es 0.1", "es", "es"))
+        assertEquals("it", choose("2.4 it 0.9 es 0.05", "es", "es"))
+        assertEquals("en", choose("2.4 en 0.7 es 0.1", "es", "es"))
+    }
+
+    @Test fun keyboardsFindTheirModels() {
+        assertEquals("bn", VoiceModels.code("banglish"))
+        for (code in listOf("pt-BR", "pt-PT")) assertEquals("en-es-it-pt.tzf", VoiceModels.pack(VoiceModels.code(code))?.name)
+        val none = Languages.read(File("src/main/assets/languages.txt").readLines().asSequence()).map { it.code }.filter { VoiceModels.pack(VoiceModels.code(it)) == null }
+        assertEquals(listOf("ca", "gl", "eu", "tl"), none)
+    }
 
     @Test fun aSentenceIsCutWhereItIsQuiet() {
         val sound = FloatArray(16000 * 4) { if (it in 30000..34000) 0f else 0.2f }

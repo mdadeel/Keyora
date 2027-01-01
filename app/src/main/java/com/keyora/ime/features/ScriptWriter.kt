@@ -35,6 +35,9 @@ class ScriptWriter private constructor(
 
     private class Parsed(val latin: Map<String, List<Spelling>>, val bangla: Map<String, String>, val everyday: Set<String>)
 
+    /** [text] in the letters of a keyboard that is in [bangla], in [latin] letters or, in any other script, as it was heard. */
+    fun write(text: String, bangla: Boolean, latin: Boolean): String = if (bangla) toBangla(text) else if (latin) toLatin(text) else text
+
     /** Every Bangla and Hindi word in [text] in English letters; the rest stays. */
     fun toLatin(text: String): String {
         if (text.none { it in INDIC }) return text

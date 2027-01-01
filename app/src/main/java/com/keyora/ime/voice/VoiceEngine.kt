@@ -63,6 +63,8 @@ object VoiceEngine {
     private var used = false
     /** What was spoken last; the next sentence starts in it, so its words show at once. */
     private var spoken: String? = null
+    /** The keyboard [spoken] was heard on; another keyboard means another language. */
+    private var spokenOn: String? = null
     /** The user was told that English has a better model. Once is enough. */
     private var offeredEnglish = false
     private val unload = Runnable {
@@ -198,7 +200,8 @@ object VoiceEngine {
         /** English was spoken, and only the Bangla model was there to write it. */
         var english = false
             private set
-        private var language = only ?: (listOfNotNull(spoken) + typed + VoiceModels.PACKS.flatMap { it.languages }).first { VoiceModels.has(context, it) }
+        private val keyboard = typed.first()
+        private var language = only ?: (listOfNotNull(spoken.takeIf { spokenOn == keyboard }) + typed + VoiceModels.PACKS.flatMap { it.languages }).first { VoiceModels.has(context, it) }
         private var native = 0L
         /** The sound since the last finished sentence, and where it starts in the native session, in samples. */
         private var sound = FloatArray(RATE * 10)
@@ -219,7 +222,8 @@ object VoiceEngine {
             close()
             prepare(context, language)
             // Measured: stronger than this, the Bangla model writes names nobody said; the English one takes more
-            native = open(models, language, true, names.joinToString(" "), if (VoiceModels.pack(language) == VoiceModels.pack("en")) 1.8f else 1f)
+            // Serbian in the Latin letters of its keyboard
+            native = open(models, if (language == "sr") "sr-Latn" else language, true, names.joinToString(" "), if (VoiceModels.pack(language) == VoiceModels.pack("en")) 1.8f else 1f)
             this.language = language
             from = 0
             session.tell { onVoiceLanguage(language) }
@@ -325,6 +329,7 @@ object VoiceEngine {
                         if (words.isEmpty()) continue
                         commit(words)
                         spoken = language
+                        spokenOn = keyboard
                         next(words.last().end)
                     }
                     "partial" -> transcript.partial(words(e.getJSONArray("open")) + words(e.getJSONArray("tail")))

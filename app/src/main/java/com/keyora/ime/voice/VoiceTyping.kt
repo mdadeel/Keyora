@@ -172,7 +172,7 @@ internal class VoiceTyping(private val host: ImeHost, private val onLevel: (Floa
         // Keyora's own models write the marks themselves
         val said = if (language == null) VoiceInput.formatTranscript(text, bangla, english = prefs.language == "en") else text
         val inBangla = prefs.probhat
-        val formatted = writer?.let { if (inBangla) it.toBangla(said) else it.toLatin(said) } ?: said
+        val formatted = writer?.write(said, inBangla, latin = Languages.of(context, prefs.language)?.latin != false) ?: said
         val gap = if (formatted.isNotEmpty() && formatted[0] in ",.?!;:।\n") "" else lead
         // The words can go again, when the sentence starts over in another language
         heard = if (formatted.isEmpty()) "" else gap + if (caps && !inBangla) Letters.capital(formatted) else formatted

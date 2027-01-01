@@ -35,12 +35,12 @@ class VoiceInput(private val context: Context, private val events: Events) {
     val onDevice get() = session != null
 
     /**
-     * Starts listening. With Keyora's [own] models, if they are here and there is memory for them, in any language, those
+     * Starts listening. With Keyora's [own] models, if the one for the keyboard's language is here and there is memory for it, in any language, those
      * in [typed] first, or in [only] one, listening for [names]; otherwise for [tag], e.g. "bn-BD". False when the phone has no speech service.
      */
     fun start(tag: String, own: Boolean, typed: List<String>, only: String?, names: List<String>): Boolean {
         cancel()
-        if (own && VoiceModels.supported(context) && VoiceModels.ready(context) && (only == null || VoiceModels.has(context, only)) && VoiceModels.fits(context)) {
+        if (own && VoiceModels.supported(context) && VoiceModels.writes(context, typed.first()) && VoiceModels.fits(context)) {
             session = VoiceEngine.start(context, typed, only, names, events) { session = null }
             return true
         }

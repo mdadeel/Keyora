@@ -32,6 +32,8 @@ class ScriptWriterTest {
     @Test fun hindiInEnglishLetters() {
         assertEquals("main hindi mein bhi bat kar sakta hoon.", w.toLatin("मैं हिंदी में भी बात कर सकता हूँ।"))
         assertEquals("mausam bahut achchha hai", w.toLatin("मौसम बहुत अच्छा है"))
+        // A Hindi keyboard keeps Hindi
+        assertEquals("मौसम बहुत अच्छा है", w.write("मौसम बहुत अच्छा है", bangla = false, latin = false))
     }
 
     @Test fun englishWordsInBangla() {
