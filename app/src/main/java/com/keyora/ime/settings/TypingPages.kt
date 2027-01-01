@@ -6,9 +6,11 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
+import com.keyora.ime.features.Languages
 import com.keyora.ime.R
 import com.keyora.ime.theme.KeyoraType
 import com.keyora.ime.voice.VoiceModels
+import com.keyora.ime.voice.VoicePack
 import java.util.Locale
 import kotlinx.coroutines.launch
 
@@ -113,8 +115,10 @@ internal fun KeyoraSettingsActivity.buildGesturesRoute(root: LinearLayout) {
 
 internal fun KeyoraSettingsActivity.buildVoiceRoute(root: LinearLayout) {
     section(root, "On this phone") {
-        addView(makeToggleRow("New voice typing (test)", "Hears which language you speak and adds punctuation, on this phone", prefs.voiceTest) {
+        addView(makeToggleRow("Offline voice typing", "Hears which language you speak and adds punctuation, without sending your voice anywhere", prefs.voiceTest) {
             prefs.voiceTest = it
+            // Turned off here, Voice doesn't ask again
+            prefs.voiceOffered = if (it) emptySet() else VoiceModels.PACKS.flatMap { pack -> pack.languages }.toSet()
             if (it) VoiceModels.fetchMissing(context) else VoiceModels.remove(context)
             redraw(SettingsRoute.VOICE)
         })
@@ -125,17 +129,34 @@ internal fun KeyoraSettingsActivity.buildVoiceRoute(root: LinearLayout) {
         ))
     }
     if (!prefs.voiceTest) return
-    section(root, "Voice languages") {
-        val packs = VoiceModels.PACKS.filter { it in VoiceModels.EVERYDAY || VoiceModels.added(context, it) }
-        packs.forEachIndexed { i, pack ->
+    fun name(language: String) = if (language == "bn") "Bangla" else Locale.forLanguageTag(language.substringBefore('-')).getDisplayLanguage(Locale.ENGLISH)
+    val spoken = (Languages.phoneTags() + Languages.countryTags()).map { tag -> tag.substringBefore('-').let { if (it == "nb" || it == "nn") "no" else it } }
+    // The languages of the user lead, also where several share a model
+    val yours = VoiceModels.languages(prefs) + spoken
+    fun place(language: String) = yours.indexOf(language.substringBefore('-')).let { if (it < 0) yours.size else it }
+    fun row(pack: VoicePack, into: LinearLayout) {
+        val names = pack.languages.sortedBy(::place).map(::name).distinct()
+        val note = if (pack.name == "bn.tzf") "and English words mixed in" else names.drop(1).joinToString().ifEmpty { null }?.let { "also $it" }
+        into.addView(makeToggleRow(names[0], listOfNotNull("${pack.bytes / 1_000_000} MB", note).joinToString(", "), VoiceModels.added(this, pack)) {
+            if (it) return@makeToggleRow VoiceModels.fetch(this, pack)
+            VoiceModels.remove(this, pack)
+            prefs.voiceOffered += pack.languages
+        })
+    }
+    val (first, others) = VoiceModels.PACKS.partition { pack -> VoiceModels.added(this, pack) || pack.languages.any { place(it) < yours.size } }
+    section(root, "For you") {
+        first.sortedBy { pack -> pack.languages.minOf(::place) }.forEachIndexed { i, pack ->
             if (i > 0) addView(fullDivider())
-            val names = pack.languages.map { if (it == "bn") "Bangla" else Locale.forLanguageTag(it).getDisplayLanguage(Locale.ENGLISH) }
-            val note = if (names[0] == "Bangla") "and English words mixed in" else names.drop(1).joinToString().ifEmpty { null }?.let { "also $it" }
-            addView(makeToggleRow(names[0], listOfNotNull("${pack.bytes / 1_000_000} MB", note).joinToString(", "), VoiceModels.added(context, pack)) {
-                if (it) VoiceModels.fetch(context, pack) else VoiceModels.remove(context, pack)
-            })
+            row(pack, this)
         }
-        addView(cardNote("Add only what you speak: each one takes space. Turn one off to free it again. Other languages are offered when Keyora hears them."))
+        addView(cardNote("Add only what you speak: each one takes space. Turn one off to free it again."))
+    }
+    section(root, "All languages") {
+        others.sortedBy { name(it.languages[0]) }.forEachIndexed { i, pack ->
+            if (i > 0) addView(fullDivider())
+            row(pack, this)
+        }
+        addView(cardNote("You can speak these even without a keyboard for them. Keyora also offers one when it hears it."))
     }
 }
 

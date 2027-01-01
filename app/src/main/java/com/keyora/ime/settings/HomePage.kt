@@ -56,7 +56,7 @@ internal fun KeyoraSettingsActivity.buildHomeRoute(root: LinearLayout) {
                 "If Keyora has your phone's own language, it offers to add it here",
                 "Shorter settings pages: gestures, keys, games, voice typing and backup have their own",
                 "Swiping and Banglish suggestions pick everyday words more often",
-                "Test: voice typing starts with about 42 MB instead of 106 MB, and spells your names better"
+                "Offline voice typing in more than 70 languages. Tap Voice and Keyora offers yours"
             ).forEach { line ->
                 addView(TextView(context).apply {
                     text = "•  $line"
@@ -133,7 +133,7 @@ internal fun KeyoraSettingsActivity.buildHomeRoute(root: LinearLayout) {
         listOfNotNull(
             Triple("vault", SettingsRoute.VAULT, if (prefs.incognito) "Paused, $clips saved" else "$clips saved"),
             Triple("words", SettingsRoute.WORDS, if (prefs.learnWords) "$learnedCount learned" else "Learning off, $learnedCount kept"),
-            Triple("voice", SettingsRoute.VOICE, if (prefs.voiceTest) "Keyora's own voice typing (test)" else "Your phone's speech service").takeIf { VoiceModels.supported(this) },
+            Triple("voice", SettingsRoute.VOICE, if (prefs.voiceTest) "Offline, on this phone" else "Your phone's speech service").takeIf { VoiceModels.supported(this) },
             Triple("ai", SettingsRoute.AI, if (ai.isConfigured) "Ready" else "Needs your API key")
         ),
         listOf(

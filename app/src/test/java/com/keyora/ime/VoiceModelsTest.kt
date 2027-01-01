@@ -52,6 +52,7 @@ class VoiceModelsTest {
     @Test fun oneModelIsEnoughToStart() {
         assertEquals("bn.tzf", VoiceModels.first(listOf("en", "bn")).name)
         assertEquals("fr-de.tzf", VoiceModels.first(listOf("fr", "en")).name)
+        assertEquals("en-es-it-pt.tzf", VoiceModels.first(listOf("es", "bn")).name)
         assertEquals("en-es-it-pt.tzf", VoiceModels.first(listOf("ca")).name)
     }
 

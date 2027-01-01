@@ -110,7 +110,7 @@ Already installed? Go to **Settings → About → Check for updates** to downloa
 - Swipe (glide) typing with alternatives on the strip.
 - Text shortcuts: `addr` expands to your address.
 - Emoji suggestions while you type.
-- Voice typing in the language you are using, through your phone's speech service. **Test:** Keyora's own voice typing, which runs on the phone, hears which language you speak and writes the punctuation. It is off until you turn it on in Settings → Voice typing.
+- Voice typing in the language you are using, offline once you add it: the first tap on Voice offers the model for your keyboard's language. It hears which language you speak, writes the punctuation and covers more than 70 languages, all listed in Settings → Voice typing. Until then, and on phones without 64-bit ARM or about 4 GB of memory, your phone's speech service listens.
 - Hold the space bar, then slide to a language and let go to switch. Slide without holding to move the cursor. Drag backspace left to select letter by letter, then lift to delete.
 - Hold keys for numbers and symbols, and a big number pad in number and phone fields.
 - Layouts: QWERTY, QWERTZ, AZERTY, Bangla Probhat and Unijoy, and Spanish, German, Turkish, Nordic and Estonian letters. Each layout is a small text file in [`app/src/main/assets/layouts`](app/src/main/assets/layouts).
@@ -159,7 +159,7 @@ Already installed? Go to **Settings → About → Check for updates** to downloa
   
 - **Quiet AI** is optional and off until you add your own API key. It works on the text you selected, or the last 300 characters you typed if nothing is selected. It shows you that text first and sends it only when you pick a style, straight to the provider you chose.
 - **Pasting new screenshots** is optional and off. Turning it on asks for access to photos; Keyora then looks only at new screenshots, copies them and keeps a copy in its clipboard on the phone.
-- **Voice typing** is optional. Keyora asks for the microphone the first time you tap Voice, listens only until you finish speaking, and keeps no recording. Your phone's speech service, usually Google's, turns the sound into text and may send it over the internet. The new voice typing test is off by default. With it on, Keyora downloads its voice models once from Hugging Face (about 42 MB for the first language, on Wi-Fi; another language only when you add it) and your voice stays on the phone; until they are there, or when memory is very short, the phone's speech service is used.
+- **Voice typing** is optional. Keyora asks for the microphone the first time you tap Voice, listens only until you finish speaking, and keeps no recording. Your phone's speech service, usually Google's, turns the sound into text and may send it over the internet. Offline voice typing is off until you add a language. Keyora then downloads that model once from Hugging Face (about 40 MB) and your voice stays on the phone. The phone's speech service is still used for a language whose model isn't there, or when memory is very short.
 - **Adding a language** downloads its word list from this GitHub repository once. GitHub sees your IP address and which list you asked for, never what you type.
 - **Update checks** are off until you tap Check for updates or turn on update alerts. Both ask GitHub's public release feed for the latest version; downloading an update fetches the APK from GitHub's release assets. GitHub sees your IP address. Update alerts ask for notification permission and check about once a day.
 
@@ -175,7 +175,7 @@ Already installed? Go to **Settings → About → Check for updates** to downloa
 Yes. There are no ads, subscriptions or in-app purchases.
 
 **Does Keyora send what I type anywhere?**
-No. Suggestions, learning, swipe typing, autocorrect and emoji suggestions all run on the phone. Network features are optional: Quiet AI uses your own key, voice typing uses your phone's speech service (the opt-in voice test downloads its models from Hugging Face once instead), adding a language downloads its word list from GitHub once, and update checks or downloads contact GitHub only when you ask for them or turn on update alerts.
+No. Suggestions, learning, swipe typing, autocorrect and emoji suggestions all run on the phone. Network features are optional: Quiet AI uses your own key, voice typing uses your phone's speech service (or Keyora's offline one, which downloads its models from Hugging Face once when you add them), adding a language downloads its word list from GitHub once, and update checks or downloads contact GitHub only when you ask for them or turn on update alerts.
 
 **Which languages does Keyora support?**
 More than 40, listed under [Languages](#languages): most languages written in Latin letters, and বাংলা, Russian, Ukrainian, Hindi, Marathi, Arabic, Urdu, Persian, Korean, Tamil and Telugu. Chinese and Japanese aren't supported yet.

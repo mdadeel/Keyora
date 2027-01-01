@@ -27,8 +27,8 @@ class VoicePack(name: String, languages: String, bytes: Long, sha256: String) : 
 }
 
 /**
- * Speech models for voice typing on the phone: TinyASR by Telegram (Apache-2.0). Turning on the test in
- * Settings downloads one, once; it is checked and kept in private storage. Others follow when the user adds them.
+ * Speech models for voice typing on the phone: TinyASR by Telegram (Apache-2.0). The first tap on Voice offers the one for the
+ * keyboard's language; it is downloaded once, checked and kept in private storage. Others follow when the user adds them.
  */
 object VoiceModels {
     /** One fixed revision, so the files can only be the ones the checksums are for. */
@@ -76,7 +76,7 @@ object VoiceModels {
         VoicePack("yue.tzf", "yue", 39728127, "8e7cce5aed5c546930259bb7f0eb5073b72194c2a403775b5b30e00c32fec29e"),
         VoicePack("zh.tzf", "zh", 37248428, "533cd1ccf30fc6f4e0308dfa81f80f0323bacc51a927c1850a24e7a8e176bb59"),
     )
-    /** Bangla, English and Hindi, with the languages that share their models: offered in Settings. */
+    /** Bangla, English and Hindi, with the languages that share their models: often mixed into what people say. */
     val EVERYDAY = PACKS.take(3)
 
     /** What phones sold as 4 GB report at least. */
@@ -117,9 +117,9 @@ object VoiceModels {
         (listOf(VAD, DETECTOR) + if (PACKS.any { file(context, it).exists() } && (languages.first() != "bn" || has(context, "bn"))) emptyList() else listOf(first(languages)))
             .filterNot { file(context, it).exists() }
 
-    /** Bangla before all others: its model writes fair English too. */
+    /** The language in use, but Bangla before English: its model writes fair English too. */
     internal fun first(languages: List<String>): VoicePack =
-        (if ("bn" in languages) pack("bn") else languages.firstNotNullOfOrNull(::pack)) ?: EVERYDAY[1]
+        (if (languages.first() == "en" && "bn" in languages) pack("bn") else languages.firstNotNullOfOrNull(::pack)) ?: EVERYDAY[1]
 
     fun file(context: Context, file: VoiceFile) = File(File(context.filesDir, "voice"), file.name)
     fun vad(context: Context) = file(context, VAD)
@@ -131,6 +131,13 @@ object VoiceModels {
         return (if (prefs.bangla) listOf("bn") + all else all).distinct()
     }
 
+    /** The model to offer someone who taps Voice while typing in [language]: null when it is here, coming, already offered, or there is none. */
+    fun toOffer(context: Context, prefs: KeyoraPrefs, language: String): VoicePack? =
+        pack(language)?.takeIf { language !in prefs.voiceOffered && it.name !in coming && supported(context) && !(prefs.voiceTest && writes(context, language)) }
+
+    /** What [pack] costs to download, with what every model needs. */
+    fun bytes(context: Context, pack: VoicePack): Long = listOf(VAD, DETECTOR, pack).filterNot { file(context, it).exists() }.sumOf { it.bytes }
+
     private val worker by lazy { Executors.newSingleThreadExecutor() }
     private val fetching = AtomicBoolean()
     private val coming = ConcurrentHashMap.newKeySet<String>()
@@ -138,11 +145,11 @@ object VoiceModels {
     /** Here, or on its way. */
     fun added(context: Context, pack: VoicePack) = pack.name in coming || file(context, pack).exists()
 
-    /** Quietly downloads what is missing while the test is on. Waits for Wi-Fi: on mobile data it does nothing until it is called again. */
+    /** Quietly downloads what is missing while this is on. Waits for Wi-Fi: on mobile data it does nothing until it is called again. */
     fun fetchMissing(context: Context) {
         val app = context.applicationContext
         val prefs = KeyoraPrefs(app)
-        if (!prefs.voiceTest || !supported(app) || onMobileData(app)) return
+        if (!prefs.voiceTest || coming.isNotEmpty() || !supported(app) || onMobileData(app)) return
         val files = missing(app, languages(prefs))
         if (files.isEmpty() || !fetching.compareAndSet(false, true)) return
         files.mapTo(coming) { it.name }
@@ -156,13 +163,16 @@ object VoiceModels {
         }
     }
 
-    /** Downloads the model the user asked for, on any connection. */
+    /** Downloads the model the user asked for and what every model needs, on any connection. */
     fun fetch(context: Context, pack: VoicePack) {
         val app = context.applicationContext
+        val prefs = KeyoraPrefs(app)
         coming += pack.name
         worker.execute {
-            download(app, KeyoraPrefs(app), pack)
+            val done = listOf(VAD, DETECTOR, pack).all { download(app, prefs, it) }
             coming -= pack.name
+            // The connection broke: the next tap on Voice offers it again
+            if (!done && prefs.voiceTest) prefs.voiceOffered -= pack.languages.toSet()
         }
     }
 
@@ -184,7 +194,7 @@ object VoiceModels {
         val target = file(context, file)
         if (target.exists()) return@runCatching
         target.parentFile?.mkdirs()
-        // Turning the test off stops the download too
+        // Turning this off stops the download too
         fetch(target, file.bytes, file.sha256) { if (!prefs.voiceTest) throw IOException("Turned off") }
     }.onFailure { Log.w("Keyora", "Couldn't download ${file.name}", it) }.isSuccess
 

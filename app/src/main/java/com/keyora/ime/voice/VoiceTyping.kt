@@ -60,6 +60,7 @@ internal class VoiceTyping(private val host: ImeHost, private val onLevel: (Floa
     private fun start() {
         host.finishWord()
         val ic = host.connection ?: return
+        if (offerModel()) return
         // What a cut-off download left; until enough is here the phone's own service listens
         VoiceModels.fetchMissing(context)
         val before = host.before()
@@ -94,10 +95,23 @@ internal class VoiceTyping(private val host: ImeHost, private val onLevel: (Floa
         host.refresh()
     }
 
+    /** The first tap on Voice in a language offers Keyora's model for it. Another tap listens with the phone's own service. */
+    private fun offerModel(): Boolean {
+        val language = VoiceModels.languages(prefs).first()
+        val pack = VoiceModels.toOffer(context, prefs, language) ?: return false
+        prefs.voiceOffered += language
+        host.showNotice("Offline voice typing for ${name(language)}: tap here to add it (${VoiceModels.bytes(context, pack) / 1_000_000} MB)", 8000) {
+            prefs.voiceTest = true
+            VoiceModels.fetch(context, pack)
+            host.showNotice("Downloading. Until it's here, Voice uses your phone's speech service", 6000)
+        }
+        return true
+    }
+
     private fun tag() = if (prefs.bangla) "bn-BD" else Languages.of(context, prefs.language)?.tag ?: "en-US"
 
     private fun name(code: String): String =
-        Languages.name(context, code).takeIf { it != code } ?: Locale.forLanguageTag(code).getDisplayLanguage(Locale.ENGLISH)
+        Languages.name(context, code).takeIf { it != code } ?: Locale.forLanguageTag(code.substringBefore('-')).getDisplayLanguage(Locale.ENGLISH)
 
     /** The strip was tapped: finish and keep the text. */
     fun stopPressed() {

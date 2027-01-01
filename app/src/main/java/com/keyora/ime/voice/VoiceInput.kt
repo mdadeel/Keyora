@@ -10,7 +10,7 @@ import android.speech.RecognitionService
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 
-/** Voice typing through the phone's speech service or, as a test, with Keyora's own models in any language. Listens only between [start] and the end of what was said. */
+/** Voice typing through the phone's speech service or with Keyora's own models in any language. Listens only between [start] and the end of what was said. */
 class VoiceInput(private val context: Context, private val events: Events) {
 
     interface Events {

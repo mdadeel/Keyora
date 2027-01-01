@@ -376,7 +376,12 @@ class KeyoraPrefs(private val context: Context) {
         get() = sp.getBoolean("screenshot_on_strip", false)
         set(v) = sp.edit().putBoolean("screenshot_on_strip", v).apply()
 
-    /** Keyora's own voice typing, still a test. While off, or until its models are here, the phone's speech service listens. */
+    /** Languages, as the voice models call them, whose model isn't offered any more when Voice is tapped. */
+    var voiceOffered: Set<String>
+        get() = sp.getStringSet("voice_offered", null).orEmpty()
+        set(v) = sp.edit().putStringSet("voice_offered", v).apply()
+
+    /** Keyora's own voice typing. While off, or until its models are here, the phone's speech service listens. */
     var voiceTest: Boolean
         get() = sp.getBoolean("voice_test", false)
         set(v) = sp.edit().putBoolean("voice_test", v).apply()

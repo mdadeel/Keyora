@@ -188,8 +188,8 @@ internal fun KeyoraSettingsActivity.buildPrivacyRoute(root: LinearLayout) {
         bullets(listOf(
             "Downloading an extra language word list from GitHub (SHA-256 verified, then offline)",
             "Checking GitHub for updates when you tap Check for updates or turn on update alerts",
-            "Voice typing, which uses your phone's speech service only after you tap Voice",
-            "Downloading the models for the new voice typing test from Hugging Face (SHA-256 verified), only if you turn it on; with it your voice stays on this phone",
+            "Voice typing, which uses your phone's speech service after you tap Voice, until you add Keyora's offline one",
+            "Downloading the models for offline voice typing from Hugging Face (SHA-256 verified), only when you add them; with them your voice stays on this phone",
             "Quiet AI, which shows your text first and sends it directly to your provider with your encrypted API key"
         ), this)
         addView(TextView(context).apply {
