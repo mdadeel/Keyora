@@ -4,6 +4,7 @@ import com.keyora.ime.ai.ByokAiClient
 import com.keyora.ime.data.ClipboardVaultDb
 import com.keyora.ime.data.ClipImages
 import com.keyora.ime.data.ClipOffer
+import com.keyora.ime.data.CopyPaste
 import com.keyora.ime.features.Dictionary
 import com.keyora.ime.features.InlineCalc
 import com.keyora.ime.features.KeyFeedback
@@ -441,5 +442,19 @@ class FeaturesTest {
         val computed = WordSuggestions.avro("korchi", bangla, model)
         assertEquals(computed, WordSuggestions.avro("korchi", bangla, model, best = best))
         assertEquals(best, WordSuggestions.avro("korchi", bangla, model, best = best).first())
+    }
+
+    @Test fun copyPasteBlocksPasswordScreenshots() {
+        assertTrue(CopyPaste.shouldSaveScreenshot(enabled = true, incognito = false, showing = false, isPassword = false))
+        assertTrue(CopyPaste.shouldSaveScreenshot(enabled = true, incognito = false, showing = true, isPassword = false))
+        assertTrue(CopyPaste.shouldSaveScreenshot(enabled = true, incognito = false, showing = false, isPassword = true))
+        assertFalse(CopyPaste.shouldSaveScreenshot(enabled = true, incognito = false, showing = true, isPassword = true))
+        assertFalse(CopyPaste.shouldSaveScreenshot(enabled = true, incognito = true, showing = false, isPassword = false))
+        assertFalse(CopyPaste.shouldSaveScreenshot(enabled = false, incognito = false, showing = false, isPassword = false))
+    }
+
+    @Test fun copyPasteReturnsFallbackWhenReaderThrows() {
+        assertEquals("safe", CopyPaste.readClipText { "safe" })
+        assertNull(CopyPaste.readClipText { throw SecurityException("denied") })
     }
 }
