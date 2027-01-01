@@ -2,7 +2,6 @@ package com.keyora.ime.settings
 
 import android.content.Context
 import android.content.Intent
-import android.content.res.Resources
 import android.provider.Settings
 import android.text.InputType
 import android.view.Gravity
@@ -81,11 +80,12 @@ internal fun KeyoraSettingsActivity.buildHomeRoute(root: LinearLayout) {
         }
     }
 
-    val tags = Resources.getSystem().configuration.locales.let { l -> List(l.size()) { l[it].toLanguageTag() } }
-    Languages.ofPhone(tags, Languages.all(this)).firstOrNull { it.code !in prefs.languages && it.code !in prefs.languagesOffered }?.let { language ->
+    val ofPhone = Languages.ofPhone(Languages.phoneTags(), Languages.all(this))
+    (ofPhone + Languages.ofPhone(Languages.countryTags(), Languages.all(this))).firstOrNull { it.code !in prefs.languages && it.code !in prefs.languagesOffered }?.let { language ->
         section(root, "Type in ${language.name}?") {
             addView(TextView(context).apply {
-                text = "Your phone uses ${language.english}, and Keyora can too. The ${language.bytes / 1000} KB word list is downloaded once."
+                text = (if (language in ofPhone) "Your phone uses ${language.english}, and Keyora can too." else "Many people where you are write ${language.english}, and Keyora can too.") +
+                    " The ${language.bytes / 1000} KB word list is downloaded once."
                 textSize = 13.5f
                 setTextColor(textMain)
                 setPadding(dp(4), dp(2), dp(4), dp(10))

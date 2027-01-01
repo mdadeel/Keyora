@@ -315,6 +315,8 @@ class LanguagesTest {
         assertEquals(listOf("no", "tl", "id", "ru"), of("nb-NO", "fil-PH", "id-ID", "ru-RU"))
         assertEquals(emptyList<String>(), of("sr-RS", "zh-Hans-CN", "bn-BD"))
         assertEquals(listOf("sr"), of("sr-Latn-RS"))
+        // What Languages.countryTags gives for Brazil, Portugal and the Philippines
+        assertEquals(listOf("pt-BR", "pt-PT", "tl"), of("pt-Latn-BR", "pt-Latn-PT", "fil-Latn-PH"))
     }
 
     @Test fun `swiping works on Cyrillic and Arabic keys`() {

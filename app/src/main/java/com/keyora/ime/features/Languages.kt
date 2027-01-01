@@ -1,6 +1,9 @@
 package com.keyora.ime.features
 
 import android.content.Context
+import android.content.res.Resources
+import android.icu.util.TimeZone
+import android.icu.util.ULocale
 import java.text.Normalizer
 import java.util.Locale
 
@@ -53,6 +56,15 @@ object Languages {
             else -> all.firstOrNull { it.code == code }
         }
     }.distinct()
+
+    /** The phone's own languages, such as "es-MX". */
+    fun phoneTags(): List<String> = Resources.getSystem().configuration.locales.let { l -> List(l.size()) { l[it].toLanguageTag() } }
+
+    /** What most people speak where the phone's clock is set to, such as "pt-Latn-BR"; empty when the time zone is no country's. */
+    fun countryTags(zone: String = java.util.TimeZone.getDefault().id): List<String> {
+        val country = runCatching { TimeZone.getRegion(zone) }.getOrNull()?.takeIf { it != "001" } ?: return emptyList()
+        return listOf(ULocale.addLikelySubtags(ULocale("und_$country")).toLanguageTag())
+    }
 
     fun name(context: Context, code: String): String = when (code) {
         "en" -> "English"
