@@ -20,6 +20,7 @@ import com.keyora.ime.ui.KeyDecor
 import com.keyora.ime.ui.dragCount
 import com.keyora.ime.ui.barCentres
 import com.keyora.ime.ui.barSlot
+import com.keyora.ime.ui.spokenHoldOption
 import com.keyora.ime.updates.UpdateChecker
 import com.keyora.ime.updates.UpdateInstaller
 import org.junit.Assert.assertEquals
@@ -482,5 +483,15 @@ class FeaturesTest {
         assertEquals(Triple(0, 0, "x"), TextEdits.deletedLineText("one\n", "x", "\ntwo"))
         // Empty field
         assertEquals(Triple(0, 0, ""), TextEdits.deletedLineText("", "", ""))
+    }
+
+    @Test fun holdPopupOptionsHaveSpokenLabelsForTalkBack() {
+        assertEquals("Cut", spokenHoldOption("cut", "cut"))
+        assertEquals("Copy", spokenHoldOption("copy", "copy"))
+        assertEquals("Paste", spokenHoldOption("paste", "paste"))
+        assertEquals("Undo", spokenHoldOption("undo", "undo"))
+        assertEquals("Select all", spokenHoldOption("all", "selectall"))
+        assertEquals("1", spokenHoldOption("1", null))
+        assertEquals("à", spokenHoldOption("à", null))
     }
 }

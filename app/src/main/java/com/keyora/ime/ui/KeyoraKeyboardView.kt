@@ -402,10 +402,16 @@ class KeyoraKeyboardView(
                 // A quick flick can end before its last movement was reported
                 touches[event.getPointerId(index)]?.let { if (it.cell.action == KeyAction.SPACE && !it.done) move(it, event.getX(index)) }
                 touches.remove(event.getPointerId(index))?.let(::finish)
+                if (event.actionMasked == MotionEvent.ACTION_UP) performClick()
             }
             MotionEvent.ACTION_CANCEL -> cancelTouches()
         }
         invalidate()
+        return true
+    }
+
+    override fun performClick(): Boolean {
+        super.performClick()
         return true
     }
 
@@ -637,6 +643,7 @@ class KeyoraKeyboardView(
     private fun cancelTouches(redraw: Boolean = true) {
         stopHold()
         stopRepeat()
+        val hadHold = touches.values.any { !it.hold.isNullOrEmpty() }
         // The system took the touch away mid-drag: put the cursor back, delete nothing
         if (touches.values.any { it.dragging && !it.done && it.cell.action == KeyAction.BACKSPACE }) {
             listener.onSelectBack(0)
@@ -644,6 +651,7 @@ class KeyoraKeyboardView(
         }
         touches.clear()
         endBox()
+        if (hadHold) a11y.invalidateRoot()
         if (redraw) invalidate()
     }
 
@@ -858,21 +866,54 @@ class KeyoraKeyboardView(
 
     /** Gives TalkBack one node per key, since the Canvas has no child views. */
     private inner class KeyAccessibility : ExploreByTouchHelper(this) {
+        private val holdBounds = RectF()
         private fun cells() = layout.all
+        private fun activeHold(): Pair<Touch, List<HoldOption>>? =
+            touches.values.firstOrNull { !it.hold.isNullOrEmpty() }?.let { it to it.hold!! }
 
-        override fun getVirtualViewAt(x: Float, y: Float): Int =
-            layout.keyAt(x, y)?.let { cells().indexOf(it) }?.takeIf { it >= 0 } ?: HOST_ID
+        override fun getVirtualViewAt(x: Float, y: Float): Int {
+            activeHold()?.let { (touch, options) ->
+                for (i in options.indices) {
+                    popups.holdOptionRect(touch.cell, options.size, i, holdBounds)
+                    if (holdBounds.contains(x, y)) return HOLD_ID_BASE + i
+                }
+            }
+            return layout.keyAt(x, y)?.let { cells().indexOf(it) }?.takeIf { it >= 0 } ?: HOST_ID
+        }
 
         override fun getVisibleVirtualViews(ids: MutableList<Int>) {
             ids += cells().indices
+            activeHold()?.let { (_, options) ->
+                for (i in options.indices) ids += HOLD_ID_BASE + i
+            }
         }
 
         override fun onPopulateEventForVirtualView(id: Int, event: AccessibilityEvent) {
+            if (id >= HOLD_ID_BASE) {
+                val option = activeHold()?.second?.getOrNull(id - HOLD_ID_BASE)
+                event.contentDescription = option?.let { spokenHoldOption(it.label, it.shortcut) }.orEmpty()
+                return
+            }
             event.contentDescription = cells().getOrNull(id)?.spoken.orEmpty()
         }
 
         @Suppress("DEPRECATION") // ExploreByTouchHelper still needs parent bounds
         override fun onPopulateNodeForVirtualView(id: Int, node: AccessibilityNodeInfoCompat) {
+            if (id >= HOLD_ID_BASE) {
+                val active = activeHold()
+                val index = id - HOLD_ID_BASE
+                val option = active?.second?.getOrNull(index)
+                node.contentDescription = option?.let { spokenHoldOption(it.label, it.shortcut) } ?: "Option"
+                node.className = "android.widget.Button"
+                node.addAction(AccessibilityNodeInfoCompat.ACTION_CLICK)
+                if (active != null && option != null) {
+                    popups.holdOptionRect(active.first.cell, active.second.size, index, holdBounds)
+                    node.setBoundsInParent(Rect().also { holdBounds.roundOut(it) })
+                } else {
+                    node.setBoundsInParent(Rect(0, 0, 1, 1))
+                }
+                return
+            }
             val cell = cells().getOrNull(id)
             node.contentDescription = cell?.spoken?.ifEmpty { "Key" } ?: "Key"
             node.className = "android.widget.Button"
@@ -901,6 +942,17 @@ class KeyoraKeyboardView(
         }
 
         override fun onPerformActionForVirtualView(id: Int, action: Int, arguments: Bundle?): Boolean {
+            if (id >= HOLD_ID_BASE) {
+                if (action != AccessibilityNodeInfoCompat.ACTION_CLICK) return false
+                val option = activeHold()?.second?.getOrNull(id - HOLD_ID_BASE) ?: return false
+                touches.clear()
+                invalidateRoot()
+                if (option.shortcut != null) listener.onShortcut(option.shortcut) else option.text?.let(::commitChar)
+                ctrlActive = false
+                listener.onHaptic()
+                invalidate()
+                return true
+            }
             val cell = cells().getOrNull(id) ?: return false
             return when (action) {
                 AccessibilityNodeInfoCompat.ACTION_CLICK -> {
@@ -927,6 +979,8 @@ class KeyoraKeyboardView(
                         }
                         touches[0] = touch
                         listener.onHaptic()
+                        invalidateRoot()
+                        sendEventForVirtualView(HOLD_ID_BASE, AccessibilityEvent.TYPE_VIEW_FOCUSED)
                         invalidate()
                         true
                     }
@@ -937,6 +991,7 @@ class KeyoraKeyboardView(
     }
 
     private companion object {
+        const val HOLD_ID_BASE = 10_000
         /** Fast start, long soft landing. */
         val EMPHASIZED = PathInterpolator(0.2f, 0f, 0f, 1f)
         const val CURSOR_START_DP = 20f
@@ -946,6 +1001,17 @@ class KeyoraKeyboardView(
         const val HOLD_MS = 450L
 
     }
+}
+
+/** Accessible name for an option inside a long-press popup menu. */
+internal fun spokenHoldOption(label: String, shortcut: String?): String = when (shortcut) {
+    "cut" -> "Cut"
+    "copy" -> "Copy"
+    "paste" -> "Paste"
+    "undo" -> "Undo"
+    "selectall" -> "Select all"
+    null -> label
+    else -> KeyTables.TOOL_NAMES[shortcut] ?: label
 }
 
 /**
