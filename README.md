@@ -56,6 +56,9 @@ Already installed? Go to **Settings → About → Check for updates** to downloa
 
 ## Languages
 
+<details>
+  <summary>Show all 30+ languages</summary>
+
 <a href="#languages"><img alt="Languages" src="https://img.shields.io/badge/Languages-7c3aed?style=for-the-badge&logo=googletranslate&logoColor=white"></a>
 
 <p align="center">
@@ -80,6 +83,8 @@ Already installed? Go to **Settings → About → Check for updates** to downloa
 - The 43 added languages are in **beta**. If a word reads wrong in yours, [tell us](https://github.com/mdadeel/Keyora/issues).
 - Chinese and Japanese aren't supported yet.
 
+</details>
+
 ## Themes
 
 <a href="#themes"><img alt="Themes" src="https://img.shields.io/badge/%F0%9F%8E%A8_Themes-db2777?style=for-the-badge"></a>
@@ -94,6 +99,9 @@ Already installed? Go to **Settings → About → Check for updates** to downloa
 | <img src="docs/themes/liquid-glass-dark.webp" width="260" alt="The Liquid Glass Dark theme keyboard, full keyboard with space bar and Return key"><br>**Liquid Glass Dark** | <img src="docs/themes/keyora-day.webp" width="260" alt="The Keyora Day theme keyboard, full keyboard with space bar and Return key"><br>**Keyora Day** | <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/3.png" width="260" alt="Keys from five of the 41 themes: Neon Tokyo, Shapla, Sundarban, Bubblegum and Comic Doodle"><br>**Neon Tokyo, Shapla, Sundarban, Bubblegum & Comic Doodle** |
 
 ## Features
+
+<details>
+  <summary>Show all features</summary>
 
 **Typing**
 - Offline autocorrect. One backspace undoes a fix, and Keyora remembers the word.
@@ -136,6 +144,8 @@ Already installed? Go to **Settings → About → Check for updates** to downloa
 - Check for a newer version in Settings → About, then download it and finish with Android's installer. Android asks you to allow installs from Keyora the first time and to confirm the install.
 - Or turn on update alerts to be notified about new GitHub releases; tapping the notification opens the same update flow.
 
+</details>
+
 ## Privacy
 
 <a href="#privacy"><img alt="Privacy" src="https://img.shields.io/badge/%F0%9F%94%92_Privacy-0f766e?style=for-the-badge"></a>
@@ -143,14 +153,24 @@ Already installed? Go to **Settings → About → Check for updates** to downloa
 - Keyora has **no internet use by default**: no analytics, no crash reporting, no accounts.
 - Learned words, the clipboard and your photo stay in Keyora's private storage on the phone.
 - It doesn't learn in password, email or web-address fields, in incognito mode, or when an app asks keyboards not to learn.
+
+<details>
+  <summary>Show privacy details</summary>
+  
 - **Quiet AI** is optional and off until you add your own API key. It works on the text you selected, or the last 300 characters you typed if nothing is selected. It shows you that text first and sends it only when you pick a style, straight to the provider you chose.
 - **Pasting new screenshots** is optional and off. Turning it on asks for access to photos; Keyora then looks only at new screenshots, copies them and keeps a copy in its clipboard on the phone.
 - **Voice typing** is optional. Keyora asks for the microphone the first time you tap Voice, listens only until you finish speaking, and keeps no recording. Your phone's speech service, usually Google's, turns the sound into text and may send it over the internet. The new voice typing test is off by default. With it on, Keyora downloads its voice models once from Hugging Face (about 42 MB for the first language, on Wi-Fi; another language only when you add it) and your voice stays on the phone; until they are there, or when memory is very short, the phone's speech service is used.
 - **Adding a language** downloads its word list from this GitHub repository once. GitHub sees your IP address and which list you asked for, never what you type.
 - **Update checks** are off until you tap Check for updates or turn on update alerts. Both ask GitHub's public release feed for the latest version; downloading an update fetches the APK from GitHub's release assets. GitHub sees your IP address. Update alerts ask for notification permission and check about once a day.
 
+</details>
+
 ## FAQ
 
+
+<details>
+  <summary>Show FAQ</summary>
+  
 **Is Keyora free?**
 Yes. There are no ads, subscriptions or in-app purchases.
 
@@ -190,11 +210,16 @@ Android 8.0 (API 26) and newer.
 **How do I move my words and settings to a new phone?**
 Go to Settings → Backup → Save a backup, then use Restore from a backup on the new phone.
 
+</details>
+
 ## Contributing
 
 Words, layouts, themes, translations and code are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md). Found a security problem? See [SECURITY.md](SECURITY.md).
 
 ## Build from source
+
+<details>
+  <summary>Show build steps</summary>
 
 You need JDK 17+ and Android SDK Platform 37 (Android Studio includes both).
 
@@ -207,8 +232,14 @@ You need JDK 17+ and Android SDK Platform 37 (Android Studio includes both).
 ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest && tools/test_on_device.sh emulator-5554
 ```
 
+</details>
+
 ## Project map (`app/src/main/java/com/keyora/ime`)
 
+
+<details>
+  <summary>Show project map</summary>
+  
 | Path | What it does |
 |---|---|
 | `KeyoraImeService.kt` | Ties it together: typing, autocorrect, swipe commits, what the strip shows |
@@ -228,10 +259,16 @@ You need JDK 17+ and Android SDK Platform 37 (Android Studio includes both).
 | `tools/build_words.py` | Rebuilds the Bangla, Banglish and next-word lists in `assets/` |
 | `tools/build_sounds.py` | Makes the key sounds in `assets/sounds` |
 
+</details>
+
 ## License
 
 Keyora is free software under the [GNU General Public License v3.0](LICENSE). You may use, study, change and share it. If you share a changed version, it must stay under GPL-3.0 with its source available.
 
+
+<details>
+  <summary>Show credits</summary>
+  
 ## Credits
 
 - Figtree font (SIL Open Font License).
@@ -243,6 +280,18 @@ Keyora is free software under the [GNU General Public License v3.0](LICENSE). Yo
 - Emoji data comes from Unicode `emoji-test.txt` 17.0 (Unicode License v3).
 - These parts keep their own licenses. Full texts: [`assets/licenses.txt`](app/src/main/assets/licenses.txt).
 
+</details>
+
 ---
 
 *Keyora: an offline, open-source Android keyboard for 40+ languages, with swipe typing, autocorrect, a clipboard manager, emoji suggestions and custom themes.*
+
+## Support Keyora
+
+Keyora is free and open source. If it helps you and you would like to support its development, you can contribute using any of the following:
+
+- **bKash:** `01533970377`
+- **Solana (SOL):** `5RMdQVJyeRrMKvz2pXzfU5TJzcPq4sZv9ocz9FYRjxr1`
+- **Ethereum (ETH):** `0x3c358c7d5d228e15d30808c35d9f189bbff00733`
+
+Thank you for supporting Keyora.
