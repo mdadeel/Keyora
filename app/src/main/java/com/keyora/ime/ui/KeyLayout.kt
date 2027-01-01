@@ -5,8 +5,8 @@ import android.text.TextUtils
 import com.keyora.ime.features.Languages
 import com.keyora.ime.features.Letters
 import com.keyora.ime.theme.KeyoraPrefs
+import com.keyora.ime.ui.KeyTables.ARABIC_MARKS
 import com.keyora.ime.ui.KeyTables.BANGLA_NUMBERS
-import com.keyora.ime.ui.KeyTables.HOLD_CHARS
 import com.keyora.ime.ui.KeyTables.LAYOUT_NAMES
 import com.keyora.ime.ui.KeyTables.LETTERS
 import com.keyora.ime.ui.KeyTables.NUMBERS
@@ -29,7 +29,8 @@ internal const val PULL_BOTTOM = 8
 internal const val PULL_GAP_LEFT = 16
 internal const val PULL_GAP_RIGHT = 32
 
-private val ARABIC_MARKS = mapOf("?" to "؟", "," to "،", ";" to "؛")
+/** How many choices fit over a held key. */
+internal const val MAX_HELD = 7
 
 /** Where every key and button is, for the [state] the keyboard is in. */
 internal class KeyLayout(private val state: KeyboardState, brush: Brush) {
@@ -345,23 +346,16 @@ internal class KeyLayout(private val state: KeyboardState, brush: Brush) {
         script?.zero?.let { zero ->
             if (key.length == 1 && key[0].isDigit()) for (d in listOf(NUMBERS[(key[0].digitToInt() + 9) % 10], (zero + key[0].digitToInt()).toString())) if (d != key) options += HoldOption(d, d)
         }
-        // The language's own letters first, unless they have a key
-        val own = language?.letters.orEmpty().map { it.toString() }.filter { it != key && Letters.fold(it).startsWith(key) && letterRows.none { row -> it in row } }
         // Where shift gives another letter, that one comes first
         val shifted = if (state.twoLayers && symPage == 0) layout(context, state.layoutName).let { (plain, shift) ->
             plain.flatten().zip(shift.flatten()).firstNotNullOfOrNull { (a, b) -> if (a == key) b else if (b == key) a else null }
         } else null
-        (listOfNotNull(shifted) + own + HOLD_CHARS[key].orEmpty().split(' ').map { if (script?.arabic == true && key == ".") ARABIC_MARKS[it] ?: it else it })
-            .distinct()
-            // Stray accents stay off English keys, but a language keeps its own letters (é, ñ, ą…)
-            .filter { it.isNotEmpty() && it != key && it.none { c -> Letters.isAccentedLatin(c) && c !in language?.letters.orEmpty() } }
-            // ü on German or ñ on Spanish has a key of its own
-            .filter { letter -> letterRows.none { row -> letter in row } }
+        KeyTables.held(key, language, letterRows, shifted, script?.arabic == true)
             .forEach {
                 val ch = if (upper && it != "ß") Letters.upper(it) else it
                 options += HoldOption(KeyTables.label(ch), ch)
             }
-        return options.take(7)
+        return options.take(MAX_HELD)
     }
 
     private fun layoutStrip(w: Float) {

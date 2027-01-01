@@ -12,6 +12,8 @@ import com.keyora.ime.features.Telex
 import com.keyora.ime.features.TextRules
 import com.keyora.ime.features.UserModel
 import com.keyora.ime.features.WordSuggestions
+import com.keyora.ime.ui.KeyTables
+import com.keyora.ime.ui.MAX_HELD
 import com.keyora.ime.ui.railIndex
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -66,11 +68,23 @@ class LanguagesTest {
             if (l.latin) for (c in 'a'..'z') assertTrue("${l.code} $c", c in keys)
             // Without a key of its own, a letter waits under the plain one
             for (c in l.letters) assertTrue("${l.code} $c", c in keys || Letters.fold(c.toString())[0] in keys)
-            // Telex types what doesn't fit
-            if (l.code == "vi") continue
-            // Holding a key shows at most seven choices, one of them may be a digit and one a shortcut
-            for ((key, n) in l.letters.filter { it !in keys }.groupingBy { Letters.fold(it.toString())[0] }.eachCount()) assertTrue("${l.code} $key", n <= 5)
+            // Of the choices over a held key, one may be a digit and one a shortcut
+            fun held(key: String) = KeyTables.held(key, l, rows.map { it[0] }).take(MAX_HELD - 2)
+            val reached = keys + rows.flatMap { it[0] }.flatMap(::held).joinToString("").toSet()
+            // Telex puts the tones on the vowels
+            for (c in if (l.code == "vi") "ăâđêôơư" else l.letters) assertTrue("${l.code} $c", c in reached)
         }
+    }
+
+    @Test fun `each language's own marks are under the keys`() {
+        fun held(code: String, key: String) = all.first { it.code == code }.let { l -> KeyTables.held(key, l, rows(l).map { it[0] }).take(MAX_HELD - 2) }
+        assertEquals(listOf("¿", "¡", "?"), held("es", ".").take(3))
+        for (code in listOf("es", "gl", "ca", "pt-BR", "pt-PT")) assertTrue(code, "ª" in held(code, "a") && "º" in held(code, "o"))
+        assertEquals("؟", held("ar", ".").first())
+        assertEquals(listOf("?", "!"), held("fr", ".").take(2))
+        // Signs on every keyboard, English too
+        assertEquals(listOf("¿"), KeyTables.held("?", null, emptyList()))
+        assertTrue("£" in KeyTables.held("$", null, emptyList()))
     }
 
     @Test fun `missing accents are put back`() {

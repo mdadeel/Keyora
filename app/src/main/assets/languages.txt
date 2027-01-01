@@ -24,7 +24,7 @@ hr	Hrvatski	Croatian	hr-HR	qwertz	čćđšž	Ne On To Što Ja Ona	193393	890bc61
 bs	Bosanski	Bosnian	bs-BA	qwertz	čćđšž	Ne Ja On To Ovo Da	191497	a1fbafb4116d05c1ea7a26960fadd6fb88e904885555a9c772752b2b68ef88df
 sr	Srpski (latinica)	Serbian (Latin)	sr-RS	qwertz	čćđšž	Da Ne On To Ona Šta	180169	818654b4535f66779d02af4394dd9704a384c9c08f88624f73aad4688b08b814
 ro	Română	Romanian	ro-RO	qwerty	ăâîșț	Nu Am El Ea De Sunt	172707	3f9655c280b823e0b137e9060921b721a00b08bd788eb7502bc0042cab2f8102
-ca	Català	Catalan	ca-ES	qwerty	àçéèíïóòúü	No El La En Ell Els	205768	2dedb626bdbcbf897842256ea9979387efe4fc637393d9d87a74c936ff7bb7f2
+ca	Català	Catalan	ca-ES	catalan	àçéèíïóòúü	No El La En Ell Els	205768	2dedb626bdbcbf897842256ea9979387efe4fc637393d9d87a74c936ff7bb7f2
 gl	Galego	Galician	gl-ES	spanish	ñáéíóúüï	Non Os El Ela Que As	197317	cd362a90c495693aee8ce6beba09e2cdd5cac734228bdbb6d540d4beaea10074
 eu	Euskara	Basque	eu-ES	spanish	ñçü	Ez Nire Zer Ni Hau Zure	194928	91275eedd55af4d8fccf07ae9416bf96ee8b60d7a894bd88a90d738da2e42cc3
 et	Eesti	Estonian	et-EE	estonian	äõöüšž	Ma Kas Ta See Sa Mul	201550	0f9694622205e0359c59a001b6df38bce52fa77186d465595e72ba90a6e5e4d3

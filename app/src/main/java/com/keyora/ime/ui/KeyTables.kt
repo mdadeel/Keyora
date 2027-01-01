@@ -1,6 +1,8 @@
 package com.keyora.ime.ui
 
 import android.content.Context
+import com.keyora.ime.features.Language
+import com.keyora.ime.features.Letters
 import com.keyora.ime.theme.KeyoraPrefs
 
 /** What is on the keys: letters, symbols, what holding a key gives, and the names a screen reader says. */
@@ -49,6 +51,26 @@ internal object KeyTables {
         "ন" to "ঙ ঞ ং", "ত" to "ৎ", "্" to "্র ্য র্ ্ব ্ম ক্ষ জ্ঞ", "র" to "্র র্", "য়" to "্য",
         "স" to "শ ৡ ৣ", "া" to "অ আ ঌ ৠ", "ড" to "ড় ৄ ৢ", "ঢ" to "ঢ়", "হ" to "ঽ", "জ" to "জ্ঞ", "1" to "¹ ½ ⅓ ¼", "2" to "² ⅔", "3" to "³ ¾", "0" to "° ∅"
     )
+
+    /** What holding a key gives in one language only, before [HOLD_CHARS]. */
+    private val OWN_HOLD_CHARS = mapOf(
+        "es" to mapOf("." to "¿ ¡", "a" to "ª", "o" to "º"), "gl" to mapOf("." to "¿ ¡", "a" to "ª", "o" to "º"),
+        "ca" to mapOf("." to "¿ ¡", "a" to "ª", "o" to "º", "l" to "·"),
+        "pt-BR" to mapOf("a" to "ª", "o" to "º"), "pt-PT" to mapOf("a" to "ª", "o" to "º")
+    )
+    val ARABIC_MARKS = mapOf("?" to "؟", "," to "،", ";" to "؛")
+
+    /** The letters and marks under [key], the [language]'s own first; not those with a key in [rows]. [shifted] is what shift gives there, if that is another letter. */
+    fun held(key: String, language: Language?, rows: List<List<String>>, shifted: String? = null, arabic: Boolean = language?.arabic == true): List<String> {
+        val letters = language?.letters.orEmpty()
+        val own = letters.map { it.toString() }.filter { it != key && Letters.fold(it).startsWith(key) }
+        // Stray accents stay off English keys, but a language keeps its own letters (é, ñ, ą…)
+        val common = HOLD_CHARS[key].orEmpty().split(' ').filter { it.none { c -> Letters.isAccentedLatin(c) && c !in letters } }
+            .map { if (arabic && key == ".") ARABIC_MARKS[it] ?: it else it }
+        val marks = OWN_HOLD_CHARS[language?.code]?.get(key).orEmpty().split(' ')
+        // ü on German or ñ on Spanish has a key of its own
+        return (listOfNotNull(shifted) + own + marks + common).distinct().filter { it.isNotEmpty() && it != key && rows.none { row -> it in row } }
+    }
 
     val LAYOUT_NAMES = mapOf(
         KeyoraPrefs.FULL to "Full", KeyoraPrefs.SPLIT to "Split", KeyoraPrefs.LEFT to "Left", KeyoraPrefs.RIGHT to "Right", KeyoraPrefs.FLOAT to "Float"

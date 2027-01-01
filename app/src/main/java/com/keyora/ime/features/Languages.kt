@@ -101,7 +101,8 @@ object Letters {
 
     /** Accented Latin letters (ç, é, ñ, ł, ...) that held-key hints and menus leave out. */
     fun isAccentedLatin(c: Char): Boolean {
-        if (c.code <= 0x7F) return false
+        // £, ¿ and « are in the same blocks but aren't letters
+        if (c.code <= 0x7F || !c.isLetter()) return false
         return when (Character.UnicodeBlock.of(c.code)) {
             Character.UnicodeBlock.LATIN_1_SUPPLEMENT,
             Character.UnicodeBlock.LATIN_EXTENDED_A,
