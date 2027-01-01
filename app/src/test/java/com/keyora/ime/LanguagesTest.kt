@@ -3,9 +3,13 @@ package com.keyora.ime
 import com.keyora.ime.data.WordLists
 import com.keyora.ime.features.Dictionary
 import com.keyora.ime.features.GlideDecoder
+import com.keyora.ime.features.Hangul
+import com.keyora.ime.features.Language
 import com.keyora.ime.features.Languages
 import com.keyora.ime.theme.KeyoraPrefs
 import com.keyora.ime.features.Letters
+import com.keyora.ime.features.Telex
+import com.keyora.ime.features.TextRules
 import com.keyora.ime.features.UserModel
 import com.keyora.ime.features.WordSuggestions
 import com.keyora.ime.ui.railIndex
@@ -22,7 +26,13 @@ class LanguagesTest {
     private val assets = File("src/main/assets")
     private val lists = File("../languages")
     private val all = Languages.read(File(assets, "languages.txt").readLines().asSequence())
-    private fun list(code: String) = Dictionary(if (code == "en") File(assets, "words.txt").bufferedReader() else WordLists.read(File(lists, "$code.txt.gz")), language = code)
+    private fun rows(l: Language): List<List<List<String>>> =
+        if (l.layout == "qwerty") listOf("qwertyuiop", "asdfghjkl", "zxcvbnm").map { r -> listOf(r.map(Char::toString)) }
+        else File(assets, "layouts/${l.layout}.txt").readLines().filterNot { it.startsWith("#") || it.isBlank() }.map { line -> line.split('|').map { it.trim().split(' ') } }
+    private fun list(code: String) = Dictionary(
+        if (code == "en") File(assets, "words.txt").bufferedReader() else WordLists.read(File(lists, "$code.txt.gz")), language = code,
+        keys = all.firstOrNull { it.code == code && !it.latin }?.let { l -> rows(l).map { it[0] } }
+    )
     private fun fix(before: String, d: Dictionary, others: List<Dictionary> = emptyList(), model: UserModel? = null) = WordSuggestions.correction(before, d, model, others)
 
     private fun sha(bytes: ByteArray) = java.security.MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
@@ -30,7 +40,7 @@ class LanguagesTest {
     @After fun reset() { Letters.turkish = false }
 
     @Test fun `every language has its files, in the order they are searched`() {
-        assertEquals(31, all.size)
+        assertEquals(43, all.size)
         for (l in all) {
             assertTrue(l.code, l.starters.size > 3)
             val file = File(lists, "${l.code}.txt.gz").readBytes()
@@ -38,24 +48,26 @@ class LanguagesTest {
             assertEquals(l.code, l.sha256, sha(file))
             assertTrue(l.code, l.layout == "qwerty" || File(assets, "layouts/${l.layout}.txt").exists())
             val lines = WordLists.read(File(lists, "${l.code}.txt.gz")).readLines()
-            assertTrue("${l.code} ${lines.size}", lines.size > 30_000)
+            assertTrue("${l.code} ${lines.size}", lines.size > (SMALL[l.code] ?: 30_000))
             val words = lines.map { Letters.lower(it.substringBefore('\t'), l.code == "tr") }
             val plain = words.map(Letters::fold)
             val at = plain.zipWithNext().indexOfFirst { (a, b) -> a > b }
             assertTrue("${l.code}: ${words.getOrNull(at)} before ${words.getOrNull(at + 1)}", at < 0)
-            val allowed = ('a'..'z').toSet() + l.letters.toSet()
+            val allowed = if (l.code == "ko") ('가'..'힣').toSet() else l.letters.toSet() + if (l.latin) ('a'..'z').toSet() else setOf('\'')
             assertNull(l.code, words.firstOrNull { w -> w.any { it !in allowed } })
         }
     }
 
     @Test fun `every letter of a language can be typed`() {
         for (l in all) {
-            val rows = if (l.layout == "qwerty") listOf("qwertyuiop", "asdfghjkl", "zxcvbnm")
-            else File(assets, "layouts/${l.layout}.txt").readLines().filterNot { it.startsWith("#") }.map { it.replace(" ", "") }
-            val keys = rows.joinToString("").toSet()
-            for (c in 'a'..'z') assertTrue("${l.code} $c", c in keys)
+            val rows = rows(l)
+            for (row in rows) assertTrue(l.code, row.size == 1 || row[0].size == row[1].size)
+            val keys = rows.flatten().flatten().joinToString("").toSet()
+            if (l.latin) for (c in 'a'..'z') assertTrue("${l.code} $c", c in keys)
             // Without a key of its own, a letter waits under the plain one
             for (c in l.letters) assertTrue("${l.code} $c", c in keys || Letters.fold(c.toString())[0] in keys)
+            // Telex types what doesn't fit
+            if (l.code == "vi") continue
             // Holding a key shows at most seven choices, one of them may be a digit and one a shortcut
             for ((key, n) in l.letters.filter { it !in keys }.groupingBy { Letters.fold(it.toString())[0] }.eachCount()) assertTrue("${l.code} $key", n <= 5)
         }
@@ -207,7 +219,7 @@ class LanguagesTest {
 
     @Test fun `typing stays fast in every language`() {
         val model = UserModel(null)
-        for (code in listOf("de", "tr", "fi", "es")) {
+        for (code in listOf("de", "tr", "fi", "es", "ru", "ar", "ko", "hi")) {
             val d = list(code)
             val words = WordLists.read(File(lists, "$code.txt.gz")).readLines().filterIndexed { i, _ -> i % 400 == 0 }.map { it.substringBefore('\t') }.filter { it.length > 3 }
             fun round(): Long { val t = System.nanoTime(); for (w in words) WordSuggestions.suggest("no " + w.dropLast(2) + w.takeLast(1), d, model); return (System.nanoTime() - t) / 1000 / words.size }
@@ -217,5 +229,110 @@ class LanguagesTest {
             assertTrue("$code $us", us < 1500)
         }
         assertNotNull(all)
+    }
+
+    @Test fun `Telex writes Vietnamese`() {
+        fun telex(keys: String) = keys.fold("") { word, key -> Telex.type(word, key) }
+        for ((keys, word) in mapOf(
+            "tieengs" to "tiếng", "vieetj" to "việt", "vietej" to "việt", "Vieetj" to "Việt", "VIEETJ" to "VIỆT", "nguwowif" to "người", "nguoiwf" to "người",
+            "dduwowngf" to "đường", "ddi" to "đi", "hoaf" to "hòa", "hoafn" to "hoàn", "hoanf" to "hoàn", "toans" to "toán", "quas" to "quá", "quyeetr" to "quyết".replace('ế', 'ể'),
+            "gif" to "gì", "giaf" to "già", "giuwax" to "giữa", "muaw" to "mưa", "khuya" to "khuya", "thuyr" to "thủy", "nawm" to "năm", "hoawcj" to "hoặc", "ruwowuj" to "rượu",
+            "cuar" to "của", "xoong" to "xông", "xooong" to "xoong", "ass" to "as", "asz" to "a", "ww" to "w", "tuw" to "tư", "dddd" to "ddd", "khoong" to "không",
+            "facebook" to "facebook", "gooogle" to "google", "nghieeng" to "nghiêng", "uoongs" to "uống", "oong" to "ông", "yeeu" to "yêu", "chuyeenj" to "chuyện", "quowr" to "quở"
+        )) assertEquals(keys, word, telex(keys))
+        assertTrue(WordSuggestions.suggest("nuoc viet", list("vi")).words.any { it.equals("việt", ignoreCase = true) })
+        assertNull("only offered", fix("nuoc viet", list("vi")))
+    }
+
+    @Test fun `Korean keys build syllables and backspace takes them apart`() {
+        fun type(keys: String) = keys.fold("") { text, key -> text.dropLast(1) + Hangul.type(text.lastOrNull(), key) }
+        for ((keys, text) in mapOf("ㅎㅏㄴㄱㅡㄹ" to "한글", "ㄱㅏㄴㅏ" to "가나", "ㄱㅏㅂㅅ" to "값", "ㄱㅏㅂㅅㅣ" to "갑시", "ㅇㅗㅏ" to "와", "ㅇㅡㅣㅈㅏ" to "의자", "ㄲㅗㅊ" to "꽃", "ㅋㅋㅋ" to "ㅋㅋㅋ",
+            "ㅇㅏㄴㄴㅕㅇㅎㅏㅅㅔㅇㅛ" to "안녕하세요", "ㅇㅣㅆㅇㅓ" to "있어", "ㅇㅣㅆㅓ" to "이써", "ㅂㅓㄸㅏ" to "버따", "ㅜㅜ" to "ㅜㅜ", "ㄷㅏㄹㄱ" to "닭")) {
+            assertEquals(keys, text, type(keys))
+        }
+        assertEquals("갑", Hangul.back('값'))
+        assertEquals("오", Hangul.back('와'))
+        assertEquals("ㄱ", Hangul.back('가'))
+        assertEquals("", Hangul.back('ㄱ'))
+        // Every syllable comes back from its keys
+        for (c in '가'..'힣') assertEquals(c.toString(), type(Hangul.keys(c)!!))
+        // Half a syllable already finds the word
+        val ko = list("ko")
+        for (half in listOf("안ㄴ", "안녀", "안녕ㅎ", "안녕핫")) assertTrue(half, ko.complete(half, 6).any { it.startsWith("안녕") })
+        assertNull(fix("안녕하새요", ko))
+    }
+
+    @Test fun `Russian and Ukrainian correct like Latin languages`() {
+        val ru = list("ru")
+        assertEquals("привет", fix("ну прмвет", ru))
+        assertEquals("объект", fix("этот обьект", ru))
+        assertNull("ё is optional", fix("ну еще", ru))
+        assertEquals("Москва", fix("город москва", ru))
+        assertTrue("спасибо" in ru.complete("спа", 6))
+        assertEquals("СПАСИБО", ru.complete("СПАС", 6).first())
+        val uk = list("uk")
+        assertTrue(uk.isKnown("п'ять") && uk.isKnown("їжа") && uk.isKnown("мій"))
+        assertFalse("Russian isn't offered", "что" in uk.complete("чт", 6))
+        assertTrue("дякую" in uk.complete("дяк", 6))
+    }
+
+    @Test fun `Arabic letters only put back what was left out`() {
+        val ar = list("ar")
+        assertEquals("أنا", fix("نعم انا", ar))
+        assertEquals("also as the first word", "أنا", WordSuggestions.correction("انا", ar, null, gentle = true))
+        assertNull(fix("هذا كتاي", ar))
+        assertTrue("شكرا" in ar.complete("شكر", 6))
+        val fa = list("fa")
+        assertTrue(fa.complete("میخوا", 6).any { '\u200C' in it })
+        assertTrue(fa.isKnown("این"))
+        assertTrue(list("ur").complete("پاکس", 6).isNotEmpty())
+    }
+
+    @Test fun `Indian languages suggest and never correct`() {
+        for ((code, start, word) in listOf(Triple("hi", "नमस्", "नमस्ते"), Triple("mr", "महारा", "महाराष्ट्र"), Triple("ta", "நன்", "நன்றி"), Triple("te", "ధన్య", "ధన్యవాదాలు"))) {
+            val d = list(code)
+            assertTrue("$code ${d.complete(start, 6)}", d.complete(start, 6).any { it.startsWith(word.dropLast(1)) })
+            assertNull(fix("$start", d))
+            val s = WordSuggestions.suggest("$word ", d, UserModel(null), starters = all.first { it.code == code }.starters)
+            assertTrue(s.words.all { it[0] > 'z' })
+        }
+    }
+
+    @Test fun `vowel signs and half spaces are deleted one by one`() {
+        assertEquals(1, TextRules.backspaceLength("कि"))
+        assertEquals(1, TextRules.backspaceLength("நீ"))
+        assertEquals(1, TextRules.backspaceLength("می\u200C"))
+        assertEquals(1, TextRules.backspaceLength("قلمً"))
+        // Bangla still goes whole
+        assertEquals(2, TextRules.backspaceLength("কি"))
+        assertEquals("می\u200Cخواهم", TextRules.trailingWord("من می\u200Cخواهم"))
+    }
+
+    @Test fun `the phone's language is offered when there is one`() {
+        fun of(vararg tags: String) = Languages.ofPhone(tags.toList(), all).map { it.code }
+        assertEquals(listOf("es"), of("es-MX", "en-US"))
+        assertEquals(listOf("pt-BR", "pt-PT"), of("pt-BR", "pt-AO"))
+        assertEquals(listOf("no", "tl", "id", "ru"), of("nb-NO", "fil-PH", "id-ID", "ru-RU"))
+        assertEquals(emptyList<String>(), of("sr-RS", "zh-Hans-CN", "bn-BD"))
+        assertEquals(listOf("sr"), of("sr-Latn-RS"))
+    }
+
+    @Test fun `swiping works on Cyrillic and Arabic keys`() {
+        for ((code, words) in mapOf("ru" to listOf("привет", "спасибо", "ещё"), "uk" to listOf("дякую"), "ar" to listOf("شكرا", "أنا"), "fa" to listOf("سلام"))) {
+            val rows = rows(all.first { it.code == code }).map { it[0] }
+            val keys = rows.flatMapIndexed { y, row -> row.mapIndexed { x, c -> c[0] to GlideDecoder.Pt((if (y == 2) 1.2f else 0f) + (x + 0.5f) / row.size * (if (y == 2) 8.6f else 11f), y * 1.3f) } }.toMap()
+            val d = list(code)
+            for (word in words) {
+                val stops = word.map { keys[it] ?: keys.getValue(Letters.fold(it.toString())[0]) }
+                val path = stops.zipWithNext().flatMap { (a, b) -> (0..12).map { GlideDecoder.Pt(a.x + (b.x - a.x) * it / 12, a.y + (b.y - a.y) * it / 12) } }
+                val found = GlideDecoder.decode(path, keys, 1f, d::wordsStartingWith)
+                assertTrue("$word $found", word in found)
+            }
+        }
+    }
+
+    private companion object {
+        /** Lists made from few sentences. */
+        val SMALL = mapOf("hi" to 10_000, "mr" to 10_000, "ur" to 5_000, "vi" to 8_000, "ta" to 7_000, "te" to 5_000, "tl" to 10_000)
     }
 }

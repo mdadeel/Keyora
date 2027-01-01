@@ -3,6 +3,7 @@ package com.keyora.ime
 import com.keyora.ime.ai.ByokAiClient
 import com.keyora.ime.data.ClipboardVaultDb
 import com.keyora.ime.data.ClipImages
+import com.keyora.ime.data.ClipOffer
 import com.keyora.ime.features.Dictionary
 import com.keyora.ime.features.InlineCalc
 import com.keyora.ime.features.KeyFeedback
@@ -156,14 +157,14 @@ class FeaturesTest {
     }
 
     @Test fun suggestsWordsInTextAndNameBoxesOnly() {
-        assertTrue(KeyoraImeService.takesWords(0x1))
-        assertTrue("Google Contacts name", KeyoraImeService.takesWords(0x202060))
-        assertFalse("password", KeyoraImeService.takesWords(0x81))
-        assertFalse("password without the text class", KeyoraImeService.takesWords(0x80))
-        assertFalse("email", KeyoraImeService.takesWords(0x21))
-        assertFalse("number", KeyoraImeService.takesWords(0x2))
-        assertFalse("number that shares the name bits", KeyoraImeService.takesWords(0x62))
-        assertFalse("terminal", KeyoraImeService.takesWords(0))
+        assertTrue(FieldKind.takesWords(0x1))
+        assertTrue("Google Contacts name", FieldKind.takesWords(0x202060))
+        assertFalse("password", FieldKind.takesWords(0x81))
+        assertFalse("password without the text class", FieldKind.takesWords(0x80))
+        assertFalse("email", FieldKind.takesWords(0x21))
+        assertFalse("number", FieldKind.takesWords(0x2))
+        assertFalse("number that shares the name bits", FieldKind.takesWords(0x62))
+        assertFalse("terminal", FieldKind.takesWords(0))
     }
 
     @Test fun editPadFindsWords() {

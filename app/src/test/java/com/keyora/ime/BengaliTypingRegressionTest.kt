@@ -434,30 +434,28 @@ class BengaliTypingRegressionTest {
         )) assertFalse("$latin$next", Avro.startsRawToken(latin, next))
 
         // Email and web address input types are never smart/Avro fields; they type Latin from the keyboard.
-        assertFalse(KeyoraImeService.takesWords(android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS))
-        assertFalse(KeyoraImeService.takesWords(android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS))
-        assertFalse(KeyoraImeService.takesWords(android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_URI))
-        assertTrue(KeyoraImeService.takesWords(android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_NORMAL))
+        assertFalse(FieldKind.takesWords(android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS))
+        assertFalse(FieldKind.takesWords(android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS))
+        assertFalse(FieldKind.takesWords(android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_URI))
+        assertTrue(FieldKind.takesWords(android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_NORMAL))
 
         // The service keeps a raw Latin token through URL/email symbols and only ends it on whitespace.
         val service = File("src/main/java/com/keyora/ime/KeyoraImeService.kt").readText()
-        assertTrue(service.contains("Avro.startsRawToken(avroBuf, text[0])"))
-        assertTrue(service.contains("abandonAvroToLatin(raw)"))
         assertTrue(service.contains("raw -> ic.commitText(text, 1)"))
-        assertTrue(service.contains("if (rawToken != null) return view.setStrip(Strip.Tools)"))
+        assertTrue(service.contains("if (avro.rawToken != null) return view.setStrip(Strip.Tools)"))
     }
 
     @Test fun mobileBacktickEscapeIsReachableAndDocumentedOffline() {
-        // The backtick lives on the second symbol page and in the hold-'-popup, and the Writing help card opens
-        // the offline guide from the existing settings help section.
-        val keyboard = File("src/main/java/com/keyora/ime/ui/KeyoraKeyboardView.kt").readText()
+        // The backtick lives on the second symbol page and in the hold-'-popup, and the Languages page opens
+        // the offline guide.
+        val keyboard = File("src/main/java/com/keyora/ime/ui/KeyTables.kt").readText()
         val symbols = Regex("val SYMBOLS_2 = listOf\\(([^\\n]+)").find(keyboard)?.groupValues?.get(1).orEmpty()
         assertTrue("SYMBOLS_2 must include backtick", symbols.contains("`"))
         val hold = Regex("\"'\" to \"([^\\n]+)").find(keyboard)?.groupValues?.get(1).orEmpty()
         assertTrue("hold-' popup must include backtick", hold.contains("`"))
-        val settings = File("src/main/java/com/keyora/ime/settings/KeyoraSettingsActivity.kt").readText()
+        val settings = listOf("LanguagesPage", "TypingPages").joinToString("\n") { File("src/main/java/com/keyora/ime/settings/$it.kt").readText() }
         assertTrue(settings.contains("addView(actionRow(\"Avro typing guide\""))
-        assertTrue(settings.contains("private fun showAvroGuide()"))
+        assertTrue(settings.contains("fun KeyoraSettingsActivity.showAvroGuide()"))
         assertTrue(settings.contains("ek`i"))
         assertTrue(settings.contains("More symbols"))
     }

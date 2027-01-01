@@ -48,9 +48,19 @@ class VoiceModelsTest {
         assertEquals(languages.size, languages.toSet().size)
     }
 
-    @Test fun theUsersLanguagesAreDownloadedFirstThenTheEverydayOnes() {
-        val names = VoiceModels.wanted(listOf("ar", "en")).map { it.name }
-        assertEquals(listOf("silero_vad.onnx", "tinylid.bin", "ar.tzf", "en-es-it-pt.tzf", "bn.tzf", "hi-mr-ur.tzf"), names)
+    @Test fun oneModelIsEnoughToStart() {
+        assertEquals("bn.tzf", VoiceModels.first(listOf("en", "bn")).name)
+        assertEquals("fr-de.tzf", VoiceModels.first(listOf("fr", "en")).name)
+        assertEquals("en-es-it-pt.tzf", VoiceModels.first(listOf("ca")).name)
+    }
+
+    @Test fun theBanglaModelAloneAlsoTakesEnglish() {
+        fun choose(heard: String) = VoiceLanguage.choose(VoiceLanguage.read(heard).second, "bn", setOf("bn", "en")) { it == "bn" }
+        assertEquals("bn", choose("1.6 en 0.86 af 0.02"))
+        assertEquals("bn", choose("1.6 bn 0.63 ne 0.11 hi 0.05"))
+        // Offered to the user
+        assertEquals("hi", choose("2.4 hi 0.57 pa 0.13 gu 0.07"))
+        assertEquals("bn", choose("2.4 as 0.6 bn 0.3"))
     }
 
     private val here = setOf("bn", "en", "es", "it", "pt", "hi", "mr", "ur")
@@ -64,14 +74,22 @@ class VoiceModelsTest {
         assertEquals("en", choose("1.2 en 0.43 sq 0.07 hi 0.06 gu 0.04", "bn"))
         assertEquals("pt", choose("1.6 pt 0.94 pa 0.01 uk 0.01", "bn"))
         assertEquals("hi", choose("2.4 hi 0.57 pa 0.13 gu 0.07 hy 0.05", "bn"))
+        // The first second of the same sentence: Hindi's neighbours count for it
+        assertEquals("hi", choose("1.2 kn 0.25 hi 0.22 gu 0.19 pa 0.18", "bn"))
         // Not here yet, but unmistakable
         assertEquals("ar", choose("1.6 ar 0.87 am 0.01 or 0.01 en 0.01", "bn"))
+    }
+
+    @Test fun spokenUrduIsWrittenAsHindi() = assertEquals("hi", choose("2.0 ur 0.5 hi 0.3 pa 0.1", "bn"))
+
+    @Test fun aSentenceIsCutWhereItIsQuiet() {
+        val sound = FloatArray(16000 * 4) { if (it in 30000..34000) 0f else 0.2f }
+        assertTrue(VoiceLanguage.quiet(sound, 16000, 48000).first() in 30000..34000)
     }
 
     @Test fun aGuessChangesNothing() {
         assertEquals("bn", choose("1.5 hy 0.12 da 0.11 bn 0.11 cs 0.09", "bn"))
         assertEquals("hi", choose("4.0 or 0.63 hi 0.13 si 0.07 gu 0.05", "hi"))
-        assertEquals("bn", choose("1.2 kn 0.25 hi 0.22 gu 0.19 pa 0.18", "bn"))
         assertEquals("bn", choose("1.2 other 0.9 en 0.05", "bn"))
     }
 

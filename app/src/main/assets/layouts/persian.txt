@@ -1,0 +1,4 @@
+# ISIRI 9147 on a phone: plain keys | keys with shift. The last key is the half space (U+200C) of می‌خواهم.
+ض ص ث ق ف غ ع ه خ ح ج چ | َ ً ُ ٌ ِ ٍ ّ ة ْ ـ ج چ
+ش س ی ب ل ا ت ن م ک گ | ش ء ئ ب أ آ ت ن م ک گ
+ظ ط ژ ز ر ذ د پ و ‌ | ظ ط ژ ز ر ذ د پ ؤ ‌

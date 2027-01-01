@@ -74,6 +74,7 @@ internal object BackupPrefs {
         "last_seen_version_code" to Type.INT,
         "latin_layout" to Type.STRING,
         "learn_words" to Type.BOOLEAN,
+        "languages_offered" to Type.STRING_SET,
         "learned_words" to Type.STRING_SET,
         "onboarding_done" to Type.BOOLEAN,
         "one_hand" to Type.INT,

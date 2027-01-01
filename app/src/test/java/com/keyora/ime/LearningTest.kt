@@ -168,4 +168,16 @@ class LearningTest {
         assertEquals(offered.distinctBy { it.lowercase() }, offered)
         assertEquals("hi", offered.first())
     }
+
+    @Test fun voiceListensForNamesAndTaughtWords() {
+        val m = UserModel(null)
+        m.loadPack(sequenceOf("kemon\t30"))
+        repeat(3) { m.record("with", "Farhana") }
+        repeat(2) { m.record("the", "Vercel") }
+        m.record("with", "Tanvri") // typed once: may be a typo
+        repeat(9) { m.record("the", "market") } // an ordinary word nobody taught
+        val taught = setOf("keyora", "kemon", "vercel")
+        assertEquals(listOf("Farhana", "Vercel", "keyora"), m.toListenFor(taught, 32))
+        assertEquals(listOf("Farhana"), m.toListenFor(taught, 1))
+    }
 }

@@ -36,12 +36,12 @@ class VoiceInput(private val context: Context, private val events: Events) {
 
     /**
      * Starts listening. With Keyora's [own] models, if they are here and there is memory for them, in any language, those
-     * in [typed] first; otherwise for [tag], e.g. "bn-BD". False when the phone has no speech service.
+     * in [typed] first, or in [only] one, listening for [names]; otherwise for [tag], e.g. "bn-BD". False when the phone has no speech service.
      */
-    fun start(tag: String, own: Boolean, typed: List<String>): Boolean {
+    fun start(tag: String, own: Boolean, typed: List<String>, only: String?, names: List<String>): Boolean {
         cancel()
-        if (own && VoiceModels.supported(context) && VoiceModels.ready(context) && VoiceModels.fits(context)) {
-            session = VoiceEngine.start(context, typed, events) { session = null }
+        if (own && VoiceModels.supported(context) && VoiceModels.ready(context) && (only == null || VoiceModels.has(context, only)) && VoiceModels.fits(context)) {
+            session = VoiceEngine.start(context, typed, only, names, events) { session = null }
             return true
         }
         val service = service()

@@ -1,6 +1,6 @@
 <p align="center"><img src="fastlane/metadata/android/en-US/images/icon.png" width="96" alt="Keyora icon"></p>
 
-<h1 align="center">Keyora: a private Android keyboard for 30+ languages</h1>
+<h1 align="center">Keyora: a private Android keyboard for 40+ languages</h1>
 
 <p align="center"><b>Swipe typing, autocorrect, a visual clipboard and 41 themes. Works offline. No ads, no tracking, no account.</b></p>
 
@@ -27,7 +27,7 @@
     <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/5.png" width="32%" alt="The clipboard panel in the Clover Jelly theme, with saved text, a link and a photo">
 </p>
 
-**Keyora is a free, open-source Android keyboard (GPL-3.0) that types in more than 30 languages, offline.** Add the languages you use, and switch by holding the space bar and sliding to one. It learns your words on your phone, and the whole app is about 2 MB.
+**Keyora is a free, open-source Android keyboard (GPL-3.0) that types in more than 40 languages, offline.** Add the languages you use, and switch by holding the space bar and sliding to one. It learns your words on your phone, and the whole app is about 2 MB.
 
 ## Download
 
@@ -43,11 +43,11 @@ Already installed? Go to **Settings → About → Check for updates** to downloa
 
 | | What you get |
 |---|---|
-| **30+ languages** | Spanish, French, German, Portuguese, Turkish, Indonesian, Polish, বাংলা and more, each with its own suggestions and autocorrect. [See them all](#languages). |
-| **Only what you use** | Add or remove a language any time. Its word list is about 0.2 MB, downloaded once, then offline. |
+| **40+ languages** | Spanish, Russian, Hindi, Arabic, French, German, Portuguese, Korean, Vietnamese, বাংলা and more, each with its own suggestions. [See them all](#languages). |
+| **Only what you use** | Add or remove a language any time. Its word list is 0.2 MB or less, downloaded once, then offline. |
 | **Switch on the space bar** | Hold it and your languages appear above it. Slide to one and let go. |
 | **Understands mixed typing** | Pick two languages and words from one aren't "corrected" into the other. |
-| **Swipe typing** | Slide across letters in any Latin-script language, and for your own words. One delete takes back the whole word. |
+| **Swipe typing** | Slide across letters in any language with Latin or Cyrillic letters, in Arabic and Persian, and for your own words. One delete takes back the whole word. |
 | **Learns you, privately** | Your words, names and what you type next stay in one small file on your phone. See, add and delete them in Settings → Your words. |
 | **Visual clipboard** | Text, links and photos you copy, with pins, search and filters. One-time codes aren't saved. |
 | **41 themes + your own** | Clover Jelly, Comic Doodle, Plush Pink, Bubblegum, Liquid Glass, Shapla, Padma, Jamdani, Rickshaw, Sundarban… or build one, or put your own photo behind the keys. |
@@ -67,14 +67,18 @@ Already installed? Go to **Settings → About → Check for updates** to downloa
 |---|---|
 | **Western Europe** | English · Español · Français · Deutsch · Italiano · Português (Brasil) · Português (Portugal) · Nederlands · Català · Galego · Euskara |
 | **Nordic and Baltic** | Svenska · Dansk · Norsk · Suomi · Íslenska · Eesti · Latviešu · Lietuvių |
-| **Central and Eastern Europe** | Polski · Čeština · Slovenčina · Slovenščina · Magyar · Română · Hrvatski · Bosanski · Srpski (Latin letters) · Shqip |
-| **Asia and Türkiye** | Türkçe · Bahasa Indonesia · Bahasa Melayu · বাংলা · Banglish |
+| **Central and Eastern Europe** | Polski · Čeština · Slovenčina · Slovenščina · Magyar · Română · Hrvatski · Bosanski · Srpski (Latin letters) · Shqip · Русский · Українська |
+| **Middle East** | العربية · فارسی · Türkçe |
+| **South Asia** | বাংলা · Banglish · हिन्दी · मराठी · اردو · தமிழ் · తెలుగు |
+| **East and Southeast Asia** | 한국어 · Tiếng Việt · Filipino · Bahasa Indonesia · Bahasa Melayu |
 
 - English, Banglish (type `ami`, get আমি) and বাংলা (Bangla letters on the keys) are built in. Add the others in **Settings → Languages**, up to seven at a time, built-in ones included.
-- Each language has suggestions, autocorrect that puts back missing accents (`manana` becomes `mañana`), and swipe typing. Banglish and বাংলা have suggestions.
+- Languages in Latin letters, Russian and Ukrainian have suggestions, swipe typing and autocorrect that puts back missing accents (`manana` becomes `mañana`). Arabic, Persian and Urdu only get a missing hamza, madda or half space put back; Vietnamese only offers the accented word.
+- Banglish, বাংলা, Hindi, Marathi, Tamil, Telugu and Korean have suggestions and no autocorrect. Urdu has no swipe typing.
+- Vietnamese is typed with Telex: `tieengs` is tiếng. Hindi, Marathi and Telugu use InScript, Urdu the phonetic layout, Korean Dubeolsik.
 - Spanish, German, Turkish, the Nordic languages and Estonian have keys for their own letters. Hold a key for numbers and symbols; Z, X, C, V and A also offer undo, cut, copy, paste and select all.
-- The 31 added languages are in **beta**. If a word reads wrong in yours, [tell us](https://github.com/mdadeel/Keyora/issues).
-- Languages in other scripts, such as Hindi, Arabic and Russian, aren't supported yet.
+- The 43 added languages are in **beta**. If a word reads wrong in yours, [tell us](https://github.com/mdadeel/Keyora/issues).
+- Chinese and Japanese aren't supported yet.
 
 ## Themes
 
@@ -98,13 +102,13 @@ Already installed? Go to **Settings → About → Check for updates** to downloa
 - Swipe (glide) typing with alternatives on the strip.
 - Text shortcuts: `addr` expands to your address.
 - Emoji suggestions while you type.
-- Voice typing in the language you are using, through your phone's speech service. **Test:** Keyora's own voice typing, which runs on the phone, hears which language you speak and writes the punctuation. It is off until you turn it on in Settings → Typing.
+- Voice typing in the language you are using, through your phone's speech service. **Test:** Keyora's own voice typing, which runs on the phone, hears which language you speak and writes the punctuation. It is off until you turn it on in Settings → Voice typing.
 - Hold the space bar, then slide to a language and let go to switch. Slide without holding to move the cursor. Drag backspace left to select letter by letter, then lift to delete.
 - Hold keys for numbers and symbols, and a big number pad in number and phone fields.
 - Layouts: QWERTY, QWERTZ, AZERTY, Bangla Probhat and Unijoy, and Spanish, German, Turkish, Nordic and Estonian letters. Each layout is a small text file in [`app/src/main/assets/layouts`](app/src/main/assets/layouts).
 
 **Bangla and Banglish**
-- **Banglish** has English letters on the keys and writes Bangla, the Avro way, with full context rules, backtick escaping (`` ` ``), URL/email passthrough, and an offline **Avro typing guide** in Settings → Typing. It knows real words: `korchi` gives করছি. Alternate spellings stay on offer, and Keyora remembers the one you pick.
+- **Banglish** has English letters on the keys and writes Bangla, the Avro way, with full context rules, backtick escaping (`` ` ``), URL/email passthrough, and an offline **Avro typing guide** in Settings → Languages. It knows real words: `korchi` gives করছি. Alternate spellings stay on offer, and Keyora remembers the one you pick.
 - **বাংলা** is Bangla all the way: Probhat or Unijoy letters (pick either in Settings → Languages → Letter layout → বাংলা), `১–০`, `৳` and `।` on the keys, plus juktoborno suggestions in the strip after `্` (hasanta).
 - 20,000 বাংলা words to complete what you type, and next words in English, Banglish and বাংলা.
 - Want Bangla in English letters, like `ami kal ashbo`? Type it on the English keyboard. Keyora knows thousands of those words, leaves them alone, and still fixes English typos: `ajke meetign` becomes `ajke meeting`.
@@ -141,7 +145,7 @@ Already installed? Go to **Settings → About → Check for updates** to downloa
 - It doesn't learn in password, email or web-address fields, in incognito mode, or when an app asks keyboards not to learn.
 - **Quiet AI** is optional and off until you add your own API key. It works on the text you selected, or the last 300 characters you typed if nothing is selected. It shows you that text first and sends it only when you pick a style, straight to the provider you chose.
 - **Pasting new screenshots** is optional and off. Turning it on asks for access to photos; Keyora then looks only at new screenshots, copies them and keeps a copy in its clipboard on the phone.
-- **Voice typing** is optional. Keyora asks for the microphone the first time you tap Voice, listens only until you finish speaking, and keeps no recording. Your phone's speech service, usually Google's, turns the sound into text and may send it over the internet. The new voice typing test is off by default. With it on, Keyora downloads its voice models once from Hugging Face (about 106 MB, on Wi-Fi; another language only when you tap to add it) and your voice stays on the phone; until they are there, or when memory is very short, the phone's speech service is used.
+- **Voice typing** is optional. Keyora asks for the microphone the first time you tap Voice, listens only until you finish speaking, and keeps no recording. Your phone's speech service, usually Google's, turns the sound into text and may send it over the internet. The new voice typing test is off by default. With it on, Keyora downloads its voice models once from Hugging Face (about 42 MB for the first language, on Wi-Fi; another language only when you add it) and your voice stays on the phone; until they are there, or when memory is very short, the phone's speech service is used.
 - **Adding a language** downloads its word list from this GitHub repository once. GitHub sees your IP address and which list you asked for, never what you type.
 - **Update checks** are off until you tap Check for updates or turn on update alerts. Both ask GitHub's public release feed for the latest version; downloading an update fetches the APK from GitHub's release assets. GitHub sees your IP address. Update alerts ask for notification permission and check about once a day.
 
@@ -154,7 +158,7 @@ Yes. There are no ads, subscriptions or in-app purchases.
 No. Suggestions, learning, swipe typing, autocorrect and emoji suggestions all run on the phone. Network features are optional: Quiet AI uses your own key, voice typing uses your phone's speech service (the opt-in voice test downloads its models from Hugging Face once instead), adding a language downloads its word list from GitHub once, and update checks or downloads contact GitHub only when you ask for them or turn on update alerts.
 
 **Which languages does Keyora support?**
-More than 30, listed under [Languages](#languages): most languages written in Latin letters, plus বাংলা. Hindi, Arabic, Russian and other scripts aren't supported yet.
+More than 40, listed under [Languages](#languages): most languages written in Latin letters, and বাংলা, Russian, Ukrainian, Hindi, Marathi, Arabic, Urdu, Persian, Korean, Tamil and Telugu. Chinese and Japanese aren't supported yet.
 
 **How do I add a language?**
 Go to Settings → Languages and tap Add. Keyora downloads its word list once, then works offline. Hold the space bar and slide to it to switch.
@@ -166,7 +170,7 @@ Hold the space bar and slide (or tap the globe button on the toolbar) to switch 
 Yes, on the English keyboard. Most keyboards "fix" `kemon acho` into English words. Keyora recognises such sentences and leaves them alone, and it learns the spellings you use.
 
 **Does Keyora have swipe typing?**
-Yes. It's on by default and works in every language typed with Latin letters, and for your own words. Turn it off in Settings → Typing → Swipe typing.
+Yes. It's on by default and works in every language with Latin or Cyrillic letters, in Arabic and Persian, and for your own words. Turn it off in Settings → Typing → Swipe typing.
 
 **Can I use my own picture as the keyboard background?**
 Yes. Go to Settings → Theme → Your photo.
@@ -184,7 +188,7 @@ Keyora is distributed as an APK from GitHub Releases. It isn't tied to a store a
 Android 8.0 (API 26) and newer.
 
 **How do I move my words and settings to a new phone?**
-Go to Settings → Typing → Backup → Save a backup, then use Restore from a backup on the new phone.
+Go to Settings → Backup → Save a backup, then use Restore from a backup on the new phone.
 
 ## Contributing
 
@@ -198,21 +202,27 @@ You need JDK 17+ and Android SDK Platform 37 (Android Studio includes both).
 ./gradlew :app:testDebugUnitTest   # unit tests: suggestions, learning, Avro, swipe, speed
 ./gradlew :app:lintDebug           # Android checks
 ./gradlew :app:assembleDebug       # APK in app/build/outputs/apk/debug
+
+# Every button, layout and game mode with real touches; emulator only, it resets Keyora's settings
+./gradlew :app:assembleDebug :app:assembleDebugAndroidTest && tools/test_on_device.sh emulator-5554
 ```
 
 ## Project map (`app/src/main/java/com/keyora/ime`)
 
 | Path | What it does |
 |---|---|
-| `KeyoraImeService.kt` | Typing, autocorrect, Avro, swipe commits, pasting, what the strip shows |
-| `ui/KeyoraKeyboardView.kt` | Keys and strip drawn on one Canvas, touch handling, motion |
+| `KeyoraImeService.kt` | Ties it together: typing, autocorrect, swipe commits, what the strip shows |
+| `ImeHost.kt` | What the parts below ask of the service |
+| `features/AvroComposer.kt`, `features/TextEdits.kt`, `data/CopyPaste.kt`, `voice/VoiceTyping.kt` | Composing Banglish, moving and deleting, copying and pasting, voice typing |
+| `ui/KeyoraKeyboardView.kt` | Touches, gestures and the screen reader |
+| `ui/KeyboardState.kt`, `KeyLayout.kt`, `KeyPainter.kt`, `KeyPopups.kt`, `KeyTables.kt` | What the keyboard shows, where each key is, drawing, popups, the letters on the keys |
 | `ui/KeyDecor.kt` | Theme stickers, backdrops, patterns |
 | `ui/KeyoraDrawerOverlay.kt`, `VaultPanel.kt`, `EmojiGrid.kt` | Panels |
 | `features/` | Dictionary, suggestions, the learning model, Avro, the swipe decoder, emoji data |
 | `data/` | Clipboard database, saved photos, backup |
 | `updates/` | GitHub release update check, APK download, optional daily alerts and notification |
-| `theme/KeyoraTheme.kt` | Themes, font, preferences |
-| `settings/KeyoraSettingsActivity.kt` | Settings and first-time setup |
+| `theme/KeyoraTheme.kt`, `theme/KeyoraPrefs.kt` | Themes and font, every saved setting |
+| `settings/` | Settings, a file per page, and first-time setup |
 | `tools/build_assets.py` | Rebuilds the English word and emoji lists in `assets/` |
 | `tools/build_langs.py` | Rebuilds the word lists of the other languages in [`languages`](languages) |
 | `tools/build_words.py` | Rebuilds the Bangla, Banglish and next-word lists in `assets/` |
@@ -235,4 +245,4 @@ Keyora is free software under the [GNU General Public License v3.0](LICENSE). Yo
 
 ---
 
-*Keyora: an offline, open-source Android keyboard for 30+ languages, with swipe typing, autocorrect, a clipboard manager, emoji suggestions and custom themes.*
+*Keyora: an offline, open-source Android keyboard for 40+ languages, with swipe typing, autocorrect, a clipboard manager, emoji suggestions and custom themes.*

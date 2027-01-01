@@ -1,5 +1,5 @@
-# Languages in Latin letters besides English, which is built in. Tab-separated:
-# code, own name, English name, voice typing tag, letter layout, its own letters in the order holding a key offers them,
+# Languages besides English, Banglish and Bangla, which are built in. Tab-separated:
+# code, own name, English name, voice typing tag, letter layout, its own letters in the order holding a key offers them (other scripts: the whole alphabet),
 # then filled in by tools/build_langs.py: words that begin sentences, and the size and SHA-256 of languages/<code>.txt.gz
 es	Español	Spanish	es-ES	spanish	ñáéíóúü	No El La Él Me Ella	210690	6ad601b80d3731d1bdc7d306452bdc6c7a2b2fd97ba023f120ab214094dc10e5
 fr	Français	French	fr-FR	azerty	éèêëàâçîïôœùûüÿæ	Je Il Elle Le Tu Nous	209601	7b1dfe91717d012a306f56737e835340220521b9985b348a786deca70ea3e27f
@@ -32,3 +32,15 @@ lv	Latviešu	Latvian	lv-LV	qwerty	āčēģīķļņšūž	Es Vai Man Viņš Tas T
 lt	Lietuvių	Lithuanian	lt-LT	qwerty	ąčęėįšųūž	Aš Ar Jis Ji Tu Mes	206510	5f314b2bd2c8d61bb99f2b27713f66e597f3d7188101e93d30f1508b7583a485
 is	Íslenska	Icelandic	is-IS	icelandic	áéíóúýðþæö	Ég Það Hann Hún Þú Við	151209	e4d6a34450936742b7fcc9a85054156447e65ace925d109c36efba9dce694f23
 sq	Shqip	Albanian	sq-AL	qwerty	ëç	Nuk Unë Ajo Ai Do Më	185696	ecbe38993d7c10fc4b4129ad4b087d086406c9508865c5081ac6c8719c44f2ca
+ru	Русский	Russian	ru-RU	russian	абвгдеёжзийклмнопрстуфхцчшщъыьэюя	Он Ты Вы Это Она Мы	229464	2bd02ddf72cf2e3c238ef3fefa9a28986ce1b4f12c64a8fe8c06be2929ac5538
+uk	Українська	Ukrainian	uk-UA	ukrainian	абвгґдеєжзиіїйклмнопрстуфхцчшщьюя	Ти Це Він Ви Ми Мені	213333	60f52f8c9ba1b8e39f04e3893ebb3fc82ee11b25c810b49423afa03975dca8ba
+hi	हिन्दी	Hindi	hi-IN	hindi	अआइईउऊऋएऐओऔऑकखगघङचछजझञटठडढणतथदधनपफबभमयरलवशषसहािीुूृेैोौॉंःँ़्	मैं वह मुझे तुम क्या यह	60539	b3386eb9261fb43c9b6ab04651fc0608a8964e4eff37123ffd028f6fe851914f
+mr	मराठी	Marathi	mr-IN	marathi	अआइईउऊऋएऐओऔऑॲकखगघङचछजझञटठडढणतथदधनपफबभमयरऱलळवशषसहािीुूृेैोौॉॅंःँ्	मी मला तू ते तो तुम्ही	62852	5bd1fd9f61e48bf4100dfeaaea960166daf60c8c85cff478ecc46b5a1d7308fd
+ar	العربية	Arabic	ar-SA	arabic	ءآأؤإئابةتثجحخدذرزسشصضطظعغفقكلمنهوىي	هل كان لا لم أنا لقد	185136	5782a663c386d0644451e3a51df48eff0520652176816e9fd57eb1bce71c1801
+ur	اردو	Urdu	ur-PK	urdu	ءآأؤئابپتٹثجچحخدڈذرڑزژسشصضطظعغفقکگلمنںوہھۃیے	میں وہ مجھے اس کیا آپ	24250	90c0125ecea800c2d0e2ca24ced1c3cd3a6c8a43224073cf1a2e5385e4271520
+fa	فارسی	Persian	fa-IR	persian	ءآأؤئابپتثجچحخدذرزژسشصضطظعغفقکگلمنوهی‌	من او این آیا آن در	159273	5a00b8779b9612aef70585717e62715246f4543c311dd88a4949d5fa395ce03e
+vi	Tiếng Việt	Vietnamese	vi-VN	qwerty	ăâđêôơưáàảãạấầẩẫậắằẳẵặéèẻẽẹếềểễệíìỉĩịóòỏõọốồổỗộớờởỡợúùủũụứừửữựýỳỷỹỵ	Tôi Bạn Anh Chúng Cô Có	38792	3b9a34b5203e42fbd0547ee98325c5f425c4f15035199ff7347a11e5891e9c0a
+ko	한국어	Korean	ko-KR	korean	ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎㅏㅐㅑㅒㅓㅔㅕㅖㅗㅛㅜㅠㅡㅣ	나는 그는 그녀는 우리는 내가 우리	215919	505030b0d1acb6edcab18aae4404659050c2b83b43873e7f6a46dd8734db619c
+ta	தமிழ்	Tamil	ta-IN	tamil	அஆஇஈஉஊஎஏஐஒஓஔஃகஙசஞடணதநபமயரலவழளறனஜஷஸஹஶாிீுூெேைொோௌ்	நான் அவள் அவன் நீ எனக்கு டோம்	38346	9cef9211bef700722108af047b72efebb66f402b8e5c39a90bc3a8c56af8360f
+te	తెలుగు	Telugu	te-IN	telugu	అఆఇఈఉఊఋఎఏఐఒఓఔకఖగఘఙచఛజఝఞటఠడఢణతథదధనపఫబభమయరఱలళవశషసహాిీుూృెేైొోౌ్ంఃఁ	నువ్వు నేను ఇది నాకు అది మేరీ	31081	82ee936ca8bdc21882678eb229804589f0643dbc7aa0c1e0231998f9158e6e2a
+tl	Filipino	Filipino	fil-PH	qwerty	ñ	Hindi May Ang Gusto Wala Sa	48736	dfa14f65f78aff909a784ce4fc2bf3ee98a530c92d17ebfb72c8dcb5f5ce4ad6

@@ -6,14 +6,16 @@ import kotlin.math.abs
 /**
  * Offline word list: completion and spelling correction. Built from lines of "word<TAB>frequency", sorted by lowercase
  * word; in the languages of languages.txt, by that word without its accents, so "manana" finds "mañana".
+ * [keys] are the letter rows of a layout that isn't in Latin letters, to know which keys are neighbours.
  */
-class Dictionary(reader: BufferedReader, learned: Collection<String> = emptyList(), val language: String = "en") {
+class Dictionary(reader: BufferedReader, learned: Collection<String> = emptyList(), val language: String = "en", keys: List<List<String>>? = null) {
+    private val neighbours = keys?.let(::neighboursOn) ?: NEIGHBOURS
     private val words: Array<String>
     private val lower: Array<String>
     /** [lower] without accents, which is what gets searched. English and বাংলা share the array. */
     private val plain: Array<String>
     private val freq: IntArray
-    /** Which of a–z each word has, one bit per letter: rules out most words before measuring how far they are. */
+    /** Which letters each word has, one bit each: rules out most words before measuring how far they are. */
     private val letters: IntArray
     /** Not [Letters.turkish]: this list may be read while another language is in use. */
     private fun low(s: String) = Letters.lower(s, language == "tr")
@@ -61,7 +63,7 @@ class Dictionary(reader: BufferedReader, learned: Collection<String> = emptyList
     /** Words starting with [first] (lowercase), for glide typing; rare words are left out. Cached per letter. */
     fun wordsStartingWith(first: Char): List<Pair<String, Int>> = byFirst.getOrPut(first) {
         // "ñ" may have a key of its own; without one its words start on "n"
-        rangeOf(fold(first.toString())).filter { freq[it] >= MIN_GLIDE_FREQ && (first.code < 0x80 || lower[it][0] == first) }.map { words[it] to freq[it] }
+        rangeOf(fold(first.toString())).filter { freq[it] >= MIN_GLIDE_FREQ && (fold(first.toString()) == first.toString() || lower[it][0] == first) }.map { words[it] to freq[it] }
     }
 
     /** Corpus frequency of [word] (0 when unknown); about 200 for "the", under 100 for rare words. */
@@ -81,7 +83,7 @@ class Dictionary(reader: BufferedReader, learned: Collection<String> = emptyList
         joined(prefix).let { if (it > 0) return if (it == prefix.length) emptyList() else complete(prefix.drop(it), max).map { w -> prefix.take(it) + w } }
         val p = low(prefix)
         val plainPrefix = fold(p)
-        val accented = plainPrefix != p
+        val accented = plainPrefix != p && language != "ko"
         val best = ArrayList<Int>()
         for (i in rangeOf(plainPrefix)) {
             if (freq[i] < MIN_SUGGEST_FREQ || lower[i] == p || (accented && !lower[i].startsWith(p))) continue
@@ -105,6 +107,7 @@ class Dictionary(reader: BufferedReader, learned: Collection<String> = emptyList
 
     /** The word the user most likely meant, or null when [typed] should be left alone. [expected]: lowercase words that often come here. */
     fun correct(typed: String, expected: Set<String> = emptySet()): String? {
+        if (language in SUGGEST_ONLY) return null
         val t = low(typed)
         if (t in learned) return null
         if (folds && '\'' in typed) {
@@ -131,7 +134,7 @@ class Dictionary(reader: BufferedReader, learned: Collection<String> = emptyList
         var best = -1
         // The first letter is usually right; also allow a neighbouring key, a swap or a dropped first letter
         val mine = lettersOf(p)
-        val firsts = NEIGHBOURS[p[0]].orEmpty() + p[0] + p[1]
+        val firsts = neighbours[p[0]].orEmpty() + p[0] + p[1]
         for (first in firsts.toSet()) {
             for (i in rangeOf(first.toString())) {
                 val w = plain[i]
@@ -160,7 +163,13 @@ class Dictionary(reader: BufferedReader, learned: Collection<String> = emptyList
         val t = fold(low(typed))
         val w = fold(low(word))
         // An accent typed on purpose stays
-        if (t == w) return low(typed).let { l -> l.indices.all { l[it].code < 0x80 || l[it] == low(word).getOrNull(it) } }
+        // Without accents a Vietnamese word can be six others
+        if (language == "vi") return false
+        // "ان" can be أن or إن, and only the writer knows which
+        if (language in ACCENTS_ONLY && rangeOf(w).takeWhile { plain[it] == w }.any { lower[it] != low(word) && freq[it] > frequency(word) - MUCH_RARER }) return false
+        if (t == w) return low(typed).let { l -> l.indices.all { fold(l[it].toString()) == l[it].toString() || l[it] == low(word).getOrNull(it) } }
+        // Arabic roots are so short that one letter off is usually another word
+        if (language in ACCENTS_ONLY) return false
         if (!UserModel.oneEditApart(t, w)) return false
         // Short words are too close to each other, except for two letters swapped in a very common one: "qeu"
         if (t.length < 5) return t.length == w.length && t.toSet() == w.toSet() && frequency(word) >= VERY_COMMON
@@ -200,7 +209,7 @@ class Dictionary(reader: BufferedReader, learned: Collection<String> = emptyList
                 val y = b[j - 1]
                 val sub = prev[j - 1] + when {
                     x == y -> 0f
-                    y in NEIGHBOURS[x].orEmpty() -> 0.6f
+                    y in neighbours[x].orEmpty() -> 0.6f
                     x in VOWELS && y in VOWELS -> 0.7f
                     else -> 1f
                 }
@@ -226,11 +235,15 @@ class Dictionary(reader: BufferedReader, learned: Collection<String> = emptyList
         private const val MIN_CORRECT_FREQ = 60
         private const val COMMON_FREQ = 75
         private const val VERY_COMMON = 170
+        private const val MUCH_RARER = 60
         private const val COST_WEIGHT = 110f
         /** Enough to choose between two close spellings, not to reach for a distant one. */
         private const val EXPECTED_BONUS = 25
         private val ELIDING = setOf("fr", "it", "ca")
-        private const val VOWELS = "aeiou"
+        private const val VOWELS = "aeiouаеиоуыэюяіїє"
+        /** Vowel signs, syllables and endings make too many words for a list to call one wrong. */
+        private val SUGGEST_ONLY = setOf("hi", "mr", "ta", "te", "ko")
+        private val ACCENTS_ONLY = setOf("ar", "fa", "ur")
         private val CONTRACTIONS = listOf("n't", "'ve", "'re", "'m")
 
         private val NEIGHBOURS: Map<Char, String> = mapOf(
@@ -241,9 +254,21 @@ class Dictionary(reader: BufferedReader, learned: Collection<String> = emptyList
             'b' to "vghn", 'n' to "bhjm", 'm' to "njk"
         )
 
+        /** Keys next to each other in letter rows of equal width; shift and delete stand beside the last one. */
+        private fun neighboursOn(rows: List<List<String>>): Map<Char, String> {
+            val at = rows.flatMapIndexed { y, row ->
+                val inset = if (y == 2) 0.13f else 0f
+                row.mapIndexedNotNull { x, key -> key.singleOrNull()?.let { Triple(it, inset + (x + 0.5f) / row.size * (1 - 2 * inset), y) } }
+            }
+            return at.associate { (c, x, y) ->
+                c to at.filter { (o, ox, oy) -> o != c && abs(oy - y) <= 1 && abs(ox - x) < if (oy == y) 0.11f else 0.07f }.joinToString("") { it.first.toString() }
+            }
+        }
+
         private fun lettersOf(word: String): Int {
             var bits = 0
-            for (c in word) if (c in 'a'..'z') bits = bits or (1 shl (c - 'a'))
+            // Letters that share a bit only make this rule out less
+            for (c in word) if (c.isLetter()) bits = bits or (1 shl (c.code and 31))
             return bits
         }
 

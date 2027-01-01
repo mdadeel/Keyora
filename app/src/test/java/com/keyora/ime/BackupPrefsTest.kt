@@ -62,9 +62,9 @@ class BackupPrefsTest {
 
     // A setting added to KeyoraPrefs without a type here would be restored unchecked
     @Test fun knowsTheTypeOfEverySettingKeyoraReads() {
-        val source = File("src/main/java/com/keyora/ime/theme/KeyoraTheme.kt").readText()
+        val source = File("src/main/java/com/keyora/ime/theme/KeyoraPrefs.kt").readText()
         val reads = Regex("""sp\.get(Boolean|Int|Long|Float|StringSet|String)\("([a-z0-9_]+)"""").findAll(source).toList()
-        assertTrue("found no settings in KeyoraTheme.kt", reads.size > 40)
+        assertTrue("found no settings in KeyoraPrefs.kt", reads.size > 40)
         val types = mapOf(
             "Boolean" to BackupPrefs.Type.BOOLEAN,
             "Int" to BackupPrefs.Type.INT,

@@ -1,0 +1,4 @@
+# InScript for Marathi on a phone's three letter rows: plain keys | keys with shift.
+ौ ै ा ी ू ब ह ग द ज ड | औ ऐ आ ई ऊ भ ङ घ ध झ ढ
+ो े ् ि ु प र क त च ट | ओ ए अ इ उ फ ऱ ख थ छ ठ
+ॉ ं म न व ल स ृ य ॅ | ऑ ँ ण ञ ः ळ श ऋ ष ॲ

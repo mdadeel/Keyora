@@ -1,0 +1,4 @@
+# The usual Arabic phone layout: plain keys | keys with shift (vowel marks and other forms).
+ض ص ث ق ف غ ع ه خ ح ج | َ ً ُ ٌ ِ ٍ ّ ْ ٰ ـ چ
+ش س ي ب ل ا ت ن م ك ط | ش س ئ پ لا أ ت ن م گ ط
+ذ ء ؤ ر ى ة و ز ظ د | ذ آ ؤ إ ى ة ڤ ژ ظ د

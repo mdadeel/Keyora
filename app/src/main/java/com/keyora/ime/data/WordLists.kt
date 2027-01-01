@@ -16,7 +16,7 @@ import java.util.zip.GZIPInputStream
  */
 object WordLists {
     // shortcut: a list already on the phone isn't replaced when a new app version has a better one; compare checksums then
-    private const val BASE = "https://raw.githubusercontent.com/mdadeel/Keyora/words-1/languages/"
+    private const val BASE = "https://raw.githubusercontent.com/mdadeel/Keyora/words-2/languages/"
 
     fun has(context: Context, language: Language): Boolean = file(dir(context), language).exists()
 

@@ -1,0 +1,5 @@
+• 12 more languages in beta: Russian, Ukrainian, Hindi, Marathi, Arabic, Urdu, Persian, Korean, Vietnamese, Tamil, Telugu and Filipino
+• Settings offers your phone's own language
+• Shorter, calmer settings pages
+• Voice test: first download about 42 MB instead of 106 MB, and better with names
+• Fixes for swipe typing, Banglish, Shift and copying

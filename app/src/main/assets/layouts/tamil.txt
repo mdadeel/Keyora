@@ -1,0 +1,4 @@
+# Tamil in alphabetical order: vowel signs with their vowels on shift, then the consonants.
+ா ி ீ ு ூ ெ ே ை ொ ோ ் | ஆ இ ஈ உ ஊ எ ஏ ஐ ஒ ஓ ஃ
+அ க ங ச ஞ ட ண த ந ப ம | ஔ க்ஷ ஹ ஜ ஸ ஷ ஶ ஸ்ரீ ௌ ப ம
+ய ர ல வ ழ ள ற ன | ய ர ல வ ழ ள ற ன

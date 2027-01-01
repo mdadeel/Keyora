@@ -13,6 +13,7 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.security.DigestInputStream
 import java.security.MessageDigest
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.zip.GZIPInputStream
@@ -27,7 +28,7 @@ class VoicePack(name: String, languages: String, bytes: Long, sha256: String) : 
 
 /**
  * Speech models for voice typing on the phone: TinyASR by Telegram (Apache-2.0). Turning on the test in
- * Settings downloads the everyday ones, once; they are checked and kept in private storage. Others follow when they are heard.
+ * Settings downloads one, once; it is checked and kept in private storage. Others follow when the user adds them.
  */
 object VoiceModels {
     /** One fixed revision, so the files can only be the ones the checksums are for. */
@@ -75,8 +76,8 @@ object VoiceModels {
         VoicePack("yue.tzf", "yue", 39728127, "8e7cce5aed5c546930259bb7f0eb5073b72194c2a403775b5b30e00c32fec29e"),
         VoicePack("zh.tzf", "zh", 37248428, "533cd1ccf30fc6f4e0308dfa81f80f0323bacc51a927c1850a24e7a8e176bb59"),
     )
-    /** What everyone gets: Bangla, English and Hindi, with the languages that share their models. */
-    private val EVERYDAY = PACKS.take(3)
+    /** Bangla, English and Hindi, with the languages that share their models: offered in Settings. */
+    val EVERYDAY = PACKS.take(3)
 
     /** What phones sold as 4 GB report at least. */
     private const val ENOUGH_RAM = 3_300_000_000L
@@ -104,12 +105,14 @@ object VoiceModels {
     fun ready(context: Context): Boolean =
         vad(context).exists() && detector(context).exists() && PACKS.any { file(context, it).exists() }
 
-    /** What is still to download for everyday use by someone who types in [languages], theirs first. */
+    /** What is still to download before someone who types in [languages] can speak. Any one model will do, but the বাংলা keyboard needs its own; more are the user's choice. */
     fun missing(context: Context, languages: List<String>): List<VoiceFile> =
-        wanted(languages).filterNot { file(context, it).exists() }
+        (listOf(VAD, DETECTOR) + if (PACKS.any { file(context, it).exists() } && (languages.first() != "bn" || has(context, "bn"))) emptyList() else listOf(first(languages)))
+            .filterNot { file(context, it).exists() }
 
-    internal fun wanted(languages: List<String>): List<VoiceFile> =
-        (listOf(VAD, DETECTOR) + languages.mapNotNull(::pack) + EVERYDAY).distinct()
+    /** Bangla before all others: its model writes fair English too. */
+    internal fun first(languages: List<String>): VoicePack =
+        (if ("bn" in languages) pack("bn") else languages.firstNotNullOfOrNull(::pack)) ?: EVERYDAY[1]
 
     fun file(context: Context, file: VoiceFile) = File(File(context.filesDir, "voice"), file.name)
     fun vad(context: Context) = file(context, VAD)
@@ -123,6 +126,10 @@ object VoiceModels {
 
     private val worker by lazy { Executors.newSingleThreadExecutor() }
     private val fetching = AtomicBoolean()
+    private val coming = ConcurrentHashMap.newKeySet<String>()
+
+    /** Here, or on its way. */
+    fun added(context: Context, pack: VoicePack) = pack.name in coming || file(context, pack).exists()
 
     /** Quietly downloads what is missing while the test is on. Waits for Wi-Fi: on mobile data it does nothing until it is called again. */
     fun fetchMissing(context: Context) {
@@ -131,10 +138,12 @@ object VoiceModels {
         if (!prefs.voiceTest || !supported(app) || onMobileData(app)) return
         val files = missing(app, languages(prefs))
         if (files.isEmpty() || !fetching.compareAndSet(false, true)) return
+        files.mapTo(coming) { it.name }
         worker.execute {
             try {
                 files.all { download(app, prefs, it) }
             } finally {
+                coming -= files.map { it.name }.toSet()
                 fetching.set(false)
             }
         }
@@ -143,7 +152,16 @@ object VoiceModels {
     /** Downloads the model the user asked for, on any connection. */
     fun fetch(context: Context, pack: VoicePack) {
         val app = context.applicationContext
-        worker.execute { download(app, KeyoraPrefs(app), pack) }
+        coming += pack.name
+        worker.execute {
+            download(app, KeyoraPrefs(app), pack)
+            coming -= pack.name
+        }
+    }
+
+    fun remove(context: Context, pack: VoicePack) {
+        val file = file(context, pack)
+        worker.execute { file.delete() }
     }
 
     /** Frees the space again. */

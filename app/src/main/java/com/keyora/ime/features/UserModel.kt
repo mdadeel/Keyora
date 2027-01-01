@@ -184,10 +184,15 @@ class UserModel(private val file: File?) {
             .sortedByDescending { (mine[it] ?: 0) * OWN_WEIGHT + (pack[it] ?: 0) }.take(max).map(::written)
     }
 
-    /** The user's most used words written in Latin letters, for when nothing is known about what comes next. */
-    @Synchronized fun favourites(max: Int): List<String> =
-        words.entries.filter { it.value >= FAVOURITE_AFTER && it.key.all { c -> c.code < 0x250 } }
+    /** The user's most used words in the same letters as [like], for when nothing is known about what comes next. */
+    @Synchronized fun favourites(max: Int, like: Char = 'a'): List<String> =
+        words.entries.filter { it.value >= FAVOURITE_AFTER && it.key.isNotEmpty() && Character.UnicodeScript.of(it.key[0].code) == Character.UnicodeScript.of(like.code) }
             .sortedByDescending { it.value }.take(max).map { written(it.key) }
+
+    /** Names the user writes and words they [taught], most used first, for voice typing to listen for. */
+    @Synchronized fun toListenFor(taught: Set<String>, max: Int): List<String> =
+        (cased.keys.filter { (words[it] ?: 0) >= KNOWN_AFTER } + taught.filter { it !in allPackWords }).distinct()
+            .sortedByDescending { words[it] ?: 0 }.take(max).map(::written)
 
     /** One of the user's own words one slip away from [typed]. Pack words are skipped: Banglish spelling varies too much. */
     @Synchronized fun closest(typed: String): String? {
@@ -205,13 +210,16 @@ class UserModel(private val file: File?) {
         return packWords.subMap(t.take(1), (t[0] + 1).toString()).keys.any { abs(it.length - t.length) <= 1 && oneEditApart(t, it) && !skip(it) }
     }
 
-    /** Own and pack words starting with [first], with a frequency on the dictionary's scale; own words rank high. */
+    /**
+     * Own and pack words starting with [first], with a frequency on the dictionary's scale; own words rank high. The
+     * long tail of the pack ranks below common words, or "helo" would win over "hello".
+     */
     @Synchronized fun glideWords(first: Char): List<Pair<String, Int>> {
         val from = first.toString()
         val until = (first + 1).toString()
-        val mine = words.subMap(from, until).filter { it.value >= KNOWN_AFTER && it.key.all { c -> (c.isLetter() && c.code < 0x250) || c == '\'' } }
+        val mine = words.subMap(from, until).filter { it.value >= KNOWN_AFTER && it.key.all { c -> c.isLetter() || c == '\'' } }
             .map { (w, c) -> w to (170 + 20 * (31 - Integer.numberOfLeadingZeros(c))).coerceAtMost(255) }
-        val pack = packWords.subMap(from, until).filterValues { it > 0 }.map { (w, c) -> w to rank(c) }
+        val pack = packWords.subMap(from, until).filterValues { it > 0 }.map { (w, c) -> w to if (c < EVERYDAY) minOf(rank(c), 60 + c) else rank(c) }
         return mine + pack
     }
 
@@ -348,7 +356,7 @@ class UserModel(private val file: File?) {
     }
 
     private fun clean(word: String?): String? =
-        word?.let(Letters::lower)?.trim('\'')?.takeIf { it.length in 1..MAX_LEN && it.all { c -> c.isLetter() || c == '\'' || isMark(c) } }
+        word?.let(Letters::lower)?.trim('\'')?.takeIf { it.length in 1..MAX_LEN && it[0].isLetter() && it.all { c -> c.isLetter() || c in "'\u200C\u200D" || isMark(c) } }
 
     companion object {
         @Volatile private var instance: UserModel? = null
@@ -372,6 +380,8 @@ class UserModel(private val file: File?) {
         const val KNOWN_AFTER = 2
         private val NO_WORDS = java.util.TreeMap<String, Int>()
         private const val OWN_WEIGHT = 40
+        /** Pack words weighing this much are everyday Banglish, picked by hand. */
+        private const val EVERYDAY = 30
         /** What usually comes after the word before counts for more than how common a word is overall. */
         private const val CONTEXT_WEIGHT = 400
         private const val FAVOURITE_AFTER = 5

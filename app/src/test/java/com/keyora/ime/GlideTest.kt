@@ -41,6 +41,15 @@ class GlideTest {
         assertTrue(decode(swipe("tied")).size > 1)
     }
 
+    @Test fun rareBanglishSpellingsDontBeatEnglish() {
+        val m = UserModel(null).apply {
+            loadPack(File("src/main/assets/banglish.txt").readLines().asSequence())
+            loadPack(File("src/main/assets/romanized.txt").readLines().asSequence())
+        }
+        for (w in listOf("hello", "good", "keyboard", "thanks")) assertEquals(w, decode(swipe(w), m).first().lowercase())
+        for (w in listOf("kemon", "ami")) assertEquals(w, decode(swipe(w), m).first().lowercase())
+    }
+
     @Test fun glidesBanglishAndOwnWords() {
         val m = UserModel(null).apply { loadPack(File("src/main/assets/banglish.txt").readLines().asSequence()) }
         assertEquals("kemon", decode(swipe("kemon"), m).first())

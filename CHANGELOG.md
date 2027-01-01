@@ -1,5 +1,41 @@
 # Changelog
 
+## 1.10.0
+
+**12 more languages, and calmer settings.**
+
+**Languages (beta)**
+
+- Russian, Ukrainian, Hindi, Marathi, Arabic, Urdu, Persian, Korean, Vietnamese, Tamil, Telugu and Filipino. Add them in Settings → Languages.
+- Russian and Ukrainian have autocorrect and swipe typing like Spanish. Arabic and Persian can be swiped, and get a missing hamza or half space put back.
+- Korean keys build syllables, and Vietnamese is typed with Telex: `tieengs` is tiếng.
+- Settings offers your phone's own language if Keyora has it, such as Spanish, so you don't have to look for it.
+- Chinese and Japanese aren't supported yet. If a word reads wrong in your language, [tell us](https://github.com/mdadeel/Keyora/issues).
+
+**Settings: shorter pages, nothing removed**
+
+- **Typing** is now three short groups: Corrections, Suggestions and Swipe. The space bar and delete slides, text shortcuts and the gesture guide are one tap further, in **Gestures & shortcuts**.
+- **Layout** keeps its preview in view while you scroll. Text size, popups, hints and borders moved to **Keys**; game mode and quick chat moved to **Games**.
+- **Voice typing** and **Backup** have their own pages. Remember the language per app and the Avro typing guide are in **Languages**; theme charms are in **Theme**.
+- Clearer colours: yellow for what is on or chosen, green for what you can tap.
+
+**Voice (test)**
+- A much smaller start: about 42 MB instead of 106 MB. Bangla comes first and also takes English; if you don't type Bangla, you get your own language.
+- Add or remove English, Hindi and others one by one in **Voice typing**, each with its size.
+- It listens for the names you write and the words you taught Keyora, so they are spelled your way more often. They stay on your phone.
+- It writes in the letters of your keyboard. On English and Banglish, spoken Bangla and Hindi come out as `ami bolte pari` and `main bol sakta hoon`; on বাংলা, everything is in Bangla.
+- Going from Bangla to English or Hindi in the middle of a sentence is noticed, without a pause.
+
+**Fixed**
+- Swiping "hello" no longer gives "helo". Rare Banglish spellings rank below common words; everyday ones such as `kemon` are unchanged.
+- Banglish no longer writes a word twice when an app ends the word you are typing by itself.
+- Shift stays on if a copy, a message or suggestions arrive before the next letter.
+- Cut and Copy in the Edit panel work when an app restarts its text box with text selected.
+- Pulling a floating keyboard's handles or the resize frame at the edge of the screen no longer goes back.
+
+**Games**
+- Quick chat phrases that don't fit have an arrow at the end of the strip.
+
 ## 1.9.0
 
 **A keyboard that fits landscape and games, and autocorrect that leaves Banglish alone.**

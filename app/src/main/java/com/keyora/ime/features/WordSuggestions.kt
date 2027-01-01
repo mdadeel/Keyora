@@ -50,7 +50,7 @@ object WordSuggestions {
                 previous in next -> next.getValue(previous).split(' ')
                 inBangla || banglish -> emptyList()
                 // Mid-sentence, the user's own favourites beat sentence starters like "Hi"
-                else -> model?.favourites(if (others.isEmpty()) max else max * 4)?.minus(previous).orEmpty()
+                else -> model?.favourites(if (others.isEmpty()) max else max * 4, before.lastOrNull(Char::isLetter) ?: 'a')?.minus(previous).orEmpty()
                     .filterNot { isForeign(it, dictionary, others) }.ifEmpty { starters }
             }
             return SuggestionResult((mine + fallback).distinctBy { Letters.lower(it) }.take(max), 0)
@@ -125,7 +125,8 @@ object WordSuggestions {
     }
 
     private fun isClear(typed: String, word: String, banglish: Boolean?, dictionary: Dictionary?, model: UserModel?, others: Collection<Dictionary>): Boolean =
-        banglish == false || word.equals(typed, ignoreCase = true) || isTypo(typed, dictionary, model, others)
+        // Banglish is in Latin letters, so in Russian or Arabic ones there is no doubt
+        banglish == false || typed[0].code >= 0x370 || word.equals(typed, ignoreCase = true) || isTypo(typed, dictionary, model, others)
 
     /**
      * An almost certain slip on a common word: "teh", "dont", "seperate". Typing it often doesn't make it a word of
@@ -248,8 +249,8 @@ object WordSuggestions {
 
     private fun isBangla(c: Char) = c in '\u0980'..'\u09FF'
 
-    private val WORD = Regex("[\\p{L}\\p{M}']+")
-    private const val SENTENCE_ENDS = ".!?।"
+    private val WORD = Regex("[\\p{L}\\p{M}'\\u200C\\u200D]+")
+    private const val SENTENCE_ENDS = ".!?।؟۔"
     private const val WORDS_JUDGED = 5
     private const val COMMON_ENGLISH = 100
     private const val COMMON_BANGLISH = 120

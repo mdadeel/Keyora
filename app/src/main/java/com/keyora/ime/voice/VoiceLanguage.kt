@@ -11,15 +11,43 @@ internal object VoiceLanguage {
     private const val AT_LEAST = 0.25f
     /** Close languages are easily mixed up, so one whose model isn't here yet must be unmistakable. */
     private const val NOT_HERE = 0.75f
+    /** Bangla, English and Hindi are spoken so often here that less will do. */
+    private const val EVERYDAY_NOT_HERE = 0.5f
+    private val NEAR_HINDI = listOf("ur", "pa", "gu", "or")
+    private const val MOMENTS = 6
 
     /** The language to go on in; one that [has] says isn't here only when it is unmistakable. */
-    fun choose(heard: Map<String, Float>, current: String, typed: Set<String>, has: (String) -> Boolean): String {
+    fun choose(all: Map<String, Float>, current: String, typed: Set<String>, has: (String) -> Boolean): String {
+        // The Bangla model writes English too, if not as well as the English one
+        val english = if (has("bn") && !has("en")) all.counting("en", "bn") else all
+        // Spoken Hindi and Urdu are nearly one language, and in a second or two Hindi also passes for its neighbours
+        val heard = NEAR_HINDI.fold(english) { all, near ->
+            if (near == "ur" || !has(near) && near !in typed && (all[near] ?: 0f) < NOT_HERE) all.counting(near, "hi") else all
+        }
         heard.maxByOrNull { it.value }?.let { (language, p) ->
-            if (p >= NOT_HERE && !has(language) && VoiceModels.pack(language) != null) return language
+            val pack = VoiceModels.pack(language)
+            if (pack != null && !has(language) && p >= if (pack in VoiceModels.EVERYDAY) EVERYDAY_NOT_HERE else NOT_HERE) return language
         }
         val likely = heard.filterKeys(has).mapValues { (language, p) -> if (language in typed) p * TYPED else p }
         val best = likely.maxByOrNull { it.value } ?: return current
         return if (best.value >= SHARE * likely.values.sum() && heard.getValue(best.key) >= AT_LEAST) best.key else current
+    }
+
+    private fun Map<String, Float>.counting(one: String, other: String) =
+        if (one in this) this - one + (other to getValue(one) + (this[other] ?: 0f)) else this
+
+    /** The quietest moments in [sound] between [from] and [to], a few of them, not next to each other. */
+    fun quiet(sound: FloatArray, from: Int, to: Int): List<Int> {
+        val step = 800
+        val level = (from..to step step).associateWith { at ->
+            var sum = 0f
+            for (i in maxOf(0, at - step) until minOf(sound.size, at + step)) sum += sound[i] * sound[i]
+            sum
+        }
+        val found = ArrayList<Int>()
+        for ((at, _) in level.entries.sortedBy { it.value })
+            if (found.size < MOMENTS && found.none { kotlin.math.abs(it - at) < 3 * step }) found += at
+        return found
     }
 
     /** Reads "1.52 bn 0.931 hi 0.020": seconds of speech and how likely each language is. */

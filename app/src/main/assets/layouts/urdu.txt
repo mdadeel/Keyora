@@ -1,0 +1,4 @@
+# CRULP phonetic (ا on a, ب on b): plain keys | keys with shift.
+ق و ع ر ت ے ء ی ہ پ | ْ ؤ ّ ڑ ٹ َ ئ ِ ۃ ُ
+ا س د ف گ ح ج ک ل | آ ص ڈ أ غ ھ ض خ ً
+ز ش چ ط ب ن م | ذ ژ ث ظ ٰ ں ٔ

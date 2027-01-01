@@ -5,13 +5,32 @@ import java.text.Normalizer
 import java.util.Locale
 
 /**
- * A language in Latin letters besides English, one line of assets/languages.txt. [letters] are its own, in the order
- * holding a key offers them, [starters] begin sentences, and [bytes] and [sha256] describe its downloaded word list.
+ * A language besides English and Bangla, one line of assets/languages.txt. [letters] are its own, in the order
+ * holding a key offers them, or in another script the whole alphabet. [starters] begin sentences, and [bytes] and [sha256] describe its downloaded word list.
  */
 class Language(
     val code: String, val name: String, val english: String, val tag: String, val layout: String, val letters: String,
     val starters: List<String>, val bytes: Int, val sha256: String
-)
+) {
+    private val script = Character.UnicodeScript.of(letters[0].code)
+    val latin = script == Character.UnicodeScript.LATIN
+    /** Written from right to left, with commas and question marks of its own. */
+    val arabic = script == Character.UnicodeScript.ARABIC
+    /** Has capitals. Elsewhere shift gives other letters. */
+    val cased = letters[0].isLowerCase()
+    /** Words can be swiped: every letter is on the keys, and no vowel signs or syllables are put together. */
+    val glides = cased || code == "ar" || code == "fa"
+    val fullStop = when (code) { "hi" -> "।"; "ur" -> "۔"; else -> "." }
+    /** The script's own digits from 0, offered when holding a digit. */
+    val zero: Char? = when (code) { "ar" -> '٠'; "fa", "ur" -> '۰'; "hi", "mr" -> '०'; else -> null }
+    /** On the key that leads back to the letters. */
+    val abc = when {
+        latin -> "ABC"
+        arabic -> "ابج"
+        code == "ko" -> "가나다"
+        else -> letters.take(3).uppercase()
+    }
+}
 
 object Languages {
     @Volatile private var loaded: List<Language>? = null
@@ -24,6 +43,17 @@ object Languages {
     /** Null for English, Banglish and বাংলা, which are built in. */
     fun of(context: Context, code: String): Language? = all(context).firstOrNull { it.code == code }
 
+    /** The languages in [all] that a phone set to [tags], such as "es-MX", is used in. */
+    fun ofPhone(tags: List<String>, all: List<Language>): List<Language> = tags.mapNotNull { tag ->
+        val code = when (val c = tag.substringBefore('-')) { "nb", "nn" -> "no"; "fil" -> "tl"; else -> c }
+        when (code) {
+            "pt" -> all.firstOrNull { it.code == if (tag.endsWith("-BR") || tag == "pt") "pt-BR" else "pt-PT" }
+            // Keyora has Serbian in Latin letters only
+            "sr" -> all.firstOrNull { it.code == "sr" && "Latn" in tag }
+            else -> all.firstOrNull { it.code == code }
+        }
+    }.distinct()
+
     fun name(context: Context, code: String): String = when (code) {
         "en" -> "English"
         "banglish" -> "Banglish"
@@ -35,7 +65,9 @@ object Languages {
 /** Upper and lower case and accents, for the language in use. */
 object Letters {
     private val TURKISH = Locale.forLanguageTag("tr")
-    private val WHOLE = mapOf('ł' to "l", 'đ' to "d", 'ø' to "o", 'æ' to "ae", 'œ' to "oe", 'ß' to "ss", 'ı' to "i", 'ð' to "d", 'þ' to "th")
+    private val WHOLE = mapOf('ł' to "l", 'đ' to "d", 'ø' to "o", 'æ' to "ae", 'œ' to "oe", 'ß' to "ss", 'ı' to "i", 'ð' to "d", 'þ' to "th",
+        // й and ї have keys of their own; ґ and ъ wait under г and ь. The half space of Persian is often left out
+        'й' to "й", 'ї' to "ї", 'ґ' to "г", 'ъ' to "ь", '\u200C' to "", '\u200D' to "")
     private val folded = java.util.concurrent.ConcurrentHashMap<Char, String>()
 
     /** In Turkish the capital of i is İ, and I is the capital of ı. */
@@ -45,11 +77,15 @@ object Letters {
     fun upper(s: String): String = if (turkish) s.uppercase(TURKISH) else s.uppercase()
     fun capital(s: String): String = if (s.isEmpty()) s else upper(s.take(1)) + s.drop(1)
 
-    /** A lowercase word without its accents: "mañana" is "manana", "straße" is "strasse". */
+    /** A lowercase word without its accents: "mañana" is "manana", "straße" is "strasse". A Korean one is the keys it is typed with. */
     fun fold(s: String): String {
         if (s.all { it.code < 0x80 }) return s
-        return buildString { for (c in s) if (c.code < 0x80) append(c) else append(folded.getOrPut(c) { WHOLE[c] ?: Normalizer.normalize(c.toString(), Normalizer.Form.NFD).take(1) }) }
+        return buildString { for (c in s) if (c.code < 0x80) append(c) else append(folded.getOrPut(c) { foldLetter(c) }) }
     }
+
+    // A vowel sign that is made of two isn't an accent
+    private fun foldLetter(c: Char): String =
+        WHOLE[c] ?: Hangul.keys(c) ?: if (c.isLetter()) Normalizer.normalize(c.toString(), Normalizer.Form.NFD).take(1) else c.toString()
 
     /** Accented Latin letters (ç, é, ñ, ł, ...) that held-key hints and menus leave out. */
     fun isAccentedLatin(c: Char): Boolean {

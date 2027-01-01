@@ -2,9 +2,9 @@ package com.keyora.ime.features
 
 object TextRules {
     // Any script, with vowel signs and হসন্ত, so Bangla words are words too
-    private val TRAILING_WORD = Regex("[\\p{L}\\p{M}']+\\z")
+    private val TRAILING_WORD = Regex("[\\p{L}\\p{M}'\\u200C\\u200D]+\\z")
     // Same line only: a new line starts a new thought, and its first capital isn't how the word is written
-    private val PREVIOUS_WORD = Regex("([\\p{L}\\p{M}']+)[^\\S\\n]+$")
+    private val PREVIOUS_WORD = Regex("([\\p{L}\\p{M}'\\u200C\\u200D]+)[^\\S\\n]+$")
     private val DOUBLE_SPACE = Regex("[\\p{L}\\p{N})\"'%] $")
 
     fun trailingWord(before: CharSequence): String = TRAILING_WORD.find(before)?.value.orEmpty()
@@ -33,6 +33,14 @@ object TextRules {
      */
     fun lastGraphemeLength(text: CharSequence): Int =
         if (text.isEmpty()) 0 else text.length - floorGraphemeBoundary(text, text.length - 1)
+
+    /** What backspace removes. Hindi, Tamil, Telugu and Arabic vowel signs go one by one, as they were typed. */
+    fun backspaceLength(text: CharSequence): Int {
+        val last = text.lastOrNull() ?: return 0
+        val sign = UserModel.isMark(last) && last.code.let { it in 0x0600..0x06FF || it in 0x0900..0x097F || it in 0x0B80..0x0BFF || it in 0x0C00..0x0C7F }
+        val halfSpace = last.code == ZWNJ && text.getOrNull(text.length - 2)?.code in 0x0600..0x06FF
+        return if (sign || halfSpace) 1 else lastGraphemeLength(text)
+    }
 
     /** The largest cluster boundary at or before [at] (clamped to the text). */
     fun floorGraphemeBoundary(text: CharSequence, at: Int): Int {

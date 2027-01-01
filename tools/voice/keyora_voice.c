@@ -71,13 +71,18 @@ JNIEXPORT void JNICALL NAME(free)(JNIEnv *env, jclass self, jlong models) {
     mallopt(M_PURGE, 0);
 }
 
-JNIEXPORT jlong JNICALL NAME(open)(JNIEnv *env, jclass self, jlong models, jstring lang, jboolean lowCpu) {
+JNIEXPORT jlong JNICALL NAME(open)(JNIEnv *env, jclass self, jlong models, jstring lang, jboolean lowCpu, jstring names, jfloat strength) {
     char err[256] = "";
     const char *l = (*env)->GetStringUTFChars(env, lang, NULL);
     if (l == NULL) return 0;
     tinyasr_session *s = tinyasr_session_new((tinyasr_models *) models, l, now, 0, lowCpu, err, sizeof err);
     (*env)->ReleaseStringUTFChars(env, lang, l);
-    if (s == NULL) fail(env, err);
+    if (s == NULL) { fail(env, err); return 0; }
+    const char *w = (*env)->GetStringUTFChars(env, names, NULL);
+    if (w == NULL) { tinyasr_session_free(s); return 0; }
+    // As the description, the only one of the three whose words aren't also joined into pairs or weighted up
+    tinyasr_session_set_context(s, NULL, w, NULL, strength);
+    (*env)->ReleaseStringUTFChars(env, names, w);
     return (jlong) s;
 }
 
