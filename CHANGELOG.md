@@ -12,6 +12,11 @@
 - Settings offers your phone's own language if Keyora has it, such as Spanish, so you don't have to look for it.
 - Chinese and Japanese aren't supported yet. If a word reads wrong in your language, [tell us](https://github.com/mdadeel/Keyora/issues).
 
+- Every language suggests the next word now, not only English and Bangla, and the word before helps to finish the one you are typing. Bangla, Banglish and English got better at both.
+- Lists you already have are replaced by the better ones on Wi-Fi.
+- Hold `.` for `¿ ¡` in Spanish, Galician and Catalan, and `a` and `o` for `ª º` there and in Portuguese. Catalan has a `ç` key. Signs such as `£`, `«` and `¿` are back under held keys.
+- Settings also offers the main language of the country you are in.
+
 **Settings: shorter pages, nothing removed**
 
 - **Typing** is now three short groups: Corrections, Suggestions and Swipe. The space bar and delete slides, text shortcuts and the gesture guide are one tap further, in **Gestures & shortcuts**.
@@ -19,9 +24,10 @@
 - **Voice typing** and **Backup** have their own pages. Remember the language per app and the Avro typing guide are in **Languages**; theme charms are in **Theme**.
 - Clearer colours: yellow for what is on or chosen, green for what you can tap.
 
-**Voice (test)**
-- A much smaller start: about 42 MB instead of 106 MB. Bangla comes first and also takes English; if you don't type Bangla, you get your own language.
-- Add or remove English, Hindi and others one by one in **Voice typing**, each with its size.
+**Offline voice typing**
+- No longer a test. The first time you tap Voice in a language, Keyora offers its model (about 40 MB, one tap). Until you take it, your phone's speech service listens as before.
+- More than 70 languages, all listed in **Voice typing**, yours first. You can speak one without having a keyboard for it.
+- Portuguese finds its model, Urdu stays Urdu, Hindi and Marathi are written in their own letters, and Serbian in Latin ones. A keyboard without a model uses the phone's speech service.
 - It listens for the names you write and the words you taught Keyora, so they are spelled your way more often. They stay on your phone.
 - It writes in the letters of your keyboard. On English and Banglish, spoken Bangla and Hindi come out as `ami bolte pari` and `main bol sakta hoon`; on বাংলা, everything is in Bangla.
 - Going from Bangla to English or Hindi in the middle of a sentence is noticed, without a pause.

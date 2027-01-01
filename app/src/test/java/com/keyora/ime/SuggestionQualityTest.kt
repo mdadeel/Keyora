@@ -27,7 +27,7 @@ class SuggestionQualityTest {
             "en", "bn" -> Dictionary(File(assets, if (bn) "bangla.txt" else "words.txt").bufferedReader(), language = code)
             else -> Dictionary(WordLists.read(File("../languages/$code.txt.gz")), language = code)
         }
-        val next = if (code == "en" || bn) File(assets, "next.txt").bufferedReader().useLines(WordSuggestions::readNext) else emptyMap()
+        val next = if (code == "en" || bn) File(assets, "next.txt").bufferedReader().useLines(WordSuggestions::readNext) else dictionary.next
         val starters = all.firstOrNull { it.code == code }?.starters ?: if (bn) WordSuggestions.banglaStarters else null
         fun offered(before: String) = WordSuggestions.suggest(
             before, dictionary.takeIf { !bn }, next = next, bangla = dictionary.takeIf { bn }, starters = starters
@@ -66,6 +66,9 @@ class SuggestionQualityTest {
         val WORD = Regex("[\\p{L}\\p{M}'\\u200C\\u200D]+")
         val LANGUAGES = listOf("bn", "ar", "es", "pt-BR", "ru", "en")
         /** Next word, letters saved, wrongly corrected: what a change must not fall behind. */
-        val FLOOR = LANGUAGES.associateWith { Triple(0.0, 0.0, 1000.0) }
+        val FLOOR = mapOf(
+            "bn" to Triple(19.0, 41.5, 0.1), "ar" to Triple(13.5, 28.0, 6.2), "es" to Triple(20.0, 40.0, 1.6),
+            "pt-BR" to Triple(19.0, 40.0, 0.6), "ru" to Triple(15.0, 36.0, 2.8), "en" to Triple(20.5, 39.0, 2.6)
+        )
     }
 }

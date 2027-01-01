@@ -187,7 +187,7 @@ object VoiceModels {
         worker.execute { dir.deleteRecursively() }
     }
 
-    private fun onMobileData(context: Context) = context.getSystemService(ConnectivityManager::class.java).isActiveNetworkMetered
+    internal fun onMobileData(context: Context) = context.getSystemService(ConnectivityManager::class.java).isActiveNetworkMetered
 
     /** False when it didn't work; the next call tries again. */
     private fun download(context: Context, prefs: KeyoraPrefs, file: VoiceFile): Boolean = runCatching {

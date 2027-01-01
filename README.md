@@ -160,7 +160,7 @@ Already installed? Go to **Settings → About → Check for updates** to downloa
 - **Quiet AI** is optional and off until you add your own API key. It works on the text you selected, or the last 300 characters you typed if nothing is selected. It shows you that text first and sends it only when you pick a style, straight to the provider you chose.
 - **Pasting new screenshots** is optional and off. Turning it on asks for access to photos; Keyora then looks only at new screenshots, copies them and keeps a copy in its clipboard on the phone.
 - **Voice typing** is optional. Keyora asks for the microphone the first time you tap Voice, listens only until you finish speaking, and keeps no recording. Your phone's speech service, usually Google's, turns the sound into text and may send it over the internet. Offline voice typing is off until you add a language. Keyora then downloads that model once from Hugging Face (about 40 MB) and your voice stays on the phone. The phone's speech service is still used for a language whose model isn't there, or when memory is very short.
-- **Adding a language** downloads its word list from this GitHub repository once. GitHub sees your IP address and which list you asked for, never what you type.
+- **Adding a language** downloads its word list from this GitHub repository once, and again on Wi-Fi when a new version of Keyora has a better one. GitHub sees your IP address and which list you asked for, never what you type.
 - **Update checks** are off until you tap Check for updates or turn on update alerts. Both ask GitHub's public release feed for the latest version; downloading an update fetches the APK from GitHub's release assets. GitHub sees your IP address. Update alerts ask for notification permission and check about once a day.
 
 </details>
@@ -275,8 +275,8 @@ Keyora is free software under the [GNU General Public License v3.0](LICENSE). Yo
 - The English word list comes from the Android Open Source Project's LatinIME (Apache 2.0).
 - The Bangla words come from [FrequencyWords](https://github.com/hermitdave/FrequencyWords), and the Banglish spellings from it and Google's [Dakshina dataset](https://github.com/google-research-datasets/dakshina) (both CC BY-SA 4.0).
 - The other languages' words also come from FrequencyWords, with capitals and sentence starters counted from [Tatoeba](https://tatoeba.org) (CC BY 2.0 FR).
-- The next-word lists are counted from [Tatoeba](https://tatoeba.org) sentences (CC BY 2.0 FR).
-- The voice typing test runs on [TinyASR](https://github.com/dkaraush/tinyasr) by Telegram (Apache 2.0) and Silero VAD (MIT). To rebuild the bundled library, see [`tools/voice/build.sh`](tools/voice/build.sh).
+- Which words follow each other is counted from [Tatoeba](https://tatoeba.org) sentences (CC BY 2.0 FR) and film subtitles from [OpenSubtitles](http://www.opensubtitles.org/), through [OPUS](https://opus.nlpl.eu/) (P. Lison and J. Tiedemann, 2016, OpenSubtitles2016: Extracting Large Parallel Corpora from Movie and TV Subtitles).
+- Offline voice typing runs on [TinyASR](https://github.com/dkaraush/tinyasr) by Telegram (Apache 2.0) and Silero VAD (MIT). To rebuild the bundled library, see [`tools/voice/build.sh`](tools/voice/build.sh).
 - Emoji data comes from Unicode `emoji-test.txt` 17.0 (Unicode License v3).
 - These parts keep their own licenses. Full texts: [`assets/licenses.txt`](app/src/main/assets/licenses.txt).
 

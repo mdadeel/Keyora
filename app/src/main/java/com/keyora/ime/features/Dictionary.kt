@@ -5,7 +5,8 @@ import kotlin.math.abs
 
 /**
  * Offline word list: completion and spelling correction. Built from lines of "word<TAB>frequency", sorted by lowercase
- * word; in the languages of languages.txt, by that word without its accents, so "manana" finds "mañana".
+ * word; in the languages of languages.txt, by that word without its accents, so "manana" finds "mañana", and with a
+ * third column of what usually comes next.
  * [keys] are the letter rows of a layout that isn't in Latin letters, to know which keys are neighbours.
  */
 class Dictionary(reader: BufferedReader, learned: Collection<String> = emptyList(), val language: String = "en", keys: List<List<String>>? = null) {
@@ -15,6 +16,8 @@ class Dictionary(reader: BufferedReader, learned: Collection<String> = emptyList
     /** [lower] without accents, which is what gets searched. English and বাংলা share the array. */
     private val plain: Array<String>
     private val freq: IntArray
+    /** Lowercase word to the words that usually follow it, likeliest first, as in next.txt. Empty for lists without them. */
+    val next: Map<String, String>
     /** Which letters each word has, one bit each: rules out most words before measuring how far they are. */
     private val letters: IntArray
     /** Not [Letters.turkish]: this list may be read while another language is in use. */
@@ -29,7 +32,8 @@ class Dictionary(reader: BufferedReader, learned: Collection<String> = emptyList
         // Most words are already lowercase; share the string to halve memory
         lower = Array(lines.size) { i -> words[i].let { w -> if (w.all { c -> c in 'a'..'z' || c == '\'' }) w else low(w) } }
         plain = if (folds) Array(lines.size) { Letters.fold(lower[it]) } else lower
-        freq = IntArray(lines.size) { lines[it].substringAfter('\t').toInt() }
+        freq = IntArray(lines.size) { lines[it].substringAfter('\t').substringBefore('\t').toInt() }
+        next = HashMap<String, String>().apply { lines.forEachIndexed { i, line -> line.indexOf('\t', words[i].length + 1).let { if (it > 0) put(lower[i], line.substring(it + 1)) } } }
         letters = IntArray(lines.size) { lettersOf(plain[it]) }
     }
 
@@ -78,18 +82,20 @@ class Dictionary(reader: BufferedReader, learned: Collection<String> = emptyList
         words.forEach { learned += low(it) }
     }
 
-    /** Most frequent words starting with [prefix], in the case the user is typing. */
-    fun complete(prefix: String, max: Int): List<String> {
-        joined(prefix).let { if (it > 0) return if (it == prefix.length) emptyList() else complete(prefix.drop(it), max).map { w -> prefix.take(it) + w } }
+    /** Most frequent words starting with [prefix], in the case the user is typing; the [expected] lowercase words, which often come here, rank higher. */
+    fun complete(prefix: String, max: Int, expected: Set<String> = emptySet()): List<String> {
+        joined(prefix).let { if (it > 0) return if (it == prefix.length) emptyList() else complete(prefix.drop(it), max, expected).map { w -> prefix.take(it) + w } }
         val p = low(prefix)
         val plainPrefix = fold(p)
         val accented = plainPrefix != p && language != "ko"
         val best = ArrayList<Int>()
+        fun rank(i: Int) = if (expected.isNotEmpty() && lower[i] in expected) freq[i] + NEXT_BONUS else freq[i]
         for (i in rangeOf(plainPrefix)) {
             if (freq[i] < MIN_SUGGEST_FREQ || lower[i] == p || (accented && !lower[i].startsWith(p))) continue
             // Insertion into a tiny sorted list beats sorting thousands of matches per keystroke
+            val rank = rank(i)
             var at = best.size
-            while (at > 0 && freq[best[at - 1]] < freq[i]) at--
+            while (at > 0 && rank(best[at - 1]) < rank) at--
             if (at < max) {
                 best.add(at, i)
                 if (best.size > max) best.removeAt(max)
@@ -239,6 +245,8 @@ class Dictionary(reader: BufferedReader, learned: Collection<String> = emptyList
         private const val COST_WEIGHT = 110f
         /** Enough to choose between two close spellings, not to reach for a distant one. */
         private const val EXPECTED_BONUS = 25
+        /** Brings a word that usually comes next before all but the commonest others. */
+        private const val NEXT_BONUS = 100
         private val ELIDING = setOf("fr", "it", "ca")
         private const val VOWELS = "aeiouаеиоуыэюяіїє"
         /** Vowel signs, syllables and endings make too many words for a list to call one wrong. */

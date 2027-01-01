@@ -186,14 +186,14 @@ internal fun KeyoraSettingsActivity.buildPrivacyRoute(root: LinearLayout) {
 
     section(root, "Optional network uses") {
         bullets(listOf(
-            "Downloading an extra language word list from GitHub (SHA-256 verified, then offline)",
+            "Downloading an extra language's word list from GitHub, and a better one on Wi-Fi after an update of Keyora (SHA-256 verified, then offline)",
             "Checking GitHub for updates when you tap Check for updates or turn on update alerts",
             "Voice typing, which uses your phone's speech service after you tap Voice, until you add Keyora's offline one",
             "Downloading the models for offline voice typing from Hugging Face (SHA-256 verified), only when you add them; with them your voice stays on this phone",
             "Quiet AI, which shows your text first and sends it directly to your provider with your encrypted API key"
         ), this)
         addView(TextView(context).apply {
-            text = "Keyora only uses the internet when you trigger one of the optional actions above."
+            text = "Keyora only uses the internet for the optional actions above."
             textSize = 12.5f
             setTextColor(textMuted)
             setPadding(dp(4), dp(8), dp(4), dp(2))

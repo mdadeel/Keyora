@@ -76,6 +76,17 @@ class LanguagesTest {
         }
     }
 
+    @Test fun `the word before helps to suggest the next one`() {
+        val d = Dictionary("buena\t150\nbuenas\t140\tnoches tardes\nnoche\t160\nnoches\t120\nnos\t200".reader().buffered(), language = "es")
+        assertEquals(mapOf("buenas" to "noches tardes"), d.next)
+        assertEquals(listOf("nos", "noche", "noches"), d.complete("no", 3))
+        assertEquals("noches", d.complete("no", 3, setOf("noches"))[0])
+        fun offered(before: String) = WordSuggestions.suggest(before, d, next = d.next).words
+        assertEquals(listOf("noches", "tardes"), offered("buenas ").take(2))
+        assertEquals("noches", offered("buenas no")[0])
+        for (l in all) assertTrue(l.code, list(l.code).next.size > 300)
+    }
+
     @Test fun `each language's own marks are under the keys`() {
         fun held(code: String, key: String) = all.first { it.code == code }.let { l -> KeyTables.held(key, l, rows(l).map { it[0] }).take(MAX_HELD - 2) }
         assertEquals(listOf("¿", "¡", "?"), held("es", ".").take(3))
@@ -191,6 +202,12 @@ class LanguagesTest {
             answer = 200 to good
             assertTrue(WordLists.fetch(dir, es, base).isSuccess)
             assertEquals(listOf("es.txt.gz"), dir.list()!!.toList())
+            assertFalse(WordLists.isOld(dir, es))
+            // A list from before this version of Keyora
+            WordLists.file(dir, es).writeBytes(good.copyOf(1000))
+            assertTrue(WordLists.isOld(dir, es))
+            assertTrue(WordLists.fetch(dir, es, base).isSuccess)
+            assertFalse(WordLists.isOld(dir, es))
             assertTrue(Dictionary(WordLists.read(WordLists.file(dir, es)), language = "es").isKnown("mañana"))
         } finally {
             server.stop(0)

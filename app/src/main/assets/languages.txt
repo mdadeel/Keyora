@@ -1,46 +1,46 @@
 # Languages besides English, Banglish and Bangla, which are built in. Tab-separated:
 # code, own name, English name, voice typing tag, letter layout, its own letters in the order holding a key offers them (other scripts: the whole alphabet),
 # then filled in by tools/build_langs.py: words that begin sentences, and the size and SHA-256 of languages/<code>.txt.gz
-es	Español	Spanish	es-ES	spanish	ñáéíóúü	No El La Él Me Ella	210690	6ad601b80d3731d1bdc7d306452bdc6c7a2b2fd97ba023f120ab214094dc10e5
-fr	Français	French	fr-FR	azerty	éèêëàâçîïôœùûüÿæ	Je Il Elle Le Tu Nous	209601	7b1dfe91717d012a306f56737e835340220521b9985b348a786deca70ea3e27f
-de	Deutsch	German	de-DE	german	äöüß	Ich Sie Er Die Das Es	230811	db878c0e2b0b0a23ad900dd0f37d57e8db2fa7e7f2d098ddb6fde3002235ff91
-pt-BR	Português (Brasil)	Portuguese (Brazil)	pt-BR	qwerty	ãáâàçéêíóõôúü	Eu Você Não Ele Ela Por	211748	c0741f7b043fc5a218f5db62445ad73d9d8eab32c285d32ae7496c0292bd9307
-pt-PT	Português (Portugal)	Portuguese (Portugal)	pt-PT	qwerty	ãáâàçéêíóõôúü	Eu Você Não Ele Ela Por	210721	0ac1c2f92bccdfe905058bde71e6c0e1e555359dfab54284823ba73ee5955b25
-it	Italiano	Italian	it-IT	qwerty	àèéìíòóùú	Non Io La Il Mi Ho	206994	61960b8c4c6fb67155b75afa6e11f70e7c051364b4447bc6462e17cbea65bba3
-nl	Nederlands	Dutch	nl-NL	qwerty	ëéèêïíöóüúá	Ik Hij De Het Ze We	223760	58e8fa2d2b17b2b79938b14a48f599604d636a9a1b26ff1251c589b01cf813c9
-tr	Türkçe	Turkish	tr-TR	turkish	çğıöşüâîû	Bu Ben Bir Onun Onu Bunu	210365	bacb122d1f57140ad667141021e17d00b8ddabaa4b12dc53512ec7fa7a9b456d
-id	Bahasa Indonesia	Indonesian	id-ID	qwerty	é	Aku Dia Saya Apa Kamu Apakah	203080	dcf9ef85469d2edc7dcd8adf29bc15b5d7a5b71e44c84c662ae50790e1c198ac
-ms	Bahasa Melayu	Malay	ms-MY	qwerty	é	Saya Dia Awak Adakah Kami Kita	209077	f1f020a4e79eeddc86ba62a5e30f54cfe1863fb46bb6475703b3037d441ec06d
-pl	Polski	Polish	pl-PL	qwerty	ąćęłńóśżź	Nie To Czy On Ona Jestem	208271	36784cd6a2e5cb41dc5c8321e53c4f0f85aed2df429e887bcbf970e81cb84351
-sv	Svenska	Swedish	sv-SE	swedish	åäöé	Jag Det Han Hon Vi Du	212576	cd3c23d3358cb94c5504b5f400039568bd801c5638fba0d082048745e84ce732
-da	Dansk	Danish	da-DK	danish	æøåé	Jeg Han Det Hun Vi Du	214417	6e330bb6075d2338cc742fa71a5e810021df1d2499f59067bac0e605d800d04e
-no	Norsk	Norwegian	nb-NO	norwegian	æøåéòôê	Jeg Det Han Du Hun Vi	209548	1021da5b8ebcb8449953ea3f0fd828c27dead3c8764e955c0003541e1ec179f9
-fi	Suomi	Finnish	fi-FI	swedish	äöåšž	Hän En Minä Se Olen Tämä	207979	6c4b077f45c1efc866da7dfe4461e311265e1c95d89d2cd3920d84755a6b66a6
-hu	Magyar	Hungarian	hu-HU	qwertz	áéíóöőúüű	Nem Az Ez Ne Egy Miért	218200	ee3709e4a9888702f9fff7a3d0e6f469cc40e0dc1a93ec2257bbdd9162edaf0a
-cs	Čeština	Czech	cs-CZ	qwertz	áčďěéíňóřšťůúýž	Je To Co Proč Jsem Mám	210830	97fdec3e1a4787702117f3a6c7ad4378a4ea8f6d64a5856d2a10540347fcf4d9
-sk	Slovenčina	Slovak	sk-SK	qwertz	áäčďéíľĺňóôŕšťúýž	Je Čo To Som Prečo Mám	209989	13eff753c35e7904bb5509232f42e47cfde58384586d317624a597e16013e404
-sl	Slovenščina	Slovenian	sl-SI	qwertz	čšžćđ	Ali Ne To Govoriš Kaj Govorite	196053	be7921c5633017e82f9e612f8efa4729e54cfbdbbc513b6393c5b293fbac98b5
-hr	Hrvatski	Croatian	hr-HR	qwertz	čćđšž	Ne On To Što Ja Ona	193393	890bc61f9a59f48454c5e250fb92a2f9a2a667ac3731b9bcf100658e73710f45
-bs	Bosanski	Bosnian	bs-BA	qwertz	čćđšž	Ne Ja On To Ovo Da	191497	a1fbafb4116d05c1ea7a26960fadd6fb88e904885555a9c772752b2b68ef88df
-sr	Srpski (latinica)	Serbian (Latin)	sr-RS	qwertz	čćđšž	Da Ne On To Ona Šta	180169	818654b4535f66779d02af4394dd9704a384c9c08f88624f73aad4688b08b814
-ro	Română	Romanian	ro-RO	qwerty	ăâîșț	Nu Am El Ea De Sunt	172707	3f9655c280b823e0b137e9060921b721a00b08bd788eb7502bc0042cab2f8102
-ca	Català	Catalan	ca-ES	catalan	àçéèíïóòúü	No El La En Ell Els	205768	2dedb626bdbcbf897842256ea9979387efe4fc637393d9d87a74c936ff7bb7f2
-gl	Galego	Galician	gl-ES	spanish	ñáéíóúüï	Non Os El Ela Que As	197317	cd362a90c495693aee8ce6beba09e2cdd5cac734228bdbb6d540d4beaea10074
-eu	Euskara	Basque	eu-ES	spanish	ñçü	Ez Nire Zer Ni Hau Zure	194928	91275eedd55af4d8fccf07ae9416bf96ee8b60d7a894bd88a90d738da2e42cc3
-et	Eesti	Estonian	et-EE	estonian	äõöüšž	Ma Kas Ta See Sa Mul	201550	0f9694622205e0359c59a001b6df38bce52fa77186d465595e72ba90a6e5e4d3
-lv	Latviešu	Latvian	lv-LV	qwerty	āčēģīķļņšūž	Es Vai Man Viņš Tas Tu	194780	af5d4c35532ba9a05b5f3e7152c5780f75eff474372a03384e3062427c509c6c
-lt	Lietuvių	Lithuanian	lt-LT	qwerty	ąčęėįšųūž	Aš Ar Jis Ji Tu Mes	206510	5f314b2bd2c8d61bb99f2b27713f66e597f3d7188101e93d30f1508b7583a485
-is	Íslenska	Icelandic	is-IS	icelandic	áéíóúýðþæö	Ég Það Hann Hún Þú Við	151209	e4d6a34450936742b7fcc9a85054156447e65ace925d109c36efba9dce694f23
-sq	Shqip	Albanian	sq-AL	qwerty	ëç	Nuk Unë Ajo Ai Do Më	185696	ecbe38993d7c10fc4b4129ad4b087d086406c9508865c5081ac6c8719c44f2ca
-ru	Русский	Russian	ru-RU	russian	абвгдеёжзийклмнопрстуфхцчшщъыьэюя	Он Ты Вы Это Она Мы	229464	2bd02ddf72cf2e3c238ef3fefa9a28986ce1b4f12c64a8fe8c06be2929ac5538
-uk	Українська	Ukrainian	uk-UA	ukrainian	абвгґдеєжзиіїйклмнопрстуфхцчшщьюя	Ти Це Він Ви Ми Мені	213333	60f52f8c9ba1b8e39f04e3893ebb3fc82ee11b25c810b49423afa03975dca8ba
-hi	हिन्दी	Hindi	hi-IN	hindi	अआइईउऊऋएऐओऔऑकखगघङचछजझञटठडढणतथदधनपफबभमयरलवशषसहािीुूृेैोौॉंःँ़्	मैं वह मुझे तुम क्या यह	60539	b3386eb9261fb43c9b6ab04651fc0608a8964e4eff37123ffd028f6fe851914f
-mr	मराठी	Marathi	mr-IN	marathi	अआइईउऊऋएऐओऔऑॲकखगघङचछजझञटठडढणतथदधनपफबभमयरऱलळवशषसहािीुूृेैोौॉॅंःँ्	मी मला तू ते तो तुम्ही	62852	5bd1fd9f61e48bf4100dfeaaea960166daf60c8c85cff478ecc46b5a1d7308fd
-ar	العربية	Arabic	ar-SA	arabic	ءآأؤإئابةتثجحخدذرزسشصضطظعغفقكلمنهوىي	هل كان لا لم أنا لقد	185136	5782a663c386d0644451e3a51df48eff0520652176816e9fd57eb1bce71c1801
-ur	اردو	Urdu	ur-PK	urdu	ءآأؤئابپتٹثجچحخدڈذرڑزژسشصضطظعغفقکگلمنںوہھۃیے	میں وہ مجھے اس کیا آپ	24250	90c0125ecea800c2d0e2ca24ced1c3cd3a6c8a43224073cf1a2e5385e4271520
-fa	فارسی	Persian	fa-IR	persian	ءآأؤئابپتثجچحخدذرزژسشصضطظعغفقکگلمنوهی‌	من او این آیا آن در	159273	5a00b8779b9612aef70585717e62715246f4543c311dd88a4949d5fa395ce03e
-vi	Tiếng Việt	Vietnamese	vi-VN	qwerty	ăâđêôơưáàảãạấầẩẫậắằẳẵặéèẻẽẹếềểễệíìỉĩịóòỏõọốồổỗộớờởỡợúùủũụứừửữựýỳỷỹỵ	Tôi Bạn Anh Chúng Cô Có	38792	3b9a34b5203e42fbd0547ee98325c5f425c4f15035199ff7347a11e5891e9c0a
-ko	한국어	Korean	ko-KR	korean	ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎㅏㅐㅑㅒㅓㅔㅕㅖㅗㅛㅜㅠㅡㅣ	나는 그는 그녀는 우리는 내가 우리	215919	505030b0d1acb6edcab18aae4404659050c2b83b43873e7f6a46dd8734db619c
-ta	தமிழ்	Tamil	ta-IN	tamil	அஆஇஈஉஊஎஏஐஒஓஔஃகஙசஞடணதநபமயரலவழளறனஜஷஸஹஶாிீுூெேைொோௌ்	நான் அவள் அவன் நீ எனக்கு டோம்	38346	9cef9211bef700722108af047b72efebb66f402b8e5c39a90bc3a8c56af8360f
-te	తెలుగు	Telugu	te-IN	telugu	అఆఇఈఉఊఋఎఏఐఒఓఔకఖగఘఙచఛజఝఞటఠడఢణతథదధనపఫబభమయరఱలళవశషసహాిీుూృెేైొోౌ్ంఃఁ	నువ్వు నేను ఇది నాకు అది మేరీ	31081	82ee936ca8bdc21882678eb229804589f0643dbc7aa0c1e0231998f9158e6e2a
-tl	Filipino	Filipino	fil-PH	qwerty	ñ	Hindi May Ang Gusto Wala Sa	48736	dfa14f65f78aff909a784ce4fc2bf3ee98a530c92d17ebfb72c8dcb5f5ce4ad6
+es	Español	Spanish	es-ES	spanish	ñáéíóúü	No El La Él Me Ella	397354	2f44778e3f202435e4ae2e01dd41a40c05c30bdf683f31857e014ab52c21a13d
+fr	Français	French	fr-FR	azerty	éèêëàâçîïôœùûüÿæ	Je Il Elle Le Tu Nous	327604	02de021ae44925ea30025018798568d79ba3c28932ef635014a0f06715f1237e
+de	Deutsch	German	de-DE	german	äöüß	Ich Sie Er Die Das Es	388969	323324d6c3452bd9bd8276153c2474c624f5acd98f49ae38ade554bef260cdc1
+pt-BR	Português (Brasil)	Portuguese (Brazil)	pt-BR	qwerty	ãáâàçéêíóõôúü	Eu Você Não Ele Ela Por	387538	c22c3f080ad142ce714453e4e5b6abcb0ad13773aaec3f00d5142e515b9e7afd
+pt-PT	Português (Portugal)	Portuguese (Portugal)	pt-PT	qwerty	ãáâàçéêíóõôúü	Eu Você Não Ele Ela Por	343278	4b8ad3bd7f2772f2bb570ebbd094b146ab24413fa9989b32589da54f6f3eb804
+it	Italiano	Italian	it-IT	qwerty	àèéìíòóùú	Non Io La Il Mi Ho	348733	ccd684ea947a114896552b3962e98a9e89efd4081f007a7277f8b5ad20630f17
+nl	Nederlands	Dutch	nl-NL	qwerty	ëéèêïíöóüúá	Ik Hij De Het Ze We	322388	05330b6dba0f7022f2c37584052d46106079cae9db294bbe8ef1ebf4ca0e5d50
+tr	Türkçe	Turkish	tr-TR	turkish	çğıöşüâîû	Bu Ben Bir Onun Onu Bunu	436213	2c8201a317ee0fb62d133970544c938cb3641f674c930b131bb6d2478288f952
+id	Bahasa Indonesia	Indonesian	id-ID	qwerty	é	Aku Dia Saya Apa Kamu Apakah	295862	ce018c573e00883c4e2d885f4db4d54da8ba03817e957a057cd3a40ec5489523
+ms	Bahasa Melayu	Malay	ms-MY	qwerty	é	Saya Dia Awak Adakah Kami Kita	289176	5dc1c71f8650b4232cc48e5ad59e0affec672036ea5e7fab94743908d8edcb6c
+pl	Polski	Polish	pl-PL	qwerty	ąćęłńóśżź	Nie To Czy On Ona Jestem	342884	da6212c7dc161cee8a1f83e309660c7fef1884d21b58f758cf9a93555b372b1f
+sv	Svenska	Swedish	sv-SE	swedish	åäöé	Jag Det Han Hon Vi Du	292394	35c410e78ac0efebe0836354e0f5024b8cd45a2e85fd0e338c3f9d2bfd7e85f7
+da	Dansk	Danish	da-DK	danish	æøåé	Jeg Han Det Hun Vi Du	295441	db931db2b06a0cb92532adf1186f6390979165e79cc85e48d631f16500b63577
+no	Norsk	Norwegian	nb-NO	norwegian	æøåéòôê	Jeg Det Han Du Hun Vi	281556	c770135689794def2984ede45d740bf9dc458d1a03d1ac2df6bfdb64f3e01356
+fi	Suomi	Finnish	fi-FI	swedish	äöåšž	Hän En Minä Se Olen Tämä	347046	bf214342b186fa38089f2974cbe37a5a864a8a4a212f35e23f49f37f038df7e8
+hu	Magyar	Hungarian	hu-HU	qwertz	áéíóöőúüű	Nem Az Ez Ne Egy Miért	343970	5b8e80dfcc2cf290a7843253fe2a0e863f5591af6b441f7b16aeddcb8a31251c
+cs	Čeština	Czech	cs-CZ	qwertz	áčďěéíňóřšťůúýž	Je To Co Proč Jsem Mám	314166	e42fdc7c4e2798dabe94e22f3a87c8bc48db49ed2a69f1e517832c10d2a7153e
+sk	Slovenčina	Slovak	sk-SK	qwertz	áäčďéíľĺňóôŕšťúýž	Je Čo To Som Prečo Mám	289110	de9f8ee035ac1ed0dc23e7d58811eee0aca6fd65c160cb1d92490cbe64edd62a
+sl	Slovenščina	Slovenian	sl-SI	qwertz	čšžćđ	Ali Ne To Govoriš Kaj Govorite	300539	a170f12230ab434f68df5b64bf6b60b8080c0d8b50e758764bfaf9ecc2c8112d
+hr	Hrvatski	Croatian	hr-HR	qwertz	čćđšž	Ne On To Što Ja Ona	283691	efca8df9ed04f1fa28be96c559e172191bcba1e8715f47c538570d836c66a120
+bs	Bosanski	Bosnian	bs-BA	qwertz	čćđšž	Ne Ja On To Ovo Da	270990	b8e4add703f2d850ab8da7e84b22c7d7b586860045cb1b2c72c9e4d899f93947
+sr	Srpski (latinica)	Serbian (Latin)	sr-RS	qwertz	čćđšž	Da Ne On To Ona Šta	255777	08a79c58d7a99b8b1fb87ca361738595147611af00bd11499cfa043ac5f12e73
+ro	Română	Romanian	ro-RO	qwerty	ăâîșț	Nu Am El Ea De Sunt	279619	2e610a00da36408c2b78b0d5fec7f57ce07dda341d2dc3f329890672ef4053a0
+ca	Català	Catalan	ca-ES	catalan	àçéèíïóòúü	No El La En Ell Els	262622	24ce92a28ad5924b9cc4a77824b25bdd70343894003ef295960c21d7ad195af3
+gl	Galego	Galician	gl-ES	spanish	ñáéíóúüï	Non Os El Ela Que As	266028	b35faa44e10008280b7c54cdbb58489c34557b673a3bc1a03a8a5b3c764cd712
+eu	Euskara	Basque	eu-ES	spanish	ñçü	Ez Nire Zer Ni Hau Zure	286497	972ec53c3b9fb6253b121d399351992f3ceccc768694e02f20d170f0cab7ea9a
+et	Eesti	Estonian	et-EE	estonian	äõöüšž	Ma Kas Ta See Sa Mul	289026	c0b05956fdfd227ee2aed3e5529beeca2a846e11ecb3b3c44e8acd2d97282f1d
+lv	Latviešu	Latvian	lv-LV	qwerty	āčēģīķļņšūž	Es Vai Man Viņš Tas Tu	264959	24f8e884b799ed5d93e3ca7f74b72b615caa42f364ef74a4011eae2676c9a001
+lt	Lietuvių	Lithuanian	lt-LT	qwerty	ąčęėįšųūž	Aš Ar Jis Ji Tu Mes	315194	37b13b7935c5109cb619caa491e77226503d499f6a7d4aeb112a3aba0a71cdc3
+is	Íslenska	Icelandic	is-IS	icelandic	áéíóúýðþæö	Ég Það Hann Hún Þú Við	219809	4e153ce99848e318d03538c3bcee59a38bcb0639c3d5eca81887ec3cc09b3131
+sq	Shqip	Albanian	sq-AL	qwerty	ëç	Nuk Unë Ajo Ai Do Më	256941	820e04fc14c33606503f94d9f776a2229113b31d637cac22e1ea11bf3e66636e
+ru	Русский	Russian	ru-RU	russian	абвгдеёжзийклмнопрстуфхцчшщъыьэюя	Он Ты Вы Это Она Мы	479085	c30ec5ab8cce8fc2da83a158d7fb925020265730c017396ec1d62793ded7d716
+uk	Українська	Ukrainian	uk-UA	ukrainian	абвгґдеєжзиіїйклмнопрстуфхцчшщьюя	Ти Це Він Ви Ми Мені	311918	efde4e0b83ef3b914e5f81eaf0a3e634643e03ffe90ee42fa27994ce1794fc68
+hi	हिन्दी	Hindi	hi-IN	hindi	अआइईउऊऋएऐओऔऑकखगघङचछजझञटठडढणतथदधनपफबभमयरलवशषसहािीुूृेैोौॉंःँ़्	मैं वह मुझे तुम क्या यह	92798	f978b3e4c84336dc4668cf3e81f9f59e9076856702af25313c42f6b70d40b10c
+mr	मराठी	Marathi	mr-IN	marathi	अआइईउऊऋएऐओऔऑॲकखगघङचछजझञटठडढणतथदधनपफबभमयरऱलळवशषसहािीुूृेैोौॉॅंःँ्	मी मला तू ते तो तुम्ही	90737	6cabb10742f91b994a18baf28f1ff8e1ded003e6dd18e8ab079ac634df2650a6
+ar	العربية	Arabic	ar-SA	arabic	ءآأؤإئابةتثجحخدذرزسشصضطظعغفقكلمنهوىي	هل كان لا لم أنا لقد	440929	952ced5448f2fa5a353a53e8a90bb4347542450352d823dfc9aeab42edbeb9cb
+ur	اردو	Urdu	ur-PK	urdu	ءآأؤئابپتٹثجچحخدڈذرڑزژسشصضطظعغفقکگلمنںوہھۃیے	میں وہ مجھے اس کیا آپ	36729	f895455ddc070a9127ab3a2acd3eb4dcfa023634517934f441efbefadabf1d9b
+fa	فارسی	Persian	fa-IR	persian	ءآأؤئابپتثجچحخدذرزژسشصضطظعغفقکگلمنوهی‌	من او این آیا آن در	346970	6bf259f8b0a61b797a518ff36a50cdfdb53efe8777375742b8207a991813fec9
+vi	Tiếng Việt	Vietnamese	vi-VN	qwerty	ăâđêôơưáàảãạấầẩẫậắằẳẵặéèẻẽẹếềểễệíìỉĩịóòỏõọốồổỗộớờởỡợúùủũụứừửữựýỳỷỹỵ	Tôi Bạn Anh Chúng Cô Có	109141	708d6887a3fc96f546174d273a8324585507156f9024f2118e6d65c0d6a85b1f
+ko	한국어	Korean	ko-KR	korean	ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎㅏㅐㅑㅒㅓㅔㅕㅖㅗㅛㅜㅠㅡㅣ	나는 그는 그녀는 우리는 내가 우리	297374	96df14ed64937b1bcad52cc71370a287e48eb40f29fa2e047adb513dee3cd54f
+ta	தமிழ்	Tamil	ta-IN	tamil	அஆஇஈஉஊஎஏஐஒஓஔஃகஙசஞடணதநபமயரலவழளறனஜஷஸஹஶாிீுூெேைொோௌ்	நான் அவள் அவன் நீ எனக்கு டோம்	45437	febfcdaf357daf3151669b1d59f9e4909f2d139944a826317a11572dba97d9d7
+te	తెలుగు	Telugu	te-IN	telugu	అఆఇఈఉఊఋఎఏఐఒఓఔకఖగఘఙచఛజఝఞటఠడఢణతథదధనపఫబభమయరఱలళవశషసహాిీుూృెేైొోౌ్ంఃఁ	నువ్వు నేను ఇది నాకు అది మేరీ	36077	ab4dc92395cc204d9e0ba0709fa865660302bd52f40cc2f7f4d288bb738a46d6
+tl	Filipino	Filipino	fil-PH	qwerty	ñ	Hindi May Ang Gusto Wala Sa	67100	25831bb103d84581e96fd517508b33f3e3605c7a8792a678b40129ecd722146e

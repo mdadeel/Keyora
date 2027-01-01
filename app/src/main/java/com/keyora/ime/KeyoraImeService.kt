@@ -104,7 +104,7 @@ class KeyoraImeService : InputMethodService(), KeyoraKeyboardListener, DrawerAct
     /** What [applyLanguage] last worked with. */
     private var applied: List<Any>? = null
     private var bangla: Dictionary? = null
-    private var nextWords: Map<String, String> = emptyMap()
+    private var builtInNext: Map<String, String> = emptyMap()
     private var emoji: EmojiData? = null
     private var model: UserModel? = null
     /** The word just typed by a swipe and the other words it could have been. */
@@ -153,7 +153,7 @@ class KeyoraImeService : InputMethodService(), KeyoraKeyboardListener, DrawerAct
             model = withContext(Dispatchers.IO) { UserModel.applyPacks(this@KeyoraImeService, prefs.banglish) }
             model?.packOn = wordsCode(prefs.language) == "en"
             bangla = withContext(Dispatchers.IO) { Dictionary(assets.open("bangla.txt").bufferedReader()) }
-            nextWords = withContext(Dispatchers.IO) { assets.open("next.txt").bufferedReader().useLines(WordSuggestions::readNext) }
+            builtInNext = withContext(Dispatchers.IO) { assets.open("next.txt").bufferedReader().useLines(WordSuggestions::readNext) }
             emoji = withContext(Dispatchers.IO) { EmojiData(this@KeyoraImeService) }
         }
         scope.launch(Dispatchers.IO) { runCatching { vault.deleteOrphanImages() } }
@@ -161,6 +161,9 @@ class KeyoraImeService : InputMethodService(), KeyoraKeyboardListener, DrawerAct
 
     /** The word list [language] types with: English, Banglish and বাংলা are mixed all the time, so they share one. */
     private fun wordsCode(language: String): String = Languages.of(this, language)?.code ?: "en"
+
+    /** What usually follows each word in the language in use. */
+    private fun nextWords(): Map<String, String> = if (wordsCode(prefs.language) == "en") builtInNext else dictionary?.next.orEmpty()
 
     /** The picked languages, the one in use and which word lists are on the phone. */
     private fun languageState(): List<Any> =
@@ -196,6 +199,18 @@ class KeyoraImeService : InputMethodService(), KeyoraKeyboardListener, DrawerAct
                     refresh()
                 }
             }
+            // On its own: starting up waits for the lists, never for the internet
+            scope.launch { updateLists(wanted) }
+        }
+    }
+
+    private suspend fun updateLists(codes: List<String>) {
+        for (c in codes) {
+            val language = Languages.of(this, c) ?: continue
+            val list = withContext(Dispatchers.IO) { if (WordLists.update(this@KeyoraImeService, language)) readDictionary(c) else null } ?: continue
+            if (c !in dictionaries) continue
+            dictionaries[c] = list
+            if (c == wordsCode(prefs.language)) dictionary = list
         }
     }
 
@@ -670,7 +685,7 @@ class KeyoraImeService : InputMethodService(), KeyoraKeyboardListener, DrawerAct
         val before = snapshot ?: before()
         if (!TextRules.isPlainWord(before)) return false
         val typed = TextRules.trailingWord(before)
-        val fixed = WordSuggestions.correction(before, dictionary, model, otherDictionaries(), gentle = !prefs.strongCorrect, next = if (prefs.language == "en") nextWords else emptyMap()) ?: return false
+        val fixed = WordSuggestions.correction(before, dictionary, model, otherDictionaries(), gentle = !prefs.strongCorrect, next = nextWords()) ?: return false
         ic.deleteSurroundingText(typed.length, 0)
         ic.commitText(fixed + separator, 1)
         lastFix = Fix(typed, fixed, separator, TextRules.previousWord(before))
@@ -955,7 +970,7 @@ class KeyoraImeService : InputMethodService(), KeyoraKeyboardListener, DrawerAct
                 if (grammar != null) {
                     return@withContext WordSuggestions.SuggestionResult(listOf(grammar.replacement, grammar.original), grammar.replaceLength, null)
                 }
-                val words = WordSuggestions.suggest(before, dictionary, model, prefs.textShortcuts, next = if (code == "en") nextWords else emptyMap(), bangla = bangla, starters = if (prefs.bangla) WordSuggestions.banglaStarters else Languages.of(this@KeyoraImeService, code)?.starters, others = others, gentle = !prefs.strongCorrect)
+                val words = WordSuggestions.suggest(before, dictionary, model, prefs.textShortcuts, next = nextWords(), bangla = bangla, starters = if (prefs.bangla) WordSuggestions.banglaStarters else Languages.of(this@KeyoraImeService, code)?.starters, others = others, gentle = !prefs.strongCorrect)
                 // The word with its emoji takes the third place: tapping it keeps the word and adds the emoji
                 val typed = TextRules.trailingWord(before)
                 val pick = typed.takeIf { code == "en" && prefs.emojiSuggestions && words.replaceLength > 0 }?.let { emoji?.forWord(it) }

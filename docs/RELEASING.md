@@ -17,7 +17,7 @@
 
 ## Word lists
 
-The app downloads `languages/<code>.txt.gz` at the tag named in `data/WordLists.kt` (`words-2`) and checks them against `languages.txt`. After rebuilding a list, change that name to a new tag and push the tag before publishing the release. Never move or delete an old one: installed versions still download from it.
+The app downloads `languages/<code>.txt.gz` at the tag named in `data/WordLists.kt` (`words-3`) and checks them against `languages.txt`. `tools/build_next.py` adds the next words, so run it after `build_langs.py` or `build_words.py`. After rebuilding a list, change that name to a new tag and push the tag before publishing the release. Never move or delete an old one: installed versions still download from it.
 
 ## App stores
 

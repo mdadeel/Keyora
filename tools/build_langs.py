@@ -2,6 +2,8 @@
 
 Usage: python -I tools/build_langs.py <sources dir> <assets dir> <languages dir> [held-out sentences dir]
 
+Run tools/build_next.py afterwards: it adds the third column, the words that usually come next.
+
 The app downloads the lists from the repository at the tag in WordLists.kt and checks their SHA-256. After changing or
 adding a list, make a new tag and put it there; never move an old one, or installed versions can't add languages.
 

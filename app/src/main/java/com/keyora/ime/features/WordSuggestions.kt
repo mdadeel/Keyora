@@ -61,15 +61,16 @@ object WordSuggestions {
                 val base = typed.dropLast(2)
                 JUKTOBORNO_HINTS[typed[typed.length - 2]]?.map { base + it }.orEmpty()
             } else emptyList()
-            val words = model?.complete(typed, 2, previous).orEmpty() + bangla?.complete(typed, max).orEmpty()
+            val words = model?.complete(typed, 2, previous).orEmpty() + bangla?.complete(typed, max, expected(previous, next, model)).orEmpty()
             return SuggestionResult((listOfNotNull(expansion) + conjuncts + words).distinct().take(max), typed.length)
         }
         val banglish = isBanglishText(before.dropLast(typed.length), dictionary, model)
-        val fix = fix(typed, banglish, dictionary, model, others, expected(previous, next, model))
+        val expected = expected(previous, next, model)
+        val fix = fix(typed, banglish, dictionary, model, others, expected)
         val correction = fix?.takeIf { it.sure && (!gentle || isClear(typed, it.word, banglish, dictionary, model, others)) }?.word
         val known = model?.complete(typed, max * 2, previous).orEmpty().filterNot { isForeign(it, dictionary, others) }
         val (own, listed) = known.partition { model!!.uses(it) >= UserModel.KNOWN_AFTER }
-        val english = dictionary?.complete(typed, max).orEmpty()
+        val english = dictionary?.complete(typed, max, expected).orEmpty()
         val words = when (banglish) {
             true -> known.filterNot { isRare(it, dictionary, model) }.let { mix(it, english.filter { w -> (dictionary?.frequency(w) ?: 0) >= COMMON_ENGLISH }) } + english + known
             false -> mix(own.take(2) + english, listed.filter { typed.length > 1 && isBanglish(it, dictionary, model) && model!!.packFrequency(it) >= COMMON_BANGLISH }.take(1)) + listed

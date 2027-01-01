@@ -2,6 +2,7 @@ package com.keyora.ime.data
 
 import android.content.Context
 import com.keyora.ime.features.Language
+import com.keyora.ime.voice.VoiceModels
 import java.io.BufferedReader
 import java.io.File
 import java.io.IOException
@@ -15,8 +16,7 @@ import java.util.zip.GZIPInputStream
  * against the checksum in languages.txt and kept in private storage; after that typing never needs the internet.
  */
 object WordLists {
-    // shortcut: a list already on the phone isn't replaced when a new app version has a better one; compare checksums then
-    private const val BASE = "https://raw.githubusercontent.com/mdadeel/Keyora/words-2/languages/"
+    private const val BASE = "https://raw.githubusercontent.com/mdadeel/Keyora/words-3/languages/"
 
     fun has(context: Context, language: Language): Boolean = file(dir(context), language).exists()
 
@@ -27,6 +27,15 @@ object WordLists {
     }
 
     fun download(context: Context, language: Language): Result<Unit> = fetch(dir(context), language)
+
+    /** Replaces a list this version of Keyora has a better one for, on Wi-Fi; the old one works until then. True when there is a new one to read. */
+    fun update(context: Context, language: Language): Boolean =
+        isOld(dir(context), language) && !VoiceModels.onMobileData(context) && download(context, language).isSuccess
+
+    internal fun isOld(dir: File, language: Language): Boolean = file(dir, language).let { it.exists() && sha(it.readBytes()) != language.sha256 }
+
+    private fun sha(bytes: ByteArray, size: Int = bytes.size) =
+        MessageDigest.getInstance("SHA-256").apply { update(bytes, 0, size) }.digest().joinToString("") { "%02x".format(it) }
 
     private fun dir(context: Context) = File(context.filesDir, "languages")
 
@@ -49,8 +58,7 @@ object WordLists {
             val bytes = ByteArray(language.bytes + 1)
             var size = 0
             conn.inputStream.use { while (size < bytes.size) size += it.read(bytes, size, bytes.size - size).takeIf { n -> n > 0 } ?: break }
-            val sha = MessageDigest.getInstance("SHA-256").apply { update(bytes, 0, size) }.digest().joinToString("") { "%02x".format(it) }
-            check(sha == language.sha256) { "Wrong checksum" }
+            check(sha(bytes, size) == language.sha256) { "Wrong checksum" }
             dir.mkdirs()
             temp.outputStream().use { it.write(bytes, 0, size) }
             if (!temp.renameTo(target)) throw IllegalStateException("Couldn't save the list")
