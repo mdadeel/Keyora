@@ -27,7 +27,7 @@
     <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/5.png" width="32%" alt="The clipboard panel in the Clover Jelly theme, with saved text, a link and a photo">
 </p>
 
-**Keyora is a free, open-source Android keyboard (GPL-3.0) that types in more than 40 languages, offline.** Add the languages you use, and switch by holding the space bar and sliding to one. It learns your words on your phone, and the whole app is about 2 MB.
+**Keyora is a free, open-source Android keyboard (GPL-3.0) that types in more than 40 languages, offline.** Add the languages you use, and switch by holding the space bar and sliding to one. It learns your words on your phone, and the whole app is about 3 MB.
 
 ## Download
 
