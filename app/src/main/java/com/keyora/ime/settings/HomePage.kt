@@ -16,6 +16,7 @@ import com.keyora.ime.features.UserModel
 import com.keyora.ime.theme.KeyoraPrefs
 import com.keyora.ime.theme.KeyoraThemes
 import com.keyora.ime.theme.KeyoraType
+import com.keyora.ime.ui.KeyoraIcons
 import com.keyora.ime.updates.UpdateChecker
 import com.keyora.ime.voice.VoiceModels
 
@@ -181,11 +182,17 @@ internal fun KeyoraSettingsActivity.buildSetup(root: LinearLayout, enabled: Bool
 
     fun step(done: Boolean, current: Boolean, title: String, detail: String, button: String, run: () -> Unit) = card(18, 16).apply {
         alpha = if (current || done) 1f else 0.5f
-        addView(TextView(context).apply {
-            text = if (done) "✓  $title" else title
-            textSize = 17f
-            typeface = KeyoraType.of(context, 700)
-            setTextColor(if (done) accentInk else textMain)
+        addView(LinearLayout(context).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            if (done) addView(KeyoraIcons.ToolIconView(context, "done", accentInk).apply {
+                importantForAccessibility = android.view.View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            }, LinearLayout.LayoutParams(dp(20), dp(20)).apply { rightMargin = dp(8) })
+            addView(TextView(context).apply {
+                text = title
+                textSize = 17f
+                typeface = KeyoraType.of(context, 700)
+                setTextColor(if (done) accentInk else textMain)
+            })
         })
         if (done) return@apply
         addView(TextView(context).apply {

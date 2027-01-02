@@ -3,6 +3,7 @@ package com.keyora.ime.settings
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.InsetDrawable
 import android.text.TextUtils
 import android.view.Gravity
 import android.view.View
@@ -17,6 +18,7 @@ import com.keyora.ime.theme.KeyoraPrefs
 import com.keyora.ime.theme.KeyoraTheme
 import com.keyora.ime.theme.KeyoraThemes
 import com.keyora.ime.theme.KeyoraType
+import com.keyora.ime.ui.KeyoraIcons
 import kotlinx.coroutines.launch
 
 /** The real keyboard in [theme], drawn small at [width] pixels. */
@@ -59,13 +61,13 @@ internal fun KeyoraSettingsActivity.buildThemeRoute(root: LinearLayout): View {
     fun refreshSelection() {
         swatchCards.forEach { (id, v) ->
             val selected = id == prefs.themeId
-            v.background = rounded(
+            v.background = ripple(
                 cardBg,
                 14f,
                 if (selected) accentInk else cardStroke,
                 if (selected) 2.5f else 1f
             )
-            val check = v.findViewWithTag<TextView>("check")
+            val check = v.findViewWithTag<View>("check")
             check?.visibility = if (selected) View.VISIBLE else View.INVISIBLE
             v.isSelected = selected
             val sound = KeyoraThemes.byId(id).sound
@@ -107,6 +109,7 @@ internal fun KeyoraSettingsActivity.buildThemeRoute(root: LinearLayout): View {
                     orientation = LinearLayout.VERTICAL
                     isClickable = true
                     isFocusable = true
+                    background = rowRipple(10f)
                     contentDescription = "${theme.name} theme"
                     setPadding(dp(5), dp(5), dp(5), dp(4))
                     addView(ImageView(context).apply {
@@ -171,12 +174,10 @@ internal fun KeyoraSettingsActivity.buildThemeRoute(root: LinearLayout): View {
                         setTextColor(textMain)
                         layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
                     })
-                    addView(TextView(context).apply {
+                    addView(KeyoraIcons.ToolIconView(context, "done", accentInk).apply {
                         tag = "check"
-                        text = "✓"
-                        textSize = 13f
-                        typeface = KeyoraType.of(context, 700)
-                        setTextColor(accentInk)
+                        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                        layoutParams = LinearLayout.LayoutParams(dp(18), dp(18))
                     })
                 })
                 theme.sound?.let { sound ->
@@ -246,14 +247,18 @@ internal fun KeyoraSettingsActivity.buildThemeRoute(root: LinearLayout): View {
                     setPadding(dp(2), dp(4), dp(2), dp(10))
                     repeat(count) { i ->
                         addView(View(context).apply {
-                            background = draw(i).apply {
+                            val circle = draw(i).apply {
                                 shape = GradientDrawable.OVAL
                                 val on = mine && i == selected
                                 setStroke(dp(if (on) 3 else 1), if (on) accentInk else cardStroke)
                             }
+                            background = InsetDrawable(circle, dp(5))
                             contentDescription = spoken(i)
+                            isClickable = true
+                            isFocusable = true
+                            isSelected = mine && i == selected
                             setOnClickListener { pick { onPick(i) } }
-                        }, LinearLayout.LayoutParams(dp(38), dp(38)).apply { rightMargin = dp(10) })
+                        }, LinearLayout.LayoutParams(dp(48), dp(48)).apply { rightMargin = dp(2) })
                     }
                 })
             }

@@ -174,22 +174,24 @@ internal fun KeyoraSettingsActivity.buildVaultRoute(root: LinearLayout) {
                 })
                 row.addView(KeyoraIcons.ToolIconView(owner, if (clip.pinned) "unpin" else "pin", if (clip.pinned) accentInk else textMuted).apply {
                     contentDescription = if (clip.pinned) "Unpin clip" else "Pin clip"
+                    background = rowRipple(99f)
                     setOnClickListener {
                         owner.lifecycleScope.launch {
                             withContext(Dispatchers.IO) { vault.togglePin(clip.id, !clip.pinned) }
                             populate(searchBox.text.toString())
                         }
                     }
-                }, LinearLayout.LayoutParams(dp(44), dp(44)))
+                }, LinearLayout.LayoutParams(dp(48), dp(48)))
                 row.addView(KeyoraIcons.ToolIconView(owner, "trash", textMuted).apply {
                     contentDescription = "Delete clip"
+                    background = rowRipple(99f)
                     setOnClickListener {
                         owner.lifecycleScope.launch {
                             withContext(Dispatchers.IO) { vault.delete(clip.id) }
                             populate(searchBox.text.toString())
                         }
                     }
-                }, LinearLayout.LayoutParams(dp(44), dp(44)))
+                }, LinearLayout.LayoutParams(dp(48), dp(48)))
                 listHost.addView(row)
             }
             applyFont(listHost)

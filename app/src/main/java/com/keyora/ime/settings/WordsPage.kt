@@ -61,8 +61,9 @@ internal fun KeyoraSettingsActivity.buildWordsRoute(root: LinearLayout) {
                         textSize = 12.5f
                         setTextColor(textMuted)
                     })
-                    addView(KeyoraIcons.ToolIconView(context, "close", textMuted).apply {
+                    addView(KeyoraIcons.ToolIconView(context, "trash", textMuted).apply {
                         contentDescription = "Forget $word"
+                        background = rowRipple(99f)
                         setOnClickListener {
                             model.forget(word)
                             model.save()
@@ -70,7 +71,7 @@ internal fun KeyoraSettingsActivity.buildWordsRoute(root: LinearLayout) {
                             learned = model.learned()
                             populate()
                         }
-                    }, LinearLayout.LayoutParams(dp(44), dp(44)))
+                    }, LinearLayout.LayoutParams(dp(48), dp(48)))
                 })
             }
             val note = when {

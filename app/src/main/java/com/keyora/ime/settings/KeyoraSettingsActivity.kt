@@ -227,6 +227,7 @@ class KeyoraSettingsActivity : AppCompatActivity() {
 
     private val backStack = ArrayDeque<SettingsRoute>()
     private var currentRoute: SettingsRoute = SettingsRoute.HOME
+    private var renderedRoute: SettingsRoute? = null
     /** Increments whenever the page is rebuilt, so slow background queries from an old page are dropped. */
     internal var routeGeneration = 0
 
@@ -380,14 +381,22 @@ class KeyoraSettingsActivity : AppCompatActivity() {
 
     private fun applyCurrentInsets() {
         val page = hostContainer.getChildAt(0) as? LinearLayout ?: return
+        val maxContentW = dp(560)
+        val screenW = resources.displayMetrics.widthPixels
+        val sidePad = maxOf(dp(16), (screenW - maxContentW) / 2)
         val topBar = page.getChildAt(0)
-        topBar?.setPadding(dp(16), insetTop + dp(10), dp(16), dp(10))
-        // The Theme page inserts a pinned preview card between the top bar and the scroll view
+        topBar?.setPadding(sidePad, insetTop + dp(10), sidePad, dp(10))
+        // The Theme and Layout pages insert a pinned preview card between the top bar and the scroll view
+        val pinned = (1 until page.childCount).firstOrNull { page.getChildAt(it) !is ScrollView }?.let { page.getChildAt(it) }
+        (pinned?.layoutParams as? LinearLayout.LayoutParams)?.apply {
+            leftMargin = sidePad
+            rightMargin = sidePad
+        }
         val scroll = (0 until page.childCount)
             .firstOrNull { page.getChildAt(it) is ScrollView }
             ?.let { page.getChildAt(it) as ScrollView } ?: return
         val content = scroll.getChildAt(0)
-        content?.setPadding(dp(16), dp(6), dp(16), insetBottom + dp(24))
+        content?.setPadding(sidePad, dp(6), sidePad, insetBottom + dp(24))
     }
 
     /** Applies the brand font wherever a view did not choose a weight itself. */
@@ -397,6 +406,10 @@ class KeyoraSettingsActivity : AppCompatActivity() {
     }
 
     internal fun renderRoute() {
+        val sameRoute = renderedRoute == currentRoute
+        val savedScrollY = if (sameRoute) pageScroll()?.scrollY ?: 0 else 0
+        val switching = renderedRoute != null && !sameRoute
+        renderedRoute = currentRoute
         routeGeneration++
         prefs.editSlot = slotShown.takeIf { currentRoute == SettingsRoute.PREFERENCES }
         hostContainer.removeAllViews()
@@ -465,6 +478,11 @@ class KeyoraSettingsActivity : AppCompatActivity() {
         applyFont(page)
         hostContainer.addView(page)
         applyCurrentInsets()
+        if (savedScrollY > 0) scroll.post { scroll.scrollTo(0, savedScrollY) }
+        if (switching && android.animation.ValueAnimator.areAnimatorsEnabled()) {
+            page.alpha = 0f
+            page.animate().alpha(1f).setDuration(140L).start()
+        }
     }
 
 

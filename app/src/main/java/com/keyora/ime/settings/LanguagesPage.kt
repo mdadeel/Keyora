@@ -67,6 +67,8 @@ internal fun KeyoraSettingsActivity.builtIn(code: String) = when (code) {
 internal fun KeyoraSettingsActivity.languageRow(name: String, detail: String, action: String, onTap: (() -> Unit)?) = LinearLayout(this).apply {
     orientation = LinearLayout.HORIZONTAL
     gravity = Gravity.CENTER_VERTICAL
+    minimumHeight = dp(52)
+    if (onTap != null) background = rowRipple()
     setPadding(dp(4), dp(10), dp(4), dp(10))
     contentDescription = if (action == "Adding…" || onTap != null) "$action $name, $detail" else "$name, $detail"
     isFocusable = true
