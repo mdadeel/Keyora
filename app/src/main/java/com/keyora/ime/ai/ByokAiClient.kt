@@ -108,11 +108,41 @@ class ByokAiClient(context: Context) {
         }
     }
 
+    /** Verifies the URL and API key without sending any typed text. */
+    suspend fun testConnection(url: String = baseUrl, key: String = apiKey): Result<Unit> = withContext(Dispatchers.IO) {
+        val cleanUrl = url.trim().trimEnd('/')
+        val cleanKey = key.trim()
+        if (!isHttpsUrl(cleanUrl)) return@withContext Result.failure(IllegalArgumentException("Base URL must start with https://."))
+        if (cleanKey.isBlank()) return@withContext Result.failure(IllegalStateException("Paste an API key first."))
+        val conn = (URL(checkUrl(cleanUrl)).openConnection() as HttpURLConnection).apply {
+            requestMethod = "GET"
+            connectTimeout = 10_000
+            readTimeout = 10_000
+            instanceFollowRedirects = false
+            setRequestProperty("Authorization", "Bearer $cleanKey")
+        }
+        try {
+            val code = conn.responseCode
+            when {
+                code in 200..299 -> Result.success(Unit)
+                code == 401 || code == 403 -> Result.failure(KeyRefused("${URL(cleanUrl).host} refused your API key (error $code)."))
+                else -> Result.failure(RuntimeException("Server returned HTTP $code"))
+            }
+        } catch (e: Exception) {
+            Result.failure(e)
+        } finally {
+            conn.disconnect()
+        }
+    }
+
     /** The provider said no to the key itself, so trying again won't help. */
     class KeyRefused(message: String) : Exception(message)
 
     companion object {
         private const val FILE = "keyora_ai_secrets"
+
+        /** An address that answers only to a working key. OpenRouter lists its models to anyone. */
+        internal fun checkUrl(base: String) = if (URI(base).host.equals("openrouter.ai", ignoreCase = true)) "$base/key" else "$base/models"
 
         fun isHttpsUrl(url: String): Boolean {
             val uri = runCatching { URI(url.trim()) }.getOrNull() ?: return false

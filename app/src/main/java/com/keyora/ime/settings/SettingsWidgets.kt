@@ -2,21 +2,31 @@ package com.keyora.ime.settings
 
 import android.content.res.ColorStateList
 import android.graphics.Color
+import android.graphics.Outline
+import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.InsetDrawable
+import android.graphics.drawable.LayerDrawable
+import android.graphics.drawable.RippleDrawable
 import android.text.InputType
 import android.text.TextUtils
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
+import android.view.ViewOutlineProvider
 import android.widget.Button
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.SeekBar
+import android.widget.Switch
 import android.widget.TextView
+import androidx.core.content.ContextCompat
+import androidx.core.graphics.ColorUtils
+import androidx.core.view.AccessibilityDelegateCompat
 import androidx.core.view.ViewCompat
+import androidx.core.view.accessibility.AccessibilityNodeInfoCompat
 import com.keyora.ime.R
 import com.keyora.ime.theme.KeyoraTheme
 import com.keyora.ime.theme.KeyoraThemes
@@ -35,16 +45,35 @@ internal fun KeyoraSettingsActivity.rounded(fill: Int, radiusDp: Float, strokeCo
         }
     }
 
+internal fun KeyoraSettingsActivity.ripple(fill: Int, radiusDp: Float, strokeColor: Int = 0, strokeDp: Float = 0f): Drawable {
+    val content = rounded(fill, radiusDp, strokeColor, strokeDp)
+    val mask = rounded(Color.WHITE, radiusDp)
+    return RippleDrawable(ColorStateList.valueOf(ColorUtils.setAlphaComponent(textMain, 0x1A)), content, mask)
+}
+
+internal fun KeyoraSettingsActivity.rowRipple(radiusDp: Float = 12f): Drawable =
+    RippleDrawable(ColorStateList.valueOf(ColorUtils.setAlphaComponent(textMain, 0x1A)), null, rounded(Color.WHITE, radiusDp))
+
+internal fun KeyoraSettingsActivity.keyoraIcon(sizeDp: Int, radiusDp: Float): ImageView = ImageView(this).apply {
+    val bg = ContextCompat.getDrawable(context, R.drawable.ic_launcher_background)!!
+    val fg = ContextCompat.getDrawable(context, R.drawable.ic_launcher_foreground)!!
+    val pad = dp(sizeDp) / 4
+    setImageDrawable(LayerDrawable(arrayOf(bg, InsetDrawable(fg, -pad))))
+    contentDescription = "Keyora icon"
+    scaleType = ImageView.ScaleType.FIT_XY
+    clipToOutline = true
+    outlineProvider = object : ViewOutlineProvider() {
+        override fun getOutline(view: View, outline: Outline) {
+            outline.setRoundRect(0, 0, view.width, view.height, dpF(radiusDp))
+        }
+    }
+}
+
 internal fun KeyoraSettingsActivity.buildHomeHeader(): LinearLayout = LinearLayout(this).apply {
     orientation = LinearLayout.HORIZONTAL
     gravity = Gravity.CENTER_VERTICAL
     setBackgroundColor(bg)
-    addView(ImageView(context).apply {
-        setImageResource(R.mipmap.ic_launcher)
-        contentDescription = "Keyora icon"
-        clipToOutline = true
-        background = rounded(Color.parseColor("#11151B"), 12f)
-        scaleType = ImageView.ScaleType.CENTER_CROP
+    addView(keyoraIcon(42, 12f).apply {
         layoutParams = LinearLayout.LayoutParams(dp(42), dp(42)).apply { rightMargin = dp(12) }
     })
     addView(LinearLayout(context).apply {
@@ -71,7 +100,7 @@ internal fun KeyoraSettingsActivity.buildSubpageHeader(title: String): LinearLay
     addView(KeyoraIcons.ToolIconView(context, "prev", textMain).apply {
         contentDescription = "Back"
         // Looks 38dp wide but answers over the full 48dp
-        background = android.graphics.drawable.InsetDrawable(rounded(secondaryBg, 99f), dp(5))
+        background = InsetDrawable(ripple(secondaryBg, 99f), dp(5))
         layoutParams = LinearLayout.LayoutParams(dp(48), dp(48)).apply { leftMargin = -dp(5); rightMargin = dp(7) }
         setOnClickListener { navigateBack() }
     })
@@ -96,14 +125,14 @@ internal fun KeyoraSettingsActivity.card(padH: Int = 16, padV: Int = 14): Linear
 
 internal fun KeyoraSettingsActivity.divider(): View = View(this).apply {
     setBackgroundColor(cardStroke)
-    layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 1).apply {
+    layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1).coerceAtLeast(1)).apply {
         leftMargin = dp(52)
     }
 }
 
 internal fun KeyoraSettingsActivity.fullDivider(): View = View(this).apply {
     setBackgroundColor(cardStroke)
-    layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 1)
+    layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1).coerceAtLeast(1))
 }
 
 /** A titled group: the title sits on the page, its settings in the card under it. */
@@ -142,11 +171,11 @@ internal fun KeyoraSettingsActivity.pillButton(label: String, primary: Boolean, 
         isAllCaps = false
         textSize = 13.5f
         typeface = KeyoraType.of(context, 600)
-        setTextColor(if (primary) KeyoraThemes.DAY.accentFg else textMain)
-        background = rounded(fillOverride ?: if (primary) accent else secondaryBg, 12f)
+        setTextColor(if (primary) accentFg else textMain)
+        background = ripple(fillOverride ?: if (primary) accent else secondaryBg, 12f)
         stateListAnimator = null
         setPadding(dp(14), dp(11), dp(14), dp(11))
-        minimumHeight = 0
+        minimumHeight = dp(48)
         setOnClickListener { onClick() }
     }
 
@@ -183,6 +212,8 @@ internal fun KeyoraSettingsActivity.makeToggleRow(
         gravity = Gravity.CENTER_VERTICAL
         isClickable = true
         isFocusable = true
+        minimumHeight = dp(48)
+        background = rowRipple()
         setPadding(dp(4), dp(10), dp(4), dp(10))
     }
 
@@ -219,13 +250,23 @@ internal fun KeyoraSettingsActivity.makeToggleRow(
     }
     track.addView(thumb)
 
+    ViewCompat.setAccessibilityDelegate(row, object : AccessibilityDelegateCompat() {
+        override fun onInitializeAccessibilityNodeInfo(host: View, info: AccessibilityNodeInfoCompat) {
+            super.onInitializeAccessibilityNodeInfo(host, info)
+            info.className = Switch::class.java.name
+            info.isCheckable = true
+            info.isChecked = checked
+        }
+    })
+
     fun renderState() {
         val offColor = Color.parseColor(if (isDark) "#5C726A" else "#84938C")
         track.background = rounded(if (checked) accent else offColor, 99f)
+        thumb.background = rounded(if (checked) accentFg else Color.WHITE, 99f)
         val lp = thumb.layoutParams as FrameLayout.LayoutParams
         lp.marginStart = if (checked) dp(23) else dp(3)
         thumb.layoutParams = lp
-        row.contentDescription = "$title, ${if (checked) "on" else "off"}"
+        row.contentDescription = title
     }
     renderState()
 
@@ -303,6 +344,8 @@ internal fun KeyoraSettingsActivity.makeNavRow(
     gravity = Gravity.CENTER_VERTICAL
     isClickable = true
     isFocusable = true
+    minimumHeight = dp(56)
+    background = rowRipple()
     contentDescription = "$title, $subtitle"
     setPadding(dp(14), dp(11), dp(14), dp(11))
     setOnClickListener { onClick() }
@@ -326,7 +369,7 @@ internal fun KeyoraSettingsActivity.makeNavRow(
             text = subtitle
             textSize = 12.5f
             setTextColor(textMuted)
-            maxLines = 1
+            maxLines = 2
             ellipsize = TextUtils.TruncateAt.END
             setPadding(0, dp(1), 0, 0)
         })
@@ -351,11 +394,14 @@ internal fun KeyoraSettingsActivity.keyboardPreview(sample: KeyoraTheme? = null)
 
 /** A card that shows [title] and [peek] until tapped, then [body], which is built the first time it opens. */
 internal fun KeyoraSettingsActivity.foldCard(title: String, note: String?, peek: View?, body: LinearLayout.() -> Unit): LinearLayout = card(12, 6).apply {
-    val chevron = TextView(context).apply { text = "▾"; textSize = 16f; gravity = Gravity.CENTER; setTextColor(textMuted) }
+    val chevron = KeyoraIcons.ToolIconView(context, "down", textMuted).apply {
+        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+    }
     val inside = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
     val header = LinearLayout(context).apply {
         gravity = Gravity.CENTER_VERTICAL
         minimumHeight = dp(48)
+        background = rowRipple()
         isClickable = true
         isFocusable = true
         addView(TextView(context).apply {
@@ -365,8 +411,8 @@ internal fun KeyoraSettingsActivity.foldCard(title: String, note: String?, peek:
             setTextColor(textMain)
             setPadding(dp(4), 0, 0, 0)
         }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        note?.let { addView(TextView(context).apply { text = it; textSize = 12.5f; setTextColor(textMuted) }) }
-        addView(chevron, LinearLayout.LayoutParams(dp(32), dp(40)))
+        note?.let { addView(TextView(context).apply { tag = "note"; text = it; textSize = 12.5f; setTextColor(textMuted); setPadding(0, 0, dp(4), 0) }) }
+        addView(chevron, LinearLayout.LayoutParams(dp(28), dp(28)))
     }
     fun show(open: Boolean) {
         if (open && inside.childCount == 0) { inside.body(); applyFont(inside) }
@@ -390,7 +436,8 @@ internal fun KeyoraSettingsActivity.cardNote(note: String) = TextView(this).appl
     text = note
     textSize = 12.5f
     setTextColor(textMuted)
-    setPadding(dp(4), dp(2), dp(4), dp(8))
+    setLineSpacing(0f, 1.18f)
+    setPadding(dp(4), dp(6), dp(4), dp(8))
 }
 
 internal fun KeyoraSettingsActivity.rowTitle(title: String) = TextView(this).apply {
@@ -412,16 +459,17 @@ internal fun KeyoraSettingsActivity.choiceRow(labels: List<String>, selected: ()
             textSize = 13f
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
-            minHeight = dp(44)
+            minHeight = dp(48)
         }
     }
     val refresh = {
         buttons.forEachIndexed { i, b ->
             val on = i == selected()
+            b.isSelected = on
             b.typeface = KeyoraType.of(this, if (on) 700 else 500)
-            b.setTextColor(if (!on) textMuted else if (quiet) textMain else KeyoraThemes.DAY.accentFg)
-            // The chosen part looks 38dp high but every part answers over 44dp
-            b.background = if (on) InsetDrawable(rounded(if (quiet) cardBg else accent, 9f), dp(3)) else null
+            b.setTextColor(if (!on) textMuted else if (quiet) textMain else accentFg)
+            // The chosen part looks 42dp high but every part answers over 48dp
+            b.background = if (on) InsetDrawable(ripple(if (quiet) cardBg else accent, 9f), dp(3)) else InsetDrawable(rowRipple(9f), dp(3))
             b.contentDescription = if (on) "${b.text}, selected" else b.text
         }
     }
@@ -453,8 +501,15 @@ internal fun KeyoraSettingsActivity.actionRow(label: String, enabled: Boolean, c
     typeface = KeyoraType.of(context, 600)
     setTextColor(color)
     alpha = if (enabled) 1f else 0.4f
+    gravity = Gravity.CENTER_VERTICAL
+    minHeight = dp(48)
     maxLines = 1
     ellipsize = TextUtils.TruncateAt.END
     setPadding(dp(4), dp(12), dp(4), dp(12))
-    if (enabled) setOnClickListener { onTap() }
+    if (enabled) {
+        background = rowRipple()
+        isClickable = true
+        isFocusable = true
+        setOnClickListener { onTap() }
+    }
 }

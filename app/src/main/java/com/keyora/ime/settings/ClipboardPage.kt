@@ -1,13 +1,17 @@
 package com.keyora.ime.settings
 
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.text.Editable
 import android.text.TextUtils
 import android.text.TextWatcher
 import android.view.Gravity
+import android.view.View
 import android.view.ViewGroup
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
+import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import androidx.lifecycle.lifecycleScope
 import com.keyora.ime.data.ScreenshotWatcher
@@ -23,8 +27,8 @@ import kotlinx.coroutines.withContext
 
 internal fun KeyoraSettingsActivity.buildVaultRoute(root: LinearLayout) {
     val generation = routeGeneration
-    root.addView(foldCard("Clipboard settings", if (prefs.incognito) "Paused" else null, null) {
-        addView(cardNote("In password boxes Keyora offers no words, learns nothing and saves nothing you copy. Your clipboard never leaves this phone unless you put it in a backup."))
+    val settingsNoteRef = arrayOfNulls<TextView>(1)
+    val settingsFold = foldCard("Clipboard settings", if (prefs.incognito) "Paused" else null, null) {
         addView(makeToggleRow(
             "Skip codes and passwords",
             "One-time codes and text that mentions a password",
@@ -46,7 +50,10 @@ internal fun KeyoraSettingsActivity.buildVaultRoute(root: LinearLayout) {
             "Pause clipboard",
             "Saves nothing you copy until you turn this off",
             prefs.incognito
-        ) { prefs.incognito = it })
+        ) {
+            prefs.incognito = it
+            settingsNoteRef[0]?.text = if (it) "Paused" else ""
+        })
         addView(fullDivider())
         val retentionLabel = when (prefs.clipRetentionHours) {
             1 -> "Auto-clear unpinned: 1 hour"
@@ -73,7 +80,10 @@ internal fun KeyoraSettingsActivity.buildVaultRoute(root: LinearLayout) {
                 }
                 .show()
         })
-    })
+        addView(fullDivider())
+        addView(cardNote("In password boxes Keyora offers no words, learns nothing and saves nothing you copy. Your clipboard never leaves this phone unless you put it in a backup."))
+    }
+    settingsNoteRef[0] = settingsFold.findViewWithTag("note")
 
     val clipsCard = card()
     val listHost = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
@@ -114,8 +124,41 @@ internal fun KeyoraSettingsActivity.buildVaultRoute(root: LinearLayout) {
     clipsCard.addView(headerRow)
 
     val searchBox = makeInput("Search saved clips…", "")
+    val undoBar = LinearLayout(this).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+        visibility = View.GONE
+        background = rounded(secondaryBg, 10f)
+        setPadding(dp(12), dp(6), dp(8), dp(6))
+        layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) }
+    }
+    val undoText = TextView(this).apply {
+        text = "Clip deleted"
+        textSize = 13f
+        setTextColor(textMain)
+        layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+    }
+    val undoBtn = TextView(this).apply {
+        text = "Undo"
+        textSize = 13.5f
+        typeface = KeyoraType.of(context, 700)
+        setTextColor(accentInk)
+        background = rowRipple(8f)
+        setPadding(dp(10), dp(6), dp(10), dp(6))
+    }
+    undoBar.addView(undoText)
+    undoBar.addView(undoBtn)
     val owner = this
     var populateJob: Job? = null
+    var pendingDeleteId: Long? = null
+    var pendingDeleteJob: Job? = null
+    fun commitDelete() {
+        pendingDeleteJob?.cancel()
+        undoBar.visibility = View.GONE
+        pendingDeleteId?.let(vault::delete)
+        pendingDeleteId = null
+    }
+    finishDelete = ::commitDelete
     fun populate(query: String, debounceMs: Long = 0) {
         populateJob?.cancel()
         populateJob = lifecycleScope.launch {
@@ -124,9 +167,10 @@ internal fun KeyoraSettingsActivity.buildVaultRoute(root: LinearLayout) {
                 vault.list(query = query, limit = 100) to vault.count()
             }
             if (!isActive || generation != routeGeneration) return@launch
+            val visible = items.filter { it.id != pendingDeleteId }
             listHost.removeAllViews()
-            countLabel.text = "Saved clips ($total)"
-            if (items.isEmpty()) {
+            countLabel.text = "Saved clips (${if (pendingDeleteId != null) (total - 1).coerceAtLeast(0) else total})"
+            if (visible.isEmpty()) {
                 listHost.addView(TextView(owner).apply {
                     text = if (query.isBlank()) "No saved clips yet.\nCopy text or a photo anywhere and it stays here until you delete it."
                     else "No clips match \"$query\"."
@@ -137,12 +181,22 @@ internal fun KeyoraSettingsActivity.buildVaultRoute(root: LinearLayout) {
                 })
                 return@launch
             }
-            items.forEachIndexed { idx, clip ->
+            visible.forEachIndexed { idx, clip ->
                 if (idx > 0) listHost.addView(fullDivider())
                 val row = LinearLayout(owner).apply {
                     orientation = LinearLayout.HORIZONTAL
                     gravity = Gravity.CENTER_VERTICAL
+                    background = rowRipple()
+                    isClickable = true
+                    isFocusable = true
                     setPadding(dp(2), dp(10), dp(2), dp(10))
+                    setOnClickListener {
+                        if (clip.file == null) {
+                            (getSystemService(android.content.Context.CLIPBOARD_SERVICE) as ClipboardManager)
+                                .setPrimaryClip(ClipData.newPlainText("Keyora clip", clip.label))
+                            Toast.makeText(owner, "Copied", Toast.LENGTH_SHORT).show()
+                        }
+                    }
                 }
                 clip.file?.let { name ->
                     row.addView(ImageView(owner).apply {
@@ -174,22 +228,36 @@ internal fun KeyoraSettingsActivity.buildVaultRoute(root: LinearLayout) {
                 })
                 row.addView(KeyoraIcons.ToolIconView(owner, if (clip.pinned) "unpin" else "pin", if (clip.pinned) accentInk else textMuted).apply {
                     contentDescription = if (clip.pinned) "Unpin clip" else "Pin clip"
+                    background = rowRipple(99f)
                     setOnClickListener {
                         owner.lifecycleScope.launch {
                             withContext(Dispatchers.IO) { vault.togglePin(clip.id, !clip.pinned) }
                             populate(searchBox.text.toString())
                         }
                     }
-                }, LinearLayout.LayoutParams(dp(44), dp(44)))
+                }, LinearLayout.LayoutParams(dp(48), dp(48)))
                 row.addView(KeyoraIcons.ToolIconView(owner, "trash", textMuted).apply {
                     contentDescription = "Delete clip"
+                    background = rowRipple(99f)
                     setOnClickListener {
-                        owner.lifecycleScope.launch {
-                            withContext(Dispatchers.IO) { vault.delete(clip.id) }
+                        // Commit any previously pending delete before staging a new one
+                        commitDelete()
+                        pendingDeleteId = clip.id
+                        undoBar.visibility = View.VISIBLE
+                        undoBtn.setOnClickListener {
+                            pendingDeleteJob?.cancel()
+                            pendingDeleteId = null
+                            undoBar.visibility = View.GONE
                             populate(searchBox.text.toString())
                         }
+                        pendingDeleteJob = owner.lifecycleScope.launch {
+                            delay(4_000L)
+                            commitDelete()
+                            populate(searchBox.text.toString())
+                        }
+                        populate(searchBox.text.toString())
                     }
-                }, LinearLayout.LayoutParams(dp(44), dp(44)))
+                }, LinearLayout.LayoutParams(dp(48), dp(48)))
                 listHost.addView(row)
             }
             applyFont(listHost)
@@ -204,8 +272,10 @@ internal fun KeyoraSettingsActivity.buildVaultRoute(root: LinearLayout) {
         override fun afterTextChanged(s: Editable?) = Unit
     })
 
+    clipsCard.addView(undoBar)
     clipsCard.addView(searchBox)
     clipsCard.addView(listHost)
     populate("")
     root.addView(clipsCard)
+    root.addView(settingsFold)
 }

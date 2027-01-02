@@ -9,8 +9,11 @@ import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
+import androidx.appcompat.app.AlertDialog
+import androidx.lifecycle.lifecycleScope
 import com.keyora.ime.ai.ByokAiClient
 import com.keyora.ime.theme.KeyoraType
+import kotlinx.coroutines.launch
 
 internal fun KeyoraSettingsActivity.buildAiRoute(root: LinearLayout) {
     val statusCard = card(14, 12).apply {
@@ -38,16 +41,6 @@ internal fun KeyoraSettingsActivity.buildAiRoute(root: LinearLayout) {
     }
     root.addView(statusCard)
 
-    section(root, "Where your text goes") {
-        addView(TextView(context).apply {
-            text = "Straight from this phone to the provider you choose below, with your own key. There is no Keyora server in between.\n\n" +
-                "The keyboard shows you the text first and sends it only when you tap a style. After that, the provider's own privacy policy applies."
-            textSize = 13f
-            setTextColor(textMuted)
-            setLineSpacing(0f, 1.2f)
-        })
-    }
-
     val formCard = card()
     root.addView(sectionLabel("Provider"))
     val baseUrlInput = makeInput("https://openrouter.ai/api/v1", ai.baseUrl)
@@ -60,14 +53,24 @@ internal fun KeyoraSettingsActivity.buildAiRoute(root: LinearLayout) {
         Triple("Groq", "https://api.groq.com/openai/v1", "llama-3.1-8b-instant")
     )
     val chipRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+    val chipViews = mutableListOf<Pair<String, TextView>>()
+    fun refreshChips() {
+        val currentUrl = baseUrlInput.text.toString().trim().trimEnd('/')
+        chipViews.forEach { (url, tv) ->
+            val on = currentUrl.equals(url, ignoreCase = true)
+            tv.isSelected = on
+            tv.setTextColor(if (on) accentInk else textMain)
+            tv.background = ripple(secondaryBg, 99f, if (on) accentInk else cardStroke, if (on) 1.5f else 0f)
+        }
+    }
     presets.forEach { (label, url, mdl) ->
-        chipRow.addView(TextView(this).apply {
+        val tv = TextView(this).apply {
             text = label
             textSize = 12.5f
             typeface = KeyoraType.of(context, 600)
-            setTextColor(textMain)
-            background = rounded(secondaryBg, 99f)
-            setPadding(dp(12), dp(7), dp(12), dp(7))
+            gravity = Gravity.CENTER_VERTICAL
+            minHeight = dp(38)
+            setPadding(dp(14), dp(7), dp(14), dp(7))
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
@@ -75,9 +78,13 @@ internal fun KeyoraSettingsActivity.buildAiRoute(root: LinearLayout) {
             setOnClickListener {
                 baseUrlInput.setText(url)
                 modelInput.setText(mdl)
+                refreshChips()
             }
-        })
+        }
+        chipViews += url to tv
+        chipRow.addView(tv)
     }
+    refreshChips()
     formCard.addView(HorizontalScrollView(this).apply {
         isHorizontalScrollBarEnabled = false
         layoutParams = LinearLayout.LayoutParams(
@@ -116,16 +123,47 @@ internal fun KeyoraSettingsActivity.buildAiRoute(root: LinearLayout) {
 
     formCard.addView(pillButton("Save AI Settings", true) {
         val url = baseUrlInput.text.toString().trim().trimEnd('/')
+        val mdl = modelInput.text.toString().trim()
+        val key = apiKeyInput.text.toString().trim()
         if (!ByokAiClient.isHttpsUrl(url)) {
             Toast.makeText(this, "Base URL must start with https://", Toast.LENGTH_SHORT).show()
             return@pillButton
         }
+        if (mdl.isEmpty()) {
+            Toast.makeText(this, "Enter a model ID", Toast.LENGTH_SHORT).show()
+            return@pillButton
+        }
         ai.baseUrl = url
-        ai.model = modelInput.text.toString()
-        ai.apiKey = apiKeyInput.text.toString()
-        Toast.makeText(this, "AI settings saved", Toast.LENGTH_SHORT).show()
+        ai.model = mdl
+        ai.apiKey = key
+        Toast.makeText(this, if (key.isEmpty()) "Saved without an API key" else "AI settings saved", Toast.LENGTH_SHORT).show()
         renderRoute()
     }.apply {
+        layoutParams = LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { bottomMargin = dp(8) }
+    })
+
+    val testButton = pillButton("Test connection", false) {}
+    testButton.setOnClickListener {
+        val url = baseUrlInput.text.toString().trim().trimEnd('/')
+        val key = apiKeyInput.text.toString().trim()
+        testButton.isEnabled = false
+        testButton.text = "Testing…"
+        lifecycleScope.launch {
+            val result = ai.testConnection(url, key)
+            if (isFinishing || isDestroyed) return@launch
+            testButton.isEnabled = true
+            testButton.text = "Test connection"
+            result.onSuccess {
+                Toast.makeText(this@buildAiRoute, "Connection succeeded", Toast.LENGTH_SHORT).show()
+            }.onFailure { err ->
+                Toast.makeText(this@buildAiRoute, err.message ?: "Connection failed", Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+    formCard.addView(testButton.apply {
         layoutParams = LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT,
             ViewGroup.LayoutParams.WRAP_CONTENT
@@ -134,10 +172,18 @@ internal fun KeyoraSettingsActivity.buildAiRoute(root: LinearLayout) {
 
     if (ai.isConfigured) {
         formCard.addView(pillButton("Clear API Key", false) {
-            ai.apiKey = ""
-            Toast.makeText(this, "API key cleared", Toast.LENGTH_SHORT).show()
-            renderRoute()
+            AlertDialog.Builder(this@buildAiRoute)
+                .setTitle("Clear API key?")
+                .setMessage("Removes the saved key from this phone. Quiet AI will stay off until you add another key.")
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton("Clear") { _, _ ->
+                    ai.apiKey = ""
+                    Toast.makeText(this@buildAiRoute, "API key cleared", Toast.LENGTH_SHORT).show()
+                    renderRoute()
+                }
+                .show()
         }.apply {
+            setTextColor(danger)
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
@@ -145,4 +191,11 @@ internal fun KeyoraSettingsActivity.buildAiRoute(root: LinearLayout) {
         })
     }
     root.addView(formCard)
+
+    section(root, "Where your text goes") {
+        addView(cardNote(
+            "Straight from this phone to the provider you choose above, with your own key. There is no Keyora server in between.\n\n" +
+                "The keyboard shows you the text first and sends it only when you tap a style. After that, the provider's own privacy policy applies."
+        ))
+    }
 }

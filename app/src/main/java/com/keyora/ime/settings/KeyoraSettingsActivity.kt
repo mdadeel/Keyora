@@ -227,6 +227,9 @@ class KeyoraSettingsActivity : AppCompatActivity() {
 
     private val backStack = ArrayDeque<SettingsRoute>()
     private var currentRoute: SettingsRoute = SettingsRoute.HOME
+    private var renderedRoute: SettingsRoute? = null
+    /** Deletes the clip that still offers Undo. Leaving the page or the app must not keep it. */
+    internal var finishDelete: (() -> Unit)? = null
     /** Increments whenever the page is rebuilt, so slow background queries from an old page are dropped. */
     internal var routeGeneration = 0
 
@@ -239,10 +242,11 @@ class KeyoraSettingsActivity : AppCompatActivity() {
     internal var inputBg = 0
     internal var secondaryBg = 0
     internal var accent = 0
+    internal var accentFg = 0
     /** Green for words you can tap. The marigold [accent] is kept for what is on, chosen or the main button. */
     internal var accentInk = 0
     internal val success = Color.parseColor("#22C55E")
-    internal val danger = Color.parseColor("#EF4444")
+    internal var danger = Color.parseColor("#C81E1E")
 
     internal var showingSetup = false
     private var insetTop = 0
@@ -263,7 +267,9 @@ class KeyoraSettingsActivity : AppCompatActivity() {
         isDark = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
         val look = if (isDark) KeyoraThemes.NIGHT else KeyoraThemes.DAY
         accent = look.accent
+        accentFg = look.accentFg
         accentInk = Color.parseColor(if (isDark) "#7CCFB0" else "#1F6B54")
+        danger = Color.parseColor(if (isDark) "#F87171" else "#C81E1E")
         bg = Color.parseColor(if (isDark) "#0B1311" else "#EDF1EF")
         cardBg = Color.parseColor(if (isDark) "#15201D" else "#FCFDFC")
         cardStroke = Color.parseColor(if (isDark) "#22302C" else "#DDE4E0")
@@ -357,6 +363,11 @@ class KeyoraSettingsActivity : AppCompatActivity() {
         if (hasFocus && currentRoute == SettingsRoute.HOME && showingSetup && isKeyoraEnabled() && isKeyoraSelected()) renderRoute()
     }
 
+    override fun onStop() {
+        finishDelete?.invoke()
+        super.onStop()
+    }
+
     override fun onDestroy() {
         updateDownload?.cancel()
         updateSheet?.dismiss()
@@ -377,14 +388,22 @@ class KeyoraSettingsActivity : AppCompatActivity() {
 
     private fun applyCurrentInsets() {
         val page = hostContainer.getChildAt(0) as? LinearLayout ?: return
+        val maxContentW = dp(560)
+        val screenW = resources.displayMetrics.widthPixels
+        val sidePad = maxOf(dp(16), (screenW - maxContentW) / 2)
         val topBar = page.getChildAt(0)
-        topBar?.setPadding(dp(16), insetTop + dp(10), dp(16), dp(10))
-        // The Theme page inserts a pinned preview card between the top bar and the scroll view
+        topBar?.setPadding(sidePad, insetTop + dp(10), sidePad, dp(10))
+        // The Theme and Layout pages insert a pinned preview card between the top bar and the scroll view
+        val pinned = (1 until page.childCount).firstOrNull { page.getChildAt(it) !is ScrollView }?.let { page.getChildAt(it) }
+        (pinned?.layoutParams as? LinearLayout.LayoutParams)?.apply {
+            leftMargin = sidePad
+            rightMargin = sidePad
+        }
         val scroll = (0 until page.childCount)
             .firstOrNull { page.getChildAt(it) is ScrollView }
             ?.let { page.getChildAt(it) as ScrollView } ?: return
         val content = scroll.getChildAt(0)
-        content?.setPadding(dp(16), dp(6), dp(16), insetBottom + dp(24))
+        content?.setPadding(sidePad, dp(6), sidePad, insetBottom + dp(24))
     }
 
     /** Applies the brand font wherever a view did not choose a weight itself. */
@@ -394,6 +413,12 @@ class KeyoraSettingsActivity : AppCompatActivity() {
     }
 
     internal fun renderRoute() {
+        finishDelete?.invoke()
+        finishDelete = null
+        val sameRoute = renderedRoute == currentRoute
+        val savedScrollY = if (sameRoute) pageScroll()?.scrollY ?: 0 else 0
+        val switching = renderedRoute != null && !sameRoute
+        renderedRoute = currentRoute
         routeGeneration++
         prefs.editSlot = slotShown.takeIf { currentRoute == SettingsRoute.PREFERENCES }
         hostContainer.removeAllViews()
@@ -462,6 +487,11 @@ class KeyoraSettingsActivity : AppCompatActivity() {
         applyFont(page)
         hostContainer.addView(page)
         applyCurrentInsets()
+        if (savedScrollY > 0) scroll.post { scroll.scrollTo(0, savedScrollY) }
+        if (switching && android.animation.ValueAnimator.areAnimatorsEnabled()) {
+            page.alpha = 0f
+            page.animate().alpha(1f).setDuration(140L).start()
+        }
     }
 
 

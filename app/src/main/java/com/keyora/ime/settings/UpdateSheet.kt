@@ -2,9 +2,11 @@ package com.keyora.ime.settings
 
 import android.content.res.ColorStateList
 import android.graphics.Color
+import android.graphics.Outline
 import android.graphics.Typeface
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.InsetDrawable
 import android.graphics.drawable.LayerDrawable
 import android.graphics.drawable.ScaleDrawable
 import android.text.SpannableStringBuilder
@@ -16,6 +18,7 @@ import android.text.style.StyleSpan
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
+import android.view.ViewOutlineProvider
 import android.view.Window
 import android.widget.Button
 import android.widget.ImageView
@@ -25,6 +28,7 @@ import android.widget.ScrollView
 import android.widget.TextView
 import androidx.activity.ComponentActivity
 import androidx.activity.ComponentDialog
+import androidx.core.content.ContextCompat
 import androidx.core.graphics.ColorUtils
 import com.keyora.ime.R
 import com.keyora.ime.theme.KeyoraTheme
@@ -181,9 +185,16 @@ internal class UpdateSheet(
         addView(LinearLayout(context).apply {
             gravity = Gravity.CENTER_VERTICAL
             addView(ImageView(context).apply {
-                setImageResource(R.mipmap.ic_launcher)
+                val bg = ContextCompat.getDrawable(context, R.drawable.ic_launcher_background)!!
+                val fg = ContextCompat.getDrawable(context, R.drawable.ic_launcher_foreground)!!
+                setImageDrawable(LayerDrawable(arrayOf(bg, InsetDrawable(fg, -dp(52) / 4))))
+                scaleType = ImageView.ScaleType.FIT_XY
                 clipToOutline = true
-                background = rounded(Color.parseColor("#11151B"), 14)
+                outlineProvider = object : ViewOutlineProvider() {
+                    override fun getOutline(view: View, outline: Outline) {
+                        outline.setRoundRect(0, 0, view.width, view.height, 14f * density)
+                    }
+                }
                 importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
             }, LinearLayout.LayoutParams(dp(52), dp(52)).apply { rightMargin = dp(14) })
             addView(LinearLayout(context).apply {
@@ -223,7 +234,7 @@ internal class UpdateSheet(
             val from = length
             append(line.removePrefix("• "))
             if (bullet) {
-                setSpan(BulletSpan(dp(8), look.accent), from, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                setSpan(BulletSpan(dp(8), if (ColorUtils.calculateContrast(look.accent, surface) >= 3.0) look.accent else look.keyText), from, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
                 setSpan(ForegroundColorSpan(muted), from, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
             } else setSpan(StyleSpan(Typeface.BOLD), from, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
         }
