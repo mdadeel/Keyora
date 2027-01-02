@@ -4,7 +4,9 @@ import android.animation.ValueAnimator
 import android.annotation.SuppressLint
 import android.graphics.Canvas
 import android.graphics.Paint
+import android.graphics.PointF
 import android.graphics.drawable.InsetDrawable
+import android.text.TextUtils
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
@@ -39,12 +41,21 @@ internal fun barCentres(count: Int, width: Float, edge: Float, gap: Float, toget
     }
 }
 
+/** The place under [x], [y] in the list of tools, whose pages are [columns] wide, one under another, each below a heading [head] high. */
+internal fun toolSlot(x: Float, y: Float, columns: Int, cellW: Float, cellH: Float, head: Float, count: Int): Int {
+    val rows = ToolsPanel.PER_PAGE / columns
+    val pageH = head + rows * cellH
+    val page = (y / pageH).toInt().coerceIn(0, (count - 1) / ToolsPanel.PER_PAGE)
+    val row = ((y - page * pageH - head) / cellH).toInt().coerceIn(0, rows - 1)
+    return (page * ToolsPanel.PER_PAGE + row * columns + (x / cellW).toInt().coerceIn(0, columns - 1)).coerceIn(0, count - 1)
+}
+
 /** The slot under [x] in a row of [count] slots, [step] wide, starting at [left]. */
 internal fun barSlot(x: Float, left: Float, step: Float, count: Int): Int = ((x - left) / step).toInt().coerceIn(0, count - 1)
 
 /**
- * Every tool, under the toolbar itself. Holding any icon lifts it: drop it on the bar to add or move it, or below to
- * take it off. The finger is followed here rather than with Android's drag and drop, so the hold that opens the
+ * Every tool, under the toolbar itself, eight a page. Holding any icon lifts it: drop it on the bar, or anywhere among
+ * the others below, where the pages become one list. The finger is followed here rather than with Android's drag and drop, so the hold that opens the
  * editor and the drag are one movement, even when it starts on the keyboard.
  */
 @SuppressLint("ViewConstructor", "ClickableViewAccessibility")
@@ -60,10 +71,15 @@ class ToolsPanel(
     private val run: (String) -> Unit
 ) : FrameLayout(kit.context) {
 
-    private class Drag(val id: String, val before: List<String>, var x: Float, var y: Float) {
+    /** What is on the bar, and the order of all tools. */
+    private data class Places(val bar: List<String>, val order: List<String>)
+
+    private class Drag(val id: String, val before: Places, var x: Float, var y: Float) {
         val at = android.os.SystemClock.uptimeMillis()
         /** Where it would land on the bar; null means off the bar. */
         var slot: Int? = null
+        /** Where it would land among the tools below; null while it is over the bar. */
+        var listSlot: Int? = null
     }
 
     private val theme = kit.theme
@@ -73,9 +89,14 @@ class ToolsPanel(
 
     private val fromKeyboard = editing
     private var bar = prefs.smartbarPinned
+    private var order = prefs.toolOrder
     private var drag: Drag? = null
     private val chips = LinkedHashMap<String, View>()
-    private val tiles = HashMap<String, View>()
+    /** The tools in the list while customizing, and where each was last. */
+    private val tiles = LinkedHashMap<String, View>()
+    private val spots = HashMap<String, PointF>()
+    private val headings = mutableListOf<View>()
+    private var list: FrameLayout? = null
     private val centres = HashMap<String, Float>()
     private var body: View? = null
     private var hint: View? = null
@@ -118,6 +139,7 @@ class ToolsPanel(
     override fun onDetachedFromWindow() {
         removeCallbacks(lift)
         removeCallbacks(clearHint)
+        removeCallbacks(autoScroll)
         outlineAnimator?.cancel()
         super.onDetachedFromWindow()
     }
@@ -133,7 +155,9 @@ class ToolsPanel(
         hint = null
         renderBar(animate)
         tiles.clear()
-        body = if (editing) editGrid(scrolled) else pages()
+        headings.clear()
+        list = null
+        body = if (editing) editList(scrolled, animate) else pages()
         if (editing) showHint()
         invalidate()
     }
@@ -230,46 +254,36 @@ class ToolsPanel(
         }
     }
 
-    private fun offBar() = KeyoraIcons.PINNABLE_TOOLS.map { it.id }.filter { it !in bar }
-    private fun columns() = if (w >= dp(600)) 4 else 2
+    private fun offBar() = order.filter { it !in bar && it != drag?.id }
+    /** Always eight a page, so a tool stays on the same page when the phone is turned. */
+    private fun columns() = if (w >= dp(600)) PER_PAGE else 4
 
-    private fun tile(id: String, label: String, icon: String = id, onTap: () -> Unit): View {
+    private fun tile(id: String, onTap: () -> Unit): View {
         val on = !editing && isOn(id)
         val ink = if (on) theme.accentFg else theme.keyText
         return LinearLayout(context).apply {
-            gravity = Gravity.CENTER_VERTICAL
-            background = kit.pressable(if (on) theme.accent else theme.keyBg, 99)
-            setPadding(dp(16), 0, dp(12), 0)
-            contentDescription = if (editing && id != "reset") "$label, tap to add to the bar" else label
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            background = kit.pressable(if (on) theme.accent else theme.keyBg, 12)
+            contentDescription = if (editing) "${name(id)}, tap to add to the bar" else name(id)
             isSelected = on
-            addView(KeyoraIcons.ToolIconView(context, icon, ink), LinearLayout.LayoutParams(dp(22), dp(22)).apply { rightMargin = dp(12) })
-            addView(kit.text(label, 13.5f, ink).apply { maxLines = 1 }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-            if (id in OPENS) addView(KeyoraIcons.ToolIconView(context, "next", ink), LinearLayout.LayoutParams(dp(14), dp(14)))
-            if (id != "reset") {
-                setOnTouchListener { _, e -> if (e.actionMasked == MotionEvent.ACTION_DOWN) pressed = id; false }
-                tiles[id] = this
-            }
-            setOnClickListener { onTap() }
-        }
-    }
-
-    private fun rows(views: List<View>, height: Int) = LinearLayout(context).apply {
-        orientation = LinearLayout.VERTICAL
-        views.chunked(columns()).forEach { row ->
-            addView(LinearLayout(context).apply {
-                repeat(columns()) { i ->
-                    addView(row.getOrNull(i) ?: View(context), LinearLayout.LayoutParams(0, height, 1f).apply { setMargins(dp(4), dp(4), dp(4), dp(4)) })
-                }
+            addView(KeyoraIcons.ToolIconView(context, id, ink), LinearLayout.LayoutParams(dp(22), dp(22)).apply { bottomMargin = dp(3) })
+            addView(kit.text(name(id), 10.5f, ink).apply {
+                gravity = Gravity.CENTER
+                maxLines = 2
+                ellipsize = TextUtils.TruncateAt.END
+                setPadding(dp(2), 0, dp(2), 0)
             })
+            setOnTouchListener { _, e -> if (e.actionMasked == MotionEvent.ACTION_DOWN) pressed = id; false }
+            setOnClickListener { onTap() }
         }
     }
 
     /** Swiped sideways, a page at a time, with the pencil that starts editing. */
     private fun pages(): View {
         val room = h - dp(BAR) - dp(FOOTER)
-        val rows = (room / dp(50)).coerceAtLeast(1)
-        val tileH = (room / rows - dp(8)).coerceAtMost(dp(46))
-        val pages = offBar().map { id -> tile(id, name(id)) { run(id) } }.chunked(rows * columns())
+        val rowH = (room / (PER_PAGE / columns())).coerceAtMost(dp(72))
+        val pages = offBar().map { id -> tile(id) { run(id) } }.chunked(PER_PAGE)
         page = page.coerceIn(0, maxOf(0, pages.lastIndex))
         val dots = LinearLayout(context).apply { gravity = Gravity.CENTER }
         fun showDots() = repeat(dots.childCount) { dots.getChildAt(it).alpha = if (it == page) 1f else 0.35f }
@@ -278,7 +292,7 @@ class ToolsPanel(
             showDots()
         }.apply {
             addView(LinearLayout(context).apply {
-                pages.forEach { addView(rows(it, tileH).apply { setPadding(dp(12), 0, dp(12), 0) }, LinearLayout.LayoutParams(w, room)) }
+                pages.forEach { addView(sheet(it, rowH), LinearLayout.LayoutParams(w, room)) }
             })
         }
         addView(pager, LayoutParams(w, room).apply { topMargin = dp(BAR) })
@@ -299,14 +313,54 @@ class ToolsPanel(
         return pager
     }
 
-    /** Everything not on the bar, scrolling under the hint. */
-    private fun editGrid(scrolled: Int): View {
-        val views = offBar().map { id -> tile(id, name(id)) { add(id) } } + tile("reset", "Reset") { change(KeyoraPrefs.DEFAULT_SMARTBAR_PINNED, "Bar reset") }
+    private fun sheet(views: List<View>, rowH: Int) = LinearLayout(context).apply {
+        orientation = LinearLayout.VERTICAL
+        setPadding(dp(SIDE), 0, dp(SIDE), 0)
+        views.chunked(columns()).forEach { row ->
+            addView(LinearLayout(context).apply {
+                repeat(columns()) { i ->
+                    addView(row.getOrNull(i) ?: View(context), LinearLayout.LayoutParams(0, rowH - dp(8), 1f).apply { setMargins(dp(4), dp(4), dp(4), dp(4)) })
+                }
+            })
+        }
+    }
+
+    private fun cellW() = (w - dp(SIDE) * 2) / columns().toFloat()
+    private fun spot(index: Int): PointF {
+        val at = index % PER_PAGE
+        return PointF(dp(SIDE) + at % columns() * cellW(), pageTop(index / PER_PAGE) + dp(HEADING) + at / columns() * dpF(CELL))
+    }
+    private fun pageTop(page: Int) = page * (dp(HEADING) + PER_PAGE / columns() * dpF(CELL))
+
+    /** Everything not on the bar, page under page, scrolling under the hint. */
+    private fun editList(scrolled: Int, animate: Boolean): View {
+        val frame = FrameLayout(context)
+        list = frame
+        // One more than there are now: a tool coming off the bar can need a new page
+        repeat(offBar().size / PER_PAGE + 1) { i ->
+            val title = kit.text("Page ${i + 1}", 12f, theme.keySub, 600).apply { gravity = Gravity.CENTER_VERTICAL }
+            headings += title
+            frame.addView(title, LayoutParams(LayoutParams.WRAP_CONTENT, dp(HEADING)).apply { leftMargin = dp(SIDE + 6); topMargin = pageTop(i).toInt() })
+        }
+        offBar().forEach { id ->
+            val view = tile(id) { add(id) }
+            // The same reordering without dragging, for TalkBack
+            ViewCompat.addAccessibilityAction(view, "Move earlier") { _, _ -> shift(id, -1) }
+            ViewCompat.addAccessibilityAction(view, "Move later") { _, _ -> shift(id, 1) }
+            tiles[id] = view
+            frame.addView(view, LayoutParams((cellW() - dp(8)).toInt(), (dpF(CELL) - dp(8)).toInt()).apply { setMargins(dp(4), dp(4), dp(4), dp(4)) })
+            spots[id]?.let { view.translationX = it.x; view.translationY = it.y }
+        }
+        placeList(animate)
         val scroll = ScrollView(context).apply {
             isVerticalScrollBarEnabled = false
-            clipToPadding = false
-            setPadding(dp(14), dp(8), dp(14), dp(8))
-            addView(rows(views, dp(44)))
+            addView(LinearLayout(context).apply {
+                orientation = LinearLayout.VERTICAL
+                addView(frame, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, (pageTop((offBar().size - 1).coerceAtLeast(0) / PER_PAGE + 1)).toInt()))
+                addView(kit.button("Reset", 13f, spoken = "Reset the bar and the order of the tools") { change(Places(KeyoraPrefs.DEFAULT_SMARTBAR_PINNED, KeyoraPrefs.TOOLS), "Tools reset") }.apply {
+                    kit.lead(this, "reset")
+                }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(40)).apply { gravity = Gravity.CENTER_HORIZONTAL; setMargins(0, dp(8), 0, dp(12)) })
+            })
             post { scrollY = scrolled }
         }
         scroller = scroll
@@ -314,15 +368,36 @@ class ToolsPanel(
         return scroll
     }
 
+    /** Moves every tool in the list to its place, leaving a gap where the lifted one would land. */
+    private fun placeList(animate: Boolean) {
+        val gap = drag?.listSlot
+        val count = tiles.size + if (gap != null) 1 else 0
+        tiles.entries.forEachIndexed { i, (id, view) ->
+            val to = spot(if (gap != null && i >= gap) i + 1 else i)
+            val fresh = spots.put(id, to) == null
+            view.animate().cancel()
+            if (animate && !fresh) view.animate().translationX(to.x).translationY(to.y).setDuration(MOVE_MS).setInterpolator(GLIDE).start() else {
+                view.translationX = to.x
+                view.translationY = to.y
+            }
+        }
+        headings.forEachIndexed { i, title -> title.visibility = if (i * PER_PAGE < count) VISIBLE else INVISIBLE }
+        // The last tool can be pushed onto a page of its own
+        list?.let { l ->
+            val tall = pageTop((count - 1).coerceAtLeast(0) / PER_PAGE + 1).toInt()
+            l.layoutParams?.takeIf { it.height != tall }?.let { it.height = tall; l.requestLayout() }
+        }
+    }
+
     private fun gridTop() = dp(BAR) + dp(HINT)
 
-    private fun showHint(message: String? = null, undo: List<String>? = null) {
+    private fun showHint(message: String? = null, undo: Places? = null) {
         removeCallbacks(clearHint)
         hint?.let(::removeView)
         if (!editing) return
         val row = LinearLayout(context).apply {
             gravity = Gravity.CENTER
-            addView(kit.text(message ?: "Hold and drag to customize", 13f).apply { accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE })
+            addView(kit.text(message ?: "Hold and drag to any place", 13f).apply { accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE })
             if (undo != null) addView(kit.button("Undo", 13f) { change(undo) }.apply {
                 setTextColor(theme.accentText)
                 background = kit.pressable(0, 99)
@@ -335,13 +410,17 @@ class ToolsPanel(
 
     // ===== Changing the bar =====
 
-    /** Saves [to] and draws it. With a [message], the bar as it was is offered back for a few seconds. */
-    private fun change(to: List<String>, message: String? = null) {
-        val before = drag?.before ?: bar
+    /** Saves [to] and draws it. With a [message], things as they were are offered back for a few seconds. */
+    private fun change(to: Places, message: String? = null) {
+        val before = drag?.before ?: Places(bar, order)
         drag = null
-        bar = to
+        removeCallbacks(autoScroll)
+        bar = to.bar
+        order = to.order
+        spots.keys.retainAll(offBar().toSet())
         if (to != before) {
-            prefs.smartbarPinned = to
+            prefs.smartbarPinned = bar
+            prefs.toolOrder = order
             actions.onAppearanceChanged()
         }
         render(animate = true)
@@ -349,16 +428,23 @@ class ToolsPanel(
     }
 
     private fun add(id: String) {
-        val to = KeyoraPrefs.placeSmartbar(bar, id, bar.size) ?: return showHint(FULL)
-        change(to)
+        change(Places(KeyoraPrefs.placeSmartbar(bar, id, bar.size) ?: return showHint(FULL), order))
     }
 
-    private fun remove(id: String) = change(bar - id, "${name(id)} removed")
+    private fun remove(id: String) = change(Places(bar - id, order), "${name(id)} removed")
 
     private fun move(id: String, by: Int): Boolean {
         val to = bar.indexOf(id) + by
         if (to !in bar.indices) return false
-        change(KeyoraPrefs.placeSmartbar(bar, id, to) ?: return false)
+        change(Places(KeyoraPrefs.placeSmartbar(bar, id, to) ?: return false, order))
+        return true
+    }
+
+    private fun shift(id: String, by: Int): Boolean {
+        val rest = offBar() - id
+        val to = offBar().indexOf(id) + by
+        if (to !in 0..rest.size) return false
+        change(Places(bar, KeyoraPrefs.placeTool(order, id, rest.getOrNull(to))))
         return true
     }
 
@@ -377,12 +463,14 @@ class ToolsPanel(
             editing = true
             render(animate = true)
         }
-        drag = Drag(id, bar, x, y)
+        drag = Drag(id, Places(bar, order), x, y)
         actions.onHaptic()
         chips.remove(id)?.let(::removeView)
-        tiles[id]?.alpha = 0.3f
+        tiles.remove(id)?.let { list?.removeView(it) }
+        spots.remove(id)
         dragTo(x, y)
         placeBar(animate = true)
+        placeList(animate = true)
     }
 
     fun dragTo(x: Float, y: Float) {
@@ -391,10 +479,11 @@ class ToolsPanel(
         d.y = y
         val slots = chips.size + 1
         val full = d.id != "tools" && chips.size > KeyoraPrefs.MAX_SMARTBAR_PINNED
+        val overBar = y < dpF(BAR + HINT / 2f)
         val slot = when {
-            y < dpF(BAR + HINT / 2f) && !full -> barSlot(x, editMiddle() - slots * step() / 2f, step(), slots)
+            overBar && !full -> barSlot(x, editMiddle() - slots * step() / 2f, step(), slots)
             // Tools can go anywhere on the bar but never off it
-            d.id == "tools" -> d.slot ?: d.before.indexOf("tools")
+            d.id == "tools" -> d.slot ?: d.before.bar.indexOf("tools")
             else -> null
         }
         if (slot != d.slot) {
@@ -402,18 +491,45 @@ class ToolsPanel(
             if (slot != null) actions.onHaptic()
             placeBar(animate = true)
         }
+        val listSlot = if (overBar || d.id == "tools") null else
+            toolSlot(x - dp(SIDE), y - gridTop() + (scroller?.scrollY ?: 0), columns(), cellW(), dpF(CELL), dpF(HEADING.toFloat()), tiles.size + 1)
+        if (listSlot != d.listSlot) {
+            d.listSlot = listSlot
+            if (listSlot != null) actions.onHaptic()
+            placeList(animate = true)
+        }
+        removeCallbacks(autoScroll)
+        if (scrollStep() != 0) postOnAnimation(autoScroll)
         invalidate()
+    }
+
+    /** How far the list scrolls per frame while a tool is held near its top or bottom. */
+    private fun scrollStep(): Int {
+        val d = drag?.takeIf { it.listSlot != null } ?: return 0
+        val by = if (d.y > h - dp(28)) dp(5) else if (d.y < gridTop() + dp(14)) -dp(5) else 0
+        return if (by != 0 && scroller?.canScrollVertically(by) == true) by else 0
+    }
+
+    private val autoScroll = object : Runnable {
+        override fun run() {
+            val d = drag ?: return
+            val by = scrollStep()
+            if (by == 0) return
+            scroller?.scrollBy(0, by)
+            dragTo(d.x, d.y)
+        }
     }
 
     fun endDrag(cancelled: Boolean = false) {
         val d = drag ?: return
-        val rest = d.before - d.id
+        val was = d.before
+        val rest = was.bar - d.id
         val slot = d.slot
-        val overBar = d.y < dpF(BAR + HINT / 2f)
+        val listSlot = d.listSlot
         when {
-            cancelled -> change(d.before)
+            cancelled -> change(was)
             slot != null -> {
-                change(rest.toMutableList().apply { add(slot, d.id) })
+                change(Places(rest.toMutableList().apply { add(slot, d.id) }, was.order))
                 // It settles from the finger into its place
                 chips[d.id]?.let {
                     it.animate().cancel()
@@ -422,10 +538,14 @@ class ToolsPanel(
                     it.animate().translationX(centres.getValue(d.id) - chipWidth() / 2f).translationY(0f).setDuration(MOVE_MS).setInterpolator(GLIDE).start()
                 }
             }
-            d.id in d.before -> change(rest, "${name(d.id)} removed")
+            listSlot != null -> {
+                val next = tiles.keys.elementAtOrNull(listSlot)
+                spots[d.id] = PointF(d.x - cellW() / 2, d.y - gridTop() + (scroller?.scrollY ?: 0) - dpF(CELL) / 2)
+                change(Places(rest, KeyoraPrefs.placeTool(was.order, d.id, next)), if (d.id in was.bar) "${name(d.id)} removed" else null)
+            }
             else -> {
-                change(d.before)
-                if (overBar) showHint(FULL)
+                change(was)
+                showHint(FULL)
             }
         }
     }
@@ -522,11 +642,15 @@ class ToolsPanel(
         private const val HINT = 40
         private const val FOOTER = 46
         private const val DONE_ROOM = 52f
+        /** Tools on a page of the panel. */
+        const val PER_PAGE = 8
+        private const val SIDE = 12
+        private const val HEADING = 24
+        private const val CELL = 66f
         private const val HOLD_MS = 400L
         private const val MOVE_MS = 200L
         private const val UNDO_MS = 5000L
         private const val FULL = "The bar is full. Drag one off first"
-        private val OPENS = setOf("vault", "edit_pad", "ai", "emoji", "settings")
         private val GLIDE = PathInterpolator(0.2f, 0f, 0f, 1f)
     }
 }

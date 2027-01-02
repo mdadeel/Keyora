@@ -121,10 +121,10 @@ class DeviceTests : Instrumentation() {
 
     private val act get() = TestGameActivity.current ?: error("The test screen is closed")
 
-    private fun open(sideways: Boolean = false, input: Int? = null, action: Int? = null): TestGameActivity {
+    private fun open(sideways: Boolean = false, input: Int? = null, action: Int? = null, overLock: Boolean = false): TestGameActivity {
         main { TestGameActivity.current?.finish() }
         until("the old screen to close") { TestGameActivity.current == null }
-        app.startActivity(Intent(app, TestGameActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK).putExtra(TestGameActivity.SIDEWAYS, sideways).apply {
+        app.startActivity(Intent(app, TestGameActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK).putExtra(TestGameActivity.SIDEWAYS, sideways).putExtra(TestGameActivity.OVER_LOCK, overLock).apply {
             input?.let { putExtra(TestGameActivity.INPUT, it) }
             action?.let { putExtra(TestGameActivity.ACTION, it) }
         })
@@ -235,6 +235,11 @@ class DeviceTests : Instrumentation() {
         }
         tap(x, y)
         settle()
+    }
+
+    private fun holdButton(label: String, ms: Long) {
+        val (x, y) = main { buttons(drawer()!!).first { name(it) == label }.let { v -> val at = IntArray(2).also(v::getLocationOnScreen); at[0] + v.width / 2f to at[1] + v.height / 2f } }
+        tap(x, y, hold = ms); settle()
     }
 
     private fun closePanel() { main { drawer() }?.let { press(if ("Back to keyboard" in panel()) "Back to keyboard" else "Letters") } }
@@ -450,7 +455,7 @@ class DeviceTests : Instrumentation() {
     }
     private fun cells0() = board()?.let { v -> (0..12).map { v.accessibilityNodeProvider.createAccessibilityNodeInfo(it)?.contentDescription.toString() } }.orEmpty()
 
-    /** All sixteen buttons of the Edit panel. */
+    /** Every button of the Edit panel, with Select on and off. */
     private fun editPanel() {
         fresh("smartbar_pinned" to "tools,edit_pad"); open()
         fun on(start: String, from: Int, to: Int = from, button: String, want: String, s: Int, e: Int = s) {
@@ -471,14 +476,60 @@ class DeviceTests : Instrumentation() {
         on(t, 5, button = "Left", want = t, s = 4)
         on(t, 5, button = "Right", want = t, s = 6)
         on(t, 13, button = "Word left", want = t, s = 8)
-        on(t, 5, button = "Select word", want = t, s = 4, e = 7)
         on(t, 0, button = "Word right", want = t, s = 3)
-        on(t, 13, button = "Delete word", want = "one two", s = 7)
-        press("Undo"); expect(t, "Undo")
         on(t, 13, button = "Delete", want = "one two thre", s = 12)
         on("up\ndown", 7, button = "Delete line", want = "up\n", s = 3)
-        press("Redo")
+        press("Undo"); expect("up\ndown", "Undo of Delete line")
+        press("Redo"); expect("up\n", "Redo of Delete line")
+
+        where = "undo further back"
+        set(""); closePanel(); type("one"); tap(strip("All tools")); press("Edit"); press("Delete"); press("Delete"); expect("o")
+        press("Undo"); expect("one"); press("Undo"); expect("", "Second undo"); press("Undo"); expect("", "Nothing left to undo")
+        press("Redo"); expect("one", "Redo"); press("Redo"); expect("o", "Second redo")
+        where = "undo of cut"
+        set(t, 0, 4); press("Cut"); expect("two three"); press("Undo"); expect(t, "Undo of Cut")
+
+        fun selected(a: Int, b: Int) = until("$where: wanted $a..$b selected, got ${main { act.chat.selectionStart }}..${main { act.chat.selectionEnd }}", 2500) {
+            minOf(act.chat.selectionStart, act.chat.selectionEnd) == a && maxOf(act.chat.selectionStart, act.chat.selectionEnd) == b }
+        where = "Select and the arrows"
+        set(t, 4); press("Select"); press("Right"); press("Right"); selected(4, 6)
+        press("Left"); press("Left"); press("Left"); selected(3, 4)
+        press("Word left"); selected(0, 4); press("Word right"); press("Word right"); selected(4, 7); press("Line end"); selected(4, 13); press("Line start"); selected(0, 4)
+        press("Cut"); expect("two three"); set(t, 4); press("Right"); selected(5, 5)
+        where = "Select off lets go"
+        set(t, 4, 7); press("Right"); selected(7, 7); set(t, 4, 7); press("Left"); selected(4, 4)
+        where = "holding"
+        set(t, 5); holdButton("Select", 700); selected(4, 7); press("Right"); selected(4, 8); press("Select")
+        set(t, 13); holdButton("Left", 900); until("the cursor to run left") { act.chat.selectionStart < 10 }
+        set(t, 13); holdButton("Delete", 900); check(text().length < 10, "Holding Delete: ${text()}")
+        where = "up and down"
+        main { act.chat.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE }; settle(400)
+        if (main { drawer() } == null) tap(cells()[1])
+        set("abc\ndef\nghi", 5); press("Up"); selected(1, 1); press("Down"); press("Down"); selected(9, 9)
+        press("Select"); press("Up"); selected(5, 9); press("Up"); press("Up"); selected(0, 9); press("Up"); press("Up"); check(main { act.chat.hasFocus() }, "Up left the text box")
+        press("Select")
         press("Clipboard"); check("Search clipboard" in panel(), "Clipboard from Edit: ${panel()}"); closePanel()
+    }
+
+    /** Tools dragged around their pages, onto the bar and off it. */
+    private fun arrangeTools() {
+        fun middle(name: String) = main { buttons(drawer()!!).first { name(it).startsWith(name) }.let { v -> val at = IntArray(2).also(v::getLocationOnScreen); at[0] + v.width / 2f to at[1] + v.height / 2f } }
+        fun carry(from: String, to: Pair<Float, Float>) { val (x, y) = middle(from); drag(x, y, to.first, to.second, holdFirst = 600); settle(400) }
+        fun order() = sp.getString("tool_order", "")!!.split(',') - sp.getString("smartbar_pinned", "")!!.split(',').toSet()
+        fresh("smartbar_pinned" to "tools,vault,avro"); open()
+        tap(strip("All tools")); press("Customize the bar"); settle(400)
+        where = "within the list"; carry("Edit", middle("Voice")); same("edit_pad", order()[0]); same("voice", order()[1])
+        where = "with Undo"; carry("Clipboard", middle("Voice")); same(listOf("edit_pad", "vault", "voice"), order().take(3)); same("tools,avro", sp.getString("smartbar_pinned", ""))
+        press("Undo"); same("tools,vault,avro", sp.getString("smartbar_pinned", "")); same(listOf("edit_pad", "voice"), order().take(2))
+        where = "onto the bar"; carry("Voice", middle("Language")); check("voice" in sp.getString("smartbar_pinned", "")!!.split(','), "${sp.getString("smartbar_pinned", "")}")
+        where = "down to the next page"
+        val (x, y) = middle("Edit"); val low = main { val at = IntArray(2).also(drawer()!!::getLocationOnScreen); at[1] + drawer()!!.height - drawer()!!.paddingBottom - 20f }
+        send(MotionEvent.ACTION_DOWN, Triple(0, x, y)); SystemClock.sleep(600)
+        for (i in 1..12) { send(MotionEvent.ACTION_MOVE, Triple(0, x, y + (low - y) * i / 12)); SystemClock.sleep(8) }
+        SystemClock.sleep(1200); send(MotionEvent.ACTION_UP, Triple(0, x, low)); settle(400)
+        check(order().indexOf("edit_pad") >= 8, "Still on page 1: ${order()}")
+        where = "kept"; press("Done"); closePanel(); tap(strip("All tools")); settle()
+        same(order().map { id -> KeyoraIcons.PINNABLE_TOOLS.first { it.id == id }.label }, panel().filter { n -> KeyoraIcons.PINNABLE_TOOLS.any { it.label == n && it.id in order() } })
     }
 
     private fun emojiAndClipboard() {
@@ -494,6 +545,43 @@ class DeviceTests : Instrumentation() {
         set(""); type("copied words"); where = "clipboard"
         main { clipboard().setPrimaryClip(android.content.ClipData.newPlainText(null, "copied words")) }; settle(500)
         set(""); tap(cells().first { it.name == "Clipboard" }); press("Paste copied words"); expect("copied words")
+    }
+
+    /** What a stranger with the locked phone, a password box and another app's link must not get. */
+    private fun privacy() {
+        fun refused(tool: String, why: String) { tap(strip(tool)); settle(300); check(main { drawer() } == null, "$tool opened"); check(cells().any { it.name.startsWith(why) }, "Not told why: ${cells().take(8).map { it.name }}") }
+        where = "links"
+        val own = File(app.filesDir, "own.png").apply { outputStream().use { android.graphics.Bitmap.createBitmap(8, 8, android.graphics.Bitmap.Config.ARGB_8888).compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) } }
+        val images = com.keyora.ime.data.ClipImages(app)
+        check(images.import(android.net.Uri.fromFile(own), "image/png") == null, "Took a file of ours from a link")
+        val shared = File(app.filesDir, "clips/own.png").also { own.copyTo(it, overwrite = true); own.delete() }
+        val kept = images.import(images.shareUri(shared), "image/png"); shared.delete()
+        check(kept != null, "Refused a content link"); kept!!.file.delete()
+
+        where = "password box"
+        fresh("clip_on_strip" to true); open(input = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD)
+        refused("Quiet AI", "Quiet AI is off")
+
+        where = "unlocked"
+        open(); main { clipboard().setPrimaryClip(android.content.ClipData.newPlainText(null, "garden party")) }; settle(600)
+        check(cells().any { "garden party" in it.name }, "The strip doesn't offer the copy"); type("x"); set("")
+        tap(strip("Clipboard")); until("the clipboard") { drawer() != null }; settle(300); check("Paste garden party" in panel(), "${panel()}"); closePanel()
+        main { clipboard().setPrimaryClip(android.content.ClipData.newPlainText(null, "garden party 2")) }; settle(600)
+
+        where = "locked"
+        val guard = app.getSystemService(android.app.KeyguardManager::class.java)
+        try {
+            shell("locksettings set-password 1234a"); shell("input keyevent 223"); settle(1000); shell("input keyevent 224")
+            until("the lock", 8000) { guard.isDeviceLocked }
+            open(overLock = true); check(guard.isDeviceLocked, "It unlocked itself")
+            check(cells().none { "garden" in it.name }, "The strip shows the copy")
+            refused("Clipboard", "Unlock your phone"); settle(4600); refused("Quiet AI", "Unlock your phone"); settle(4600)
+            tap(strip("Text editing")); press("Paste"); settle(300); expect("", "Pasted while locked"); closePanel(); settle(4600)
+            type("hel"); settle(400); expect("hel", "Typing while locked"); check(cells().none { it.name.startsWith("hel") }, "Suggestions while locked")
+        } finally {
+            shell("locksettings clear --old 1234a"); shell("wm dismiss-keyguard"); settle(800)
+        }
+        check(!guard.isDeviceLocked, "Still locked")
     }
 
     /** Autocorrect, suggestions, Banglish, sums, double space and Undo of a correction. */
@@ -659,7 +747,7 @@ class DeviceTests : Instrumentation() {
     companion object {
         const val IME = "com.keyora.ime/.KeyoraImeService"
         private val TESTS: List<Pair<String, DeviceTests.() -> Unit>> = listOf(
-            "everyKey" to { everyKey() }, "holding" to { holding() }, "gestures" to { gestures() }, "everyTool" to { everyTool() }, "editPanel" to { editPanel() },
+            "everyKey" to { everyKey() }, "holding" to { holding() }, "gestures" to { gestures() }, "everyTool" to { everyTool() }, "editPanel" to { editPanel() }, "arrangeTools" to { arrangeTools() }, "privacy" to { privacy() },
             "emojiAndClipboard" to { emojiAndClipboard() }, "typingHelp" to { typingHelp() }, "sideways" to { sideways() }, "game" to { game() },
             "fastThumbs" to { fastThumbs() }, "monkey" to { monkey() }, "openAndClose" to { openAndClose() }, "picture" to { picture() },
             "cyrillic" to { scripts("ru", "uk") }, "indic" to { scripts("hi", "mr", "ta", "te") }, "arabic" to { scripts("ar", "ur", "fa") }, "korean" to { scripts("ko") }, "composing" to { composing() }

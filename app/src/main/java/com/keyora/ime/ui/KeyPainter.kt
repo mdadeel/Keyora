@@ -17,6 +17,7 @@ import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.exp
 import kotlin.math.max
+import kotlin.math.roundToInt
 
 /** Draws the keyboard: its background, the keys, the strip above them and the frame for resizing. */
 internal class KeyPainter(private val state: KeyboardState, private val layout: KeyLayout, private val brush: Brush, private val popups: KeyPopups) {
@@ -235,7 +236,7 @@ internal class KeyPainter(private val state: KeyboardState, private val layout: 
         val f = layout.resizeFrame() ?: return
         val radius = dp(14f)
         fill.shader = null
-        fill.color = ColorUtils.setAlphaComponent(theme.bg, 150)
+        fill.color = ColorUtils.setAlphaComponent(theme.bg, 205)
         canvas.drawRoundRect(f, radius, radius, fill)
         stroke.color = theme.accent
         stroke.strokeWidth = dp(1.5f)
@@ -246,15 +247,37 @@ internal class KeyPainter(private val state: KeyboardState, private val layout: 
             val x = cell.rect.centerX()
             val y = cell.rect.centerY()
             val edges = layout.grabbed(cell)
-            if (edges == null) {
-                val main = cell.value == "move"
-                val r = dp(if (main) (if (drag?.edges == 0) 27f else 24f) else 19f)
-                fill.color = if (main) theme.accent else ColorUtils.compositeColors(theme.keyBg, ColorUtils.setAlphaComponent(theme.bg, 255))
-                canvas.drawCircle(x, y, r, fill)
-                if (!main) canvas.drawCircle(x, y, r, stroke)
-                KeyoraIcons.drawToolIcon(canvas, cell.value, x, y, r * 0.42f, density, if (main) theme.accentFg else theme.keyText, iconPaint, iconFillPaint)
-            } else drawHandle(canvas, f, edges, x, y, drag?.edges == edges)
+            if (edges == null) drawAdjustButton(canvas, cell, held = cell.value == "move" && drag?.edges == 0) else drawHandle(canvas, f, edges, x, y, drag?.edges == edges)
         }
+    }
+
+    private fun drawAdjustButton(canvas: Canvas, cell: KeyCell, held: Boolean) {
+        val r = cell.rect
+        val y = r.centerY()
+        val on = cell.value == "move" || (cell.value == "num_row" && prefs.showNumberRow)
+        val ink = if (on) theme.accentFg else theme.keyText
+        val face = if (on) theme.accent else ColorUtils.compositeColors(theme.keyBg, ColorUtils.setAlphaComponent(theme.bg, 255))
+        val end = cell.value == "reset" || cell.value == "done"
+        textPaint.typeface = labelFont
+        if (cell.value == "move") {
+            // Above it, so the number stays in sight of the finger pulling an edge
+            textPaint.color = theme.keyText
+            drawFitted(canvas, "Key height ${keyHeightDp.roundToInt()}", r.centerX(), r.top - dp(7f), dp(13f), dp(160f))
+            fill.color = face
+            canvas.drawCircle(r.centerX(), y, dp(if (held) 22f else 19f), fill)
+        } else {
+            fill.color = face
+            scratch.set(r.left + dp(2f), r.top + dp(4f), r.right - dp(2f), r.bottom - dp(4f))
+            // Runs under − and +, so the three are one control
+            if (cell.value == "gap") scratch.inset(-dp(11f), 0f)
+            val corner = if (end) scratch.height() / 2f else dp(9f)
+            canvas.drawRoundRect(scratch, corner, corner, fill)
+        }
+        textPaint.color = ink
+        // Where the keyboard is narrow there is room for the word or the icon, not both
+        val both = end && r.width() >= dp(84f)
+        if (cell.label.isEmpty() || both) KeyoraIcons.drawToolIcon(canvas, cell.value, if (both) r.left + dp(24f) else r.centerX(), y, dp(8f), density, ink, iconPaint, iconFillPaint)
+        if (cell.label.isNotEmpty()) drawFitted(canvas, cell.label, if (both) r.centerX() + dp(12f) else r.centerX(), y, dp(13f), r.width() - dp(if (both) 44f else 10f))
     }
 
     /** A thick stroke along the frame: a bend at a corner, a bar on a side. */
@@ -583,11 +606,9 @@ internal class KeyPainter(private val state: KeyboardState, private val layout: 
                 label("Paste", theme.accentFg, 13f, r.right - dp(4f) - pasteW / 2)
             }
             KeyAction.ADJUST -> {
-                val on = cell.value == prefs.layoutMode || (cell.value == "num_row" && prefs.showNumberRow)
+                val on = cell.value == prefs.layoutMode
                 panel(if (on) theme.accent else if (pressed) theme.keyActive else theme.keyBg, dp(2f))
-                val ink = if (on) theme.accentFg else theme.keyText
-                if (cell.label.isEmpty()) KeyoraIcons.drawToolIcon(canvas, cell.value, cx, cy, dp(8.2f), density, ink, iconPaint, iconFillPaint)
-                else label(cell.label, ink, 13f)
+                label(cell.label, if (on) theme.accentFg else theme.keyText, 13f)
             }
             KeyAction.SEARCH_FIELD -> {
                 val hint = (strip as? Strip.Search)?.hint.orEmpty()

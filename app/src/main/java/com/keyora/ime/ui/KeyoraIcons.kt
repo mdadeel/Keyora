@@ -81,7 +81,8 @@ object KeyoraIcons {
                 line(-0.62f, -0.62f, 0.62f, 0.62f)
                 line(-0.62f, 0.62f, 0.62f, -0.62f)
             }
-            "add" -> {
+            "gap_less" -> line(-0.7f, 0f, 0.7f, 0f)
+            "add", "gap_more" -> {
                 line(-0.7f, 0f, 0.7f, 0f)
                 line(0f, -0.7f, 0f, 0.7f)
             }
@@ -127,6 +128,8 @@ object KeyoraIcons {
             // Text editing
             "prev" -> chevron(0f, -1f)
             "next" -> chevron(0f, 1f)
+            "up" -> { line(-0.6f, 0.28f, 0f, -0.28f); line(0f, -0.28f, 0.6f, 0.28f) }
+            "down" -> { line(-0.6f, -0.28f, 0f, 0.28f); line(0f, 0.28f, 0.6f, -0.28f) }
             "word_left" -> { chevron(-0.35f, -1f); chevron(0.4f, -1f) }
             "word_right" -> { chevron(-0.4f, 1f); chevron(0.35f, 1f) }
             "home" -> {
@@ -137,27 +140,6 @@ object KeyoraIcons {
                 line(0.95f, -0.75f, 0.95f, 0.75f)
                 arrow(-0.95f, 0f, 0.55f, 0f)
             }
-            "selectall" -> {
-                for (sx in floatArrayOf(-1f, 1f)) for (sy in floatArrayOf(-1f, 1f)) {
-                    line(sx * 0.95f, sy * 0.95f, sx * 0.45f, sy * 0.95f)
-                    line(sx * 0.95f, sy * 0.95f, sx * 0.95f, sy * 0.45f)
-                }
-                canvas.drawRoundRect(cx - r * 0.48f, cy - r * 0.48f, cx + r * 0.48f, cy + r * 0.48f, dp(1.5f), dp(1.5f), fillPaint)
-            }
-            "selectword" -> {
-                for (side in floatArrayOf(-1f, 1f)) {
-                    line(side * 0.95f, -0.85f, side * 0.95f, 0.85f)
-                    line(side * 0.95f, -0.85f, side * 0.65f, -0.85f)
-                    line(side * 0.95f, 0.85f, side * 0.65f, 0.85f)
-                }
-                canvas.drawRoundRect(cx - r * 0.58f, cy - r * 0.26f, cx + r * 0.58f, cy + r * 0.26f, dp(1.5f), dp(1.5f), fillPaint)
-            }
-            "cut" -> {
-                for (side in floatArrayOf(-1f, 1f)) {
-                    canvas.drawCircle(cx + side * r * 0.52f, cy + r * 0.62f, r * 0.32f, strokePaint)
-                    line(side * 0.33f, 0.36f, side * -0.58f, -0.95f)
-                }
-            }
             "copy" -> {
                 canvas.drawRoundRect(cx - r * 0.55f, cy - r * 0.55f, cx + r * 0.85f, cy + r * 0.9f, dp(2.5f), dp(2.5f), strokePaint)
                 canvas.drawPath(Path().apply {
@@ -166,15 +148,6 @@ object KeyoraIcons {
                     quadTo(cx - r * 0.85f, cy - r * 0.9f, cx - r * 0.65f, cy - r * 0.9f)
                     lineTo(cx + r * 0.45f, cy - r * 0.9f)
                 }, strokePaint)
-            }
-            "paste" -> {
-                clipboard()
-                arrow(0f, -0.25f, 0f, 0.68f)
-            }
-            "delete_word" -> {
-                line(-0.95f, 0.8f, 0.95f, 0.8f)
-                line(-0.42f, -0.75f, 0.42f, 0.2f)
-                line(-0.42f, 0.2f, 0.42f, -0.75f)
             }
             "delete_line" -> {
                 line(-0.95f, -0.8f, 0.95f, -0.8f)

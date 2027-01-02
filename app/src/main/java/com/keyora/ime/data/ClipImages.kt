@@ -1,5 +1,6 @@
 package com.keyora.ime.data
 
+import android.content.ContentResolver
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -24,6 +25,8 @@ class ClipImages(private val context: Context) {
         val temp = File.createTempFile("clip", null, context.cacheDir)
         try {
             val hash = MessageDigest.getInstance("SHA-256")
+            // Android checks that the app which copied a content link may share it. It can't for a file path, which could be one of ours
+            if (uri.scheme != ContentResolver.SCHEME_CONTENT) return null
             val input = context.contentResolver.openInputStream(uri) ?: return null
             input.use { source ->
                 temp.outputStream().use { out ->

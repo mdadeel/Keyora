@@ -1,11 +1,13 @@
 package com.keyora.ime.ui
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.content.res.ColorStateList
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.InsetDrawable
 import android.graphics.drawable.RippleDrawable
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.View
 import android.view.animation.PathInterpolator
 import android.widget.FrameLayout
@@ -13,7 +15,8 @@ import android.widget.GridLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
-import androidx.core.graphics.ColorUtils
+import androidx.core.view.ViewCompat
+import androidx.core.view.accessibility.AccessibilityNodeInfoCompat
 import com.keyora.ime.ai.ByokAiClient
 import com.keyora.ime.data.ClipItem
 import com.keyora.ime.data.ClipboardVaultDb
@@ -29,14 +32,26 @@ import kotlinx.coroutines.cancelChildren
 
 enum class DrawerType { TOOLS, VAULT, EMOJI, EDIT_PAD, AI }
 
+/** Why this panel can't open now, or null when it can: a locked phone may be in anyone's hands, and a password goes to no AI. */
+internal fun panelBlock(type: DrawerType, locked: Boolean, password: Boolean): String? = when {
+    locked && (type == DrawerType.VAULT || type == DrawerType.AI) -> "Unlock your phone first"
+    password && type == DrawerType.AI -> "Quiet AI is off in password boxes"
+    else -> null
+}
+
 interface DrawerActions {
     fun onCommitText(text: String)
     fun onPickEmoji(emoji: String)
     fun onPasteClip(clip: ClipItem)
+    /** False, after saying why, for a panel that has to stay closed here. */
+    fun mayOpen(type: DrawerType): Boolean
     fun onStartSearch(type: DrawerType)
     fun onBackspace()
     fun onDeleteWord()
-    fun onMoveCursor(delta: Int)
+    /** One step in the Edit panel: left, right, up, down, home, end, word_left or word_right. */
+    fun onEditMove(way: String)
+    /** Select was turned on or off there: while on, steps extend the selection. */
+    fun onSelecting(on: Boolean)
     fun onShortcut(shortcut: String)
     fun onOpenSettings(route: String? = null)
     fun onAppearanceChanged()
@@ -99,8 +114,8 @@ class KeyoraDrawerOverlay(
     private var bottomClearPx = 0
     private var query = ""
     private var tools: ToolsPanel? = null
-    /** Edit pad buttons that do nothing without a selection. */
-    private val needSelection = mutableListOf<View>()
+    /** Tells the Edit panel's buttons whether anything is selected. */
+    private var onSelection: (Boolean) -> Unit = {}
 
     init {
         orientation = VERTICAL
@@ -116,6 +131,7 @@ class KeyoraDrawerOverlay(
     }
 
     fun show(type: DrawerType, bottomPx: Int = bottomClearPx, query: String = "", editBar: Boolean = false) {
+        if (!actions.mayOpen(type)) return hide()
         val opening = visibility != View.VISIBLE
         currentDrawer = type
         bottomClearPx = bottomPx
@@ -154,6 +170,11 @@ class KeyoraDrawerOverlay(
         super.onDetachedFromWindow()
     }
 
+    /** The box became a password, or the phone was locked with this panel open. */
+    fun hideIfBlocked() {
+        if (currentDrawer?.let(actions::mayOpen) == false) hide()
+    }
+
     fun refreshIfVault() {
         if (visibility == View.VISIBLE && currentDrawer == DrawerType.VAULT) {
             show(DrawerType.VAULT, bottomClearPx, query)
@@ -169,23 +190,22 @@ class KeyoraDrawerOverlay(
     fun dragBar(x: Float, y: Float) { tools?.dragTo(x, y) }
     fun dropBar(cancelled: Boolean) { tools?.endDrag(cancelled) }
 
-    /** Cut and Copy answer only while something is selected. */
+    /** Copy answers only while something is selected, and Select all turns into Cut. */
     fun refreshEditPad(hasSelection: Boolean = actions.hasSelection()) {
-        if (currentDrawer != DrawerType.EDIT_PAD) return
-        needSelection.forEach {
-            it.isEnabled = hasSelection
-            it.alpha = if (hasSelection) 1f else 0.38f
-        }
+        if (currentDrawer == DrawerType.EDIT_PAD) onSelection(hasSelection)
     }
 
     fun hide() {
         scope.coroutineContext.cancelChildren()
         currentDrawer = null
-        needSelection.clear()
+        onSelection = {}
         tools = null
         visibility = View.GONE
         removeAllViews()
     }
+
+    // This view isn't laid out yet the first time; the keyboard under it is
+    private fun parentWidth() = (parent as View).width
 
     private fun header(title: String, vararg trailing: View): LinearLayout =
         LinearLayout(context).apply {
@@ -194,31 +214,16 @@ class KeyoraDrawerOverlay(
             setPadding(dp(4), 0, 0, dp(2))
             addView(kit.text(title, 17f, weight = 700), LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
             val close = kit.icon("keyboard", "Back to keyboard") { actions.onClose() }
-            (trailing.toList() + close).forEach { v ->
+            val views = trailing.toList() + close
+            // A floating keyboard can be too narrow for every button at full size
+            val each = minOf(dp(48), ((parentWidth() - dp(24)) / views.size))
+            views.forEach { v ->
                 // Looks 36dp tall but answers over the full 48dp
                 val side = v.paddingLeft
                 v.background = InsetDrawable(v.background, dp(3), dp(6), dp(3), dp(6))
                 v.setPadding(side + dp(3), 0, side + dp(3), 0)
-                addView(v, LayoutParams(if (v is TextView) LayoutParams.WRAP_CONTENT else dp(48), dp(48)))
+                addView(v, LayoutParams(if (v is TextView) LayoutParams.WRAP_CONTENT else each, dp(48)))
             }
-        }
-
-    /** The tile every panel uses: the icon first, its name small underneath. */
-    private fun iconTile(id: String, label: String, fg: Int = theme.keyText, fill: Int = theme.keyBg, stroke: Int = theme.divider, onClick: () -> Unit): FrameLayout =
-        FrameLayout(context).apply {
-            background = RippleDrawable(ColorStateList.valueOf(theme.keyActive), rounded(fill, 10f, stroke), rounded(-1, 10f))
-            contentDescription = label
-            addView(LinearLayout(context).apply {
-                orientation = VERTICAL
-                gravity = Gravity.CENTER
-                importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
-                addView(KeyoraIcons.ToolIconView(context, id, fg), LayoutParams(dp(20), dp(20)).apply { bottomMargin = dp(3) })
-                addView(kit.text(label, 10f, ColorUtils.setAlphaComponent(fg, 200)).apply {
-                    maxLines = 1
-                    gravity = Gravity.CENTER
-                })
-            }, FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
-            setOnClickListener { onClick() }
         }
 
     private fun cardBtn(label: String, textSizeSp: Float = 13f, onClick: () -> Unit): TextView =
@@ -378,23 +383,108 @@ class KeyoraDrawerOverlay(
 
     // ===== 4. Text editing =====
     private fun buildEditPad() {
-        addView(header("Edit", kit.icon("vault", "Clipboard") { show(DrawerType.VAULT) }))
-        fun shortcut(id: String, label: String) = iconTile(id, label) { actions.onShortcut(id) }
-        needSelection.clear()
-        // One group per row: selection and clipboard, moving, moving by words, undoing and deleting
-        val tiles = listOf(
-            shortcut("selectall", "Select all"), shortcut("cut", "Cut").also { needSelection += it }, shortcut("copy", "Copy").also { needSelection += it }, shortcut("paste", "Paste"),
-            shortcut("home", "Line start"), iconTile("prev", "Left") { actions.onMoveCursor(-1) }, iconTile("next", "Right") { actions.onMoveCursor(1) }, shortcut("end", "Line end"),
-            shortcut("word_left", "Word left"), shortcut("selectword", "Select word"), shortcut("delete_word", "Delete word"), shortcut("word_right", "Word right"),
-            shortcut("undo", "Undo"), shortcut("redo", "Redo"), shortcut("delete_line", "Delete line"), iconTile("backspace", "Delete") { actions.onBackspace() }
-        )
-        // Sideways there is width to spare and no height
-        tiles.chunked(if (resources.configuration.screenHeightDp < 480) 8 else 4).forEach { row ->
-            addView(LinearLayout(context).apply {
-                row.forEach { addView(it, LayoutParams(0, LayoutParams.MATCH_PARENT, 1f).apply { setMargins(dp(3), dp(3), dp(3), dp(3)) }) }
-            }, LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f))
+        fun shortcut(id: String, label: String) = kit.icon(id, label) { actions.onShortcut(id) }
+        addView(header("Edit", shortcut("undo", "Undo"), shortcut("redo", "Redo"), shortcut("delete_line", "Delete line"), kit.icon("vault", "Clipboard") { show(DrawerType.VAULT) }))
+
+        fun face(fill: Int) = RippleDrawable(ColorStateList.valueOf(theme.keyActive), rounded(fill, 10f, theme.divider), rounded(-1, 10f))
+        fun move(id: String, label: String, way: String = id) = kit.icon(id, label) { actions.onEditMove(way) }.apply {
+            background = face(theme.keyBg)
+            repeatWhileHeld { actions.onEditMove(way); MOVE_MS }
         }
+        fun word(label: String, onTap: () -> Unit) = kit.button(label, 13.5f, onClick = onTap).apply {
+            setPadding(0, 0, 0, 0)
+            background = face(theme.keyFnBg)
+        }
+
+        var selecting = false
+        lateinit var select: TextView
+        fun setSelecting(on: Boolean) {
+            selecting = on
+            actions.onSelecting(on)
+            select.background = face(if (on) theme.accent else theme.keyBg)
+            select.setTextColor(if (on) theme.accentFg else theme.keyText)
+            select.isSelected = on
+        }
+        select = word("Select") { setSelecting(!selecting) }.apply {
+            setOnLongClickListener {
+                setSelecting(true)
+                actions.onShortcut("selectword")
+                actions.onHaptic()
+                true
+            }
+            ViewCompat.replaceAccessibilityAction(this, AccessibilityNodeInfoCompat.AccessibilityActionCompat.ACTION_LONG_CLICK, "Select word", null)
+        }
+        setSelecting(false)
+
+        var selected = false
+        fun act(id: String) {
+            actions.onShortcut(id)
+            if (id != "selectall") setSelecting(false)
+        }
+        val all = word("Select all") { act(if (selected) "cut" else "selectall") }
+        val copy = word("Copy") { act("copy") }
+        val paste = word("Paste") { act("paste") }
+        val delete = kit.icon("backspace", "Delete") { actions.onBackspace(); setSelecting(false) }.apply {
+            background = face(theme.keyFnBg)
+            repeatWhileHeld { count ->
+                val (words, wait) = backspaceRepeat(count, prefs.backspaceSpeed)
+                if (words) actions.onDeleteWord() else actions.onBackspace()
+                if (count == 1) setSelecting(false)
+                wait
+            }
+        }
+        onSelection = {
+            selected = it
+            all.text = if (it) "Cut" else "Select all"
+            all.contentDescription = all.text
+            copy.isEnabled = it
+            copy.alpha = if (it) 1f else 0.38f
+        }
+
+        fun line(vertical: Boolean, vararg parts: Pair<View, Float>) = LinearLayout(context).apply {
+            orientation = if (vertical) VERTICAL else HORIZONTAL
+            for ((v, share) in parts) addView(v, LayoutParams(if (vertical) LayoutParams.MATCH_PARENT else 0, if (vertical) 0 else LayoutParams.MATCH_PARENT, share).apply {
+                if (v !is LinearLayout) setMargins(dp(3), dp(3), dp(3), dp(3))
+            })
+        }
+        val arrows = line(false,
+            move("prev", "Left", "left") to 1f,
+            line(true, move("up", "Up") to 1f, select to 1f, move("down", "Down") to 1f) to 1f,
+            move("next", "Right", "right") to 1f)
+        val jumps = line(false, move("home", "Line start") to 1f, move("word_left", "Word left") to 1f, move("word_right", "Word right") to 1f, move("end", "Line end") to 1f)
+        addView(line(false, line(true, arrows to 3f, jumps to 1f) to 3f, line(true, all to 1f, copy to 1f, paste to 1f, delete to 1f) to 1f), LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f))
         refreshEditPad()
+    }
+
+    /** Runs [step] again and again while the button is held; it gets the count so far and answers how long to wait. */
+    @SuppressLint("ClickableViewAccessibility")
+    private fun View.repeatWhileHeld(step: (Int) -> Long) {
+        var count = 0
+        val again = object : Runnable {
+            override fun run() {
+                if (!isShown) return
+                val wait = step(++count)
+                if (count % 3 == 0) actions.onHaptic()
+                postDelayed(this, wait)
+            }
+        }
+        setOnTouchListener { _, e ->
+            when (e.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    count = 0
+                    postDelayed(again, HOLD_MS)
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    removeCallbacks(again)
+                    // It was a hold, so letting go isn't a tap as well
+                    if (count > 0) {
+                        isPressed = false
+                        return@setOnTouchListener true
+                    }
+                }
+            }
+            false
+        }
     }
 
     // ===== 5. Quiet AI (BYOK Direct) =====
@@ -405,5 +495,10 @@ class KeyoraDrawerOverlay(
         }
         addView(header("Quiet AI", key))
         addView(AiPanel(kit, aiClient, scope, actions, key), LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f))
+    }
+
+    private companion object {
+        const val HOLD_MS = 360L
+        const val MOVE_MS = 70L
     }
 }

@@ -461,6 +461,11 @@ class KeyoraPrefs(private val context: Context) {
         get() = sp.getString("smartbar_pinned", null)?.let { cleanSmartbar(it.split(',')) } ?: DEFAULT_SMARTBAR_PINNED
         set(v) = sp.edit().putString("smartbar_pinned", cleanSmartbar(v).joinToString(",")).apply()
 
+    /** Every tool in the user's order, for the pages of the Tools panel. */
+    var toolOrder: List<String>
+        get() = orderTools(sp.getString("tool_order", "").orEmpty().split(','))
+        set(v) = sp.edit().putString("tool_order", v.joinToString(",")).apply()
+
     fun resetLayoutDefaults() {
         val edit = sp.edit()
             .putFloat("key_font_scale", 1.0f)
@@ -473,7 +478,7 @@ class KeyoraPrefs(private val context: Context) {
             .remove("one_hand").remove("split_wide").remove("side_tools").remove("key_borders")
         sp.all.keys.filter { it.startsWith("layout_") }.forEach { edit.remove(it) }
         for (s in SLOTS) SLOT_KEYS.forEach { edit.remove(it + s) }
-        edit.remove("smartbar_pinned").apply()
+        edit.remove("smartbar_pinned").remove("tool_order").apply()
     }
 
     fun effectiveFontScale(context: Context): Float {
@@ -498,9 +503,10 @@ class KeyoraPrefs(private val context: Context) {
         /** Besides the Tools button. */
         const val MAX_SMARTBAR_PINNED = 5
         val DEFAULT_SMARTBAR_PINNED = listOf("tools", "vault", "avro", "edit_pad", "ai", "voice")
-        private val ALLOWED_SMARTBAR_IDS = setOf(
-            "vault", "voice", "avro", "switch_kb", "ctrl", "edit_pad", "ai", "emoji",
-            "num_row", "adjust", "theme", "hints", "undo", "incog", "settings", "one_hand", "float", "game"
+        /** Every tool but the Tools button itself, in the order they start in. */
+        val TOOLS = listOf(
+            "vault", "voice", "avro", "switch_kb", "ctrl", "edit_pad", "ai", "emoji", "num_row",
+            "adjust", "one_hand", "float", "game", "theme", "hints", "undo", "incog", "settings"
         )
 
         const val FULL = "full"
@@ -546,7 +552,7 @@ class KeyoraPrefs(private val context: Context) {
 
         /** Drops unknown and repeated tools and any past the limit. Bars saved before Tools could move start with it. */
         internal fun cleanSmartbar(ids: List<String>): List<String> {
-            val picked = ids.map { it.trim() }.filter { it == "tools" || it in ALLOWED_SMARTBAR_IDS }.distinct()
+            val picked = ids.map { it.trim() }.filter { it == "tools" || it in TOOLS }.distinct()
             val fits = (picked - "tools").take(MAX_SMARTBAR_PINNED)
             return if ("tools" in picked) picked.filter { it == "tools" || it in fits } else listOf("tools") + fits
         }
@@ -556,6 +562,15 @@ class KeyoraPrefs(private val context: Context) {
             val rest = current - id
             if (id !in current && rest.size > MAX_SMARTBAR_PINNED) return null
             return rest.toMutableList().apply { add(toIndex.coerceIn(0, size), id) }
+        }
+
+        /** [saved] without unknown or repeated tools; those it doesn't have, new ones say, come last. */
+        internal fun orderTools(saved: List<String>): List<String> = (saved.filter { it in TOOLS } + TOOLS).distinct()
+
+        /** [order] with [id] before the tool [next], or last when that is null. */
+        internal fun placeTool(order: List<String>, id: String, next: String?): List<String> {
+            val rest = order - id
+            return rest.toMutableList().apply { add(rest.indexOf(next).takeIf { it >= 0 } ?: rest.size, id) }
         }
 
         /** True only for returning users upgrading from an older versionCode (never on fresh install). */

@@ -16,11 +16,15 @@ import com.keyora.ime.features.UserModel
 import com.keyora.ime.features.WordSuggestions
 import com.keyora.ime.theme.KeyoraPrefs
 import com.keyora.ime.theme.KeyoraThemes
+import com.keyora.ime.ui.DrawerType
 import com.keyora.ime.ui.KeyDecor
+import com.keyora.ime.ui.KeyoraIcons
 import com.keyora.ime.ui.dragCount
 import com.keyora.ime.ui.barCentres
 import com.keyora.ime.ui.barSlot
+import com.keyora.ime.ui.panelBlock
 import com.keyora.ime.ui.spokenHoldOption
+import com.keyora.ime.ui.toolSlot
 import com.keyora.ime.updates.UpdateChecker
 import com.keyora.ime.updates.UpdateInstaller
 import org.junit.Assert.assertEquals
@@ -256,6 +260,26 @@ class FeaturesTest {
         assertTrue(ClipboardVaultDb.isSensitive("your OTP is on its way"))
     }
 
+    @Test fun keysAndCodesStayOutOfTheClipboard() {
+        // Put together here, so nothing takes this file for one with real keys in it
+        val body = "a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6"
+        for (start in listOf("gsk_", "sk_live_", "rk_test_", "sk-proj-", "sk-or-v1-", "github_pat_", "AIza", "xoxb-12345-", "eyJhbGciOiJIUzI1NiJ9.$body.")) {
+            assertTrue(start, ClipboardVaultDb.isSensitive("key: $start$body"))
+        }
+        for (code in listOf("Your code is 482913", "G-482913 is your Google verification code", "482 913", "482-913")) assertTrue(code, ClipboardVaultDb.isOtpCode(code))
+        for (plain in listOf("The code is in the repo", "2027 is your best year", "House 12-345, Dhaka 1207", "risk_assessment_document_final", "task_list_for_monday", "Call 01712 345678")) {
+            assertFalse(plain, ClipboardVaultDb.isSensitive(plain))
+        }
+    }
+
+    @Test fun privatePanelsStayClosed() {
+        for (type in DrawerType.entries) {
+            assertEquals("$type", type == DrawerType.VAULT || type == DrawerType.AI, panelBlock(type, locked = true, password = false) != null)
+            assertEquals("$type", type == DrawerType.AI, panelBlock(type, locked = false, password = true) != null)
+            assertNull(panelBlock(type, locked = false, password = false))
+        }
+    }
+
     @Test fun replaceLearnedClearsStaleDictionaryEntries() {
         val d = dictionary()
         d.learn("Teh")
@@ -383,6 +407,30 @@ class FeaturesTest {
         assertEquals(6, KeyoraPrefs.cleanSmartbar(full + "emoji" + "theme").size)
         assertEquals(full.drop(1) + "tools", KeyoraPrefs.cleanSmartbar(full.drop(1) + "emoji" + "tools"))
         assertEquals(listOf("tools", "switch_kb"), KeyoraPrefs.cleanSmartbar(listOf("tools", "switch_kb")))
+    }
+
+    @Test fun toolsKeepTheUsersOrder() {
+        val all = KeyoraPrefs.TOOLS
+        assertEquals(KeyoraIcons.PINNABLE_TOOLS.map { it.id }.toSet(), all.toSet())
+        assertEquals(all, KeyoraPrefs.orderTools(listOf("")))
+        // Unknown and repeated ones go; those never saved come last
+        assertEquals(listOf("undo", "theme") + (all - "undo" - "theme"), KeyoraPrefs.orderTools(listOf("undo", "nope", "theme", "undo")))
+
+        val order = listOf("a", "b", "c", "d")
+        assertEquals(listOf("d", "a", "b", "c"), KeyoraPrefs.placeTool(order, "d", "a"))
+        assertEquals(listOf("b", "a", "c", "d"), KeyoraPrefs.placeTool(order, "a", "c"))
+        assertEquals(listOf("b", "c", "d", "a"), KeyoraPrefs.placeTool(order, "a", null))
+    }
+
+    @Test fun aToolLandsUnderTheFinger() {
+        // Four across, two rows a page, each page under a heading 24 high
+        fun at(x: Float, y: Float, count: Int = 13) = toolSlot(x, y, 4, 100f, 60f, 24f, count)
+        assertEquals(listOf(0, 3, 4, 7), listOf(at(10f, 30f), at(390f, 80f), at(10f, 90f), at(390f, 140f)))
+        // The second page, past the last tool, and beyond every edge
+        assertEquals(listOf(8, 12, 12, 0, 3), listOf(at(10f, 180f), at(350f, 250f), at(10f, 999f), at(-50f, -50f), at(900f, 0f)))
+        // One row of eight, sideways
+        assertEquals(listOf(7, 8), listOf(toolSlot(790f, 40f, 8, 100f, 60f, 24f, 13), toolSlot(10f, 120f, 8, 100f, 60f, 24f, 13)))
+        assertEquals(0, at(200f, 200f, count = 1))
     }
 
     @Test fun toolbarKeepsCornersAndGroupsTheRest() {
