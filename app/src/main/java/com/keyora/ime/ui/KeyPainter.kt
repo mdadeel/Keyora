@@ -84,11 +84,25 @@ internal class KeyPainter(private val state: KeyboardState, private val layout: 
     private val photoDst = RectF()
     private val photoSrc = android.graphics.Rect()
     private var plateDark = 0
-    /** Light and shade of a keycap: its dished top, its rim and its walls; one unit tall, stretched to each key. */
-    private val capDish = shade(0f to 0x12000000, 0.4f to 0x00000000, 1f to 0x24FFFFFF)
-    private val capRim = shade(0f to 0xD9FFFFFF.toInt(), 0.35f to 0x26FFFFFF, 1f to 0x0D000000)
-    private val capWall = shade(0f to 0x00000000, 0.55f to 0x0A000000, 1f to 0x38000000)
-    private val plateShade = shade(0f to 0x40000000, 0.08f to 0x0D000000, 1f to 0x14FFFFFF)
+    /** Light and shade of a keycap: its dished top, its rim, its front/back walls and its left/right slopes; one unit square, stretched to each key. */
+    private val capDish = shade(0f to 0x1A000000, 0.34f to 0x00000000, 0.80f to 0x1CFFFFFF, 1f to 0x0D000000)
+    private val capRim = shade(0f to 0x70FFFFFF, 0.28f to 0x14FFFFFF, 0.78f to 0x08000000, 1f to 0x26000000)
+    private val capWall = shade(0f to 0x06FFFFFF, 0.45f to 0x0D000000, 0.82f to 0x2E000000, 1f to 0x4A000000)
+    private val capSide = LinearGradient(0f, 0f, 1f, 0f, intArrayOf(0x22FFFFFF, 0x00000000, 0x00000000, 0x2E000000), floatArrayOf(0f, 0.22f, 0.78f, 1f), Shader.TileMode.CLAMP)
+    private val plateShade = shade(0f to 0x52000000, 0.06f to 0x18000000, 0.90f to 0x0A000000, 1f to 0x1EFFFFFF)
+    private val capBaseRect = RectF()
+    private val sideMatrix = Matrix()
+    private val pbtGrain: BitmapShader by lazy {
+        val size = 48
+        val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        var seed = 0x51A7C3
+        for (y in 0 until size) for (x in 0 until size) {
+            seed = seed * 1103515245 + 12345
+            val v = (seed ushr 16) and 0xFF
+            bmp.setPixel(x, y, if (v > 128) android.graphics.Color.argb((v - 128) / 5, 255, 255, 255) else android.graphics.Color.argb((128 - v) / 5, 0, 0, 0))
+        }
+        BitmapShader(bmp, Shader.TileMode.REPEAT, Shader.TileMode.REPEAT)
+    }
     // Varied dash cadence + round cap reads as a hand-inked pen stroke instead of a uniform box
     private val dashEffect = DashPathEffect(floatArrayOf(dp(11f), dp(2.8f), dp(4.5f), dp(2.4f)), 0f)
     /** The last swipe's trail, kept briefly so it fades out after the finger lifts. */
@@ -120,9 +134,20 @@ internal class KeyPainter(private val state: KeyboardState, private val layout: 
         }
         if (pic == null) decor.backdrop(canvas, theme.decor, width.toFloat(), height.toFloat(), theme.keyBorder.takeIf { it != 0 } ?: theme.keyText)
         if (pic == null && theme.board != 0) {
+            val boardR = dp(13f)
+            // Subtle case lift shadow
+            fill.color = 0x28000000
+            canvas.drawRoundRect(board.left, board.top + dp(1.5f), board.right, board.bottom + dp(1.5f), boardR, boardR, fill)
+            // Recessed matte plate body + depth gradient
             fill.color = theme.board
-            canvas.drawRoundRect(board, dp(12f), dp(12f), fill)
-            drawShade(canvas, board, dp(12f), plateShade, fill)
+            canvas.drawRoundRect(board, boardR, boardR, fill)
+            drawShade(canvas, board, boardR, plateShade, fill)
+            // Outer machined bezel rim + recessed inner groove
+            stroke.strokeWidth = dp(1f)
+            stroke.color = 0x22FFFFFF
+            canvas.drawRoundRect(board.left + dp(0.5f), board.top + dp(0.5f), board.right - dp(0.5f), board.bottom - dp(0.5f), boardR - dp(0.5f), boardR - dp(0.5f), stroke)
+            stroke.color = 0x36000000
+            canvas.drawRoundRect(board.left + dp(1.5f), board.top + dp(1.5f), board.right - dp(1.5f), board.bottom - dp(1.5f), boardR - dp(1.5f), boardR - dp(1.5f), stroke)
         }
         liveTouches.clear()
         for (t in touches) {
@@ -326,8 +351,11 @@ internal class KeyPainter(private val state: KeyboardState, private val layout: 
     /** [press] runs 0..1 while held and dips below 0 as the key springs back. */
     private fun drawKey(canvas: Canvas, cell: KeyCell, press: Float, fontScale: Float, index: Int) {
         val round = theme.roundFn && cell.isFn && cell.action != KeyAction.SPACE
-        var radius = if (theme.pillKeys) minOf(dp(14f), cell.rect.height() * 0.38f)
-            else minOf(dp(9.5f), cell.rect.height() * 0.24f)
+        var radius = when {
+            theme.pillKeys -> minOf(dp(14f), cell.rect.height() * 0.38f)
+            theme.keycap -> minOf(dp(7.5f), cell.rect.height() * 0.22f)
+            else -> minOf(dp(9.5f), cell.rect.height() * 0.24f)
+        }
         val glow = press.coerceIn(0f, 1f)
         val isEnter = cell.action == KeyAction.ENTER
         val capsLock = cell.action == KeyAction.SHIFT && shiftState == 2 && symPage == 0
@@ -363,25 +391,59 @@ internal class KeyPainter(private val state: KeyboardState, private val layout: 
         canvas.save()
         canvas.scale(scale, scale, cell.rect.centerX(), cell.rect.centerY())
         if (bevel > 0f) {
-            val lip = if (theme.keycap) ColorUtils.blendARGB(base, plateDark, 0.3f) // walls pick up the plate's colour
+            val lip = if (theme.keycap) ColorUtils.blendARGB(base, plateDark, 0.34f) // walls pick up the plate's colour
                 else if (theme.bevelColor != 0 && !accented) theme.bevelColor
                 else ColorUtils.blendARGB(base, android.graphics.Color.BLACK, if (theme.isDark) 0.44f else 0.22f)
             if (theme.keyShadow != 0 && glow < 1f) {
-                fill.color = theme.keyShadow
-                canvas.drawRoundRect(scratch.left, scratch.top + dp(1.2f), scratch.right, scratch.bottom + dp(1.2f), radius, radius, fill)
-                // A second, lower one softens the edge
-                if (theme.keycap) canvas.drawRoundRect(scratch.left, scratch.top + dp(2f), scratch.right, scratch.bottom + dp(2.4f), radius, radius, fill)
+                if (theme.keycap) {
+                    // Tight contact shadow directly beneath the skirt + softer lower penumbra
+                    fill.color = ColorUtils.setAlphaComponent(android.graphics.Color.BLACK, ((0x58) * (1f - glow)).toInt())
+                    canvas.drawRoundRect(scratch.left - dp(0.3f), scratch.top + dp(1.2f), scratch.right + dp(0.3f), scratch.bottom + dp(1.5f), radius, radius, fill)
+                    fill.color = ColorUtils.setAlphaComponent(android.graphics.Color.BLACK, ((0x32) * (1f - glow)).toInt())
+                    canvas.drawRoundRect(scratch.left - dp(0.8f), scratch.top + dp(2.0f), scratch.right + dp(0.8f), scratch.bottom + dp(3.0f), radius + dp(0.5f), radius + dp(0.5f), fill)
+                } else {
+                    fill.color = theme.keyShadow
+                    canvas.drawRoundRect(scratch.left, scratch.top + dp(1.2f), scratch.right, scratch.bottom + dp(1.2f), radius, radius, fill)
+                }
             }
+            capBaseRect.set(scratch)
+            val baseRadius = radius
             fill.color = lip
             canvas.drawRoundRect(scratch, radius, radius, fill)
-            if (theme.keycap) drawShade(canvas, scratch, radius, capWall, fill)
-            scratch.top += pressDrop - bevel * 0.3f * (1f - glow)
+            if (theme.keycap) {
+                drawShade(canvas, scratch, radius, capWall, fill)
+                // Left-to-right lighting on the tapered side skirts
+                sideMatrix.setScale(scratch.width(), 1f)
+                sideMatrix.postTranslate(scratch.left, 0f)
+                capSide.setLocalMatrix(sideMatrix)
+                fill.shader = capSide
+                fill.alpha = if (ColorUtils.calculateLuminance(base) < 0.2) 0x80 else 0xFF
+                canvas.drawRoundRect(scratch, radius, radius, fill)
+                fill.shader = null
+                fill.alpha = 255
+            }
+            // Keep the cap seated cleanly inside the plate well instead of floating above the row
+            scratch.top += pressDrop * 0.85f
             scratch.bottom -= bevel * (1f - 0.72f * glow)
             if (theme.sideDp > 0f) {
-                // Sloped sides, like a tall keycap seen from above
-                scratch.inset(dp(theme.sideDp), 0f)
-                scratch.top += dp(theme.sideDp) * 0.5f
-                radius = maxOf(radius - dp(theme.sideDp) * 0.6f, dp(3f))
+                // Keep narrow phone keys square-ish while showing sculpted tapered walls
+                val sideInset = if (theme.keycap) minOf(dp(theme.sideDp * 0.68f), scratch.width() * 0.085f) else dp(theme.sideDp)
+                scratch.inset(sideInset, 0f)
+                scratch.top += if (theme.keycap) sideInset * 0.35f else dp(theme.sideDp) * 0.5f
+                radius = maxOf(radius - sideInset * 0.45f, dp(3f))
+            }
+            if (theme.keycap && !round) {
+                // Subtle diagonal corner bevel creases joining the base corners to the top face corners
+                val cOff = baseRadius * 0.28f
+                val tOff = radius * 0.28f
+                stroke.strokeWidth = dp(0.85f)
+                val creaseLight = if (ColorUtils.calculateLuminance(base) < 0.2) 0x1AFFFFFF else 0x38FFFFFF
+                stroke.color = creaseLight
+                canvas.drawLine(capBaseRect.left + cOff, capBaseRect.top + cOff, scratch.left + tOff, scratch.top + tOff, stroke)
+                canvas.drawLine(capBaseRect.right - cOff, capBaseRect.top + cOff, scratch.right - tOff, scratch.top + tOff, stroke)
+                stroke.color = 0x26000000
+                canvas.drawLine(capBaseRect.left + cOff, capBaseRect.bottom - cOff, scratch.left + tOff, scratch.bottom - tOff, stroke)
+                canvas.drawLine(capBaseRect.right - cOff, capBaseRect.bottom - cOff, scratch.right - tOff, scratch.bottom - tOff, stroke)
             }
         } else if (theme.keyShadow != 0 && !cell.isFn && glow < 1f) {
             fill.color = theme.keyShadow
@@ -402,12 +464,38 @@ internal class KeyPainter(private val state: KeyboardState, private val layout: 
         val face = fill.color
         if (theme.keycap) {
             // Dark plastic reflects less
-            val light = if (ColorUtils.calculateLuminance(base) < 0.2) 0x70 else 0xFF
+            val darkCap = ColorUtils.calculateLuminance(base) < 0.2
+            val light = if (darkCap) 0x7A else 0xFF
+            // Subtle matte PBT plastic micro-grain
+            fill.shader = pbtGrain
+            fill.alpha = if (darkCap) 0x4A else 0x62
+            canvas.drawRoundRect(scratch, radius, radius, fill)
+            fill.shader = null
+            fill.alpha = 255
+            // Spherical/cylindrical dish shading
             drawShade(canvas, scratch, radius, capDish, fill, light)
-            stroke.strokeWidth = dp(1f)
-            scratch.inset(dp(0.5f), dp(0.5f))
-            drawShade(canvas, scratch, radius - dp(0.5f), capRim, stroke, light)
-            scratch.inset(-dp(0.5f), -dp(0.5f))
+            // Soft feathered rim catchlight
+            stroke.strokeWidth = dp(0.9f)
+            scratch.inset(dp(0.45f), dp(0.45f))
+            drawShade(canvas, scratch, radius - dp(0.45f), capRim, stroke, light)
+            scratch.inset(-dp(0.45f), -dp(0.45f))
+            // Delicate front-lip specular ridge where the dish curves into the south skirt
+            canvas.save()
+            canvas.clipRect(scratch.left + radius * 0.6f, scratch.bottom - dp(2.2f), scratch.right - radius * 0.6f, scratch.bottom)
+            stroke.color = if (darkCap) 0x1CFFFFFF else 0x44FFFFFF
+            stroke.strokeWidth = dp(0.8f)
+            canvas.drawRoundRect(scratch.left + dp(0.4f), scratch.top + dp(0.4f), scratch.right - dp(0.4f), scratch.bottom - dp(0.4f), radius, radius, stroke)
+            canvas.restore()
+            // Tactile molded homing bars on F and J
+            if (symPage == 0 && !banglaKeys && (cell.value == "f" || cell.value == "j")) {
+                val barW = dp(7.5f)
+                val barH = dp(1.4f)
+                val barY = scratch.bottom - dp(4.5f)
+                fill.color = 0x33000000
+                canvas.drawRoundRect(scratch.centerX() - barW / 2f, barY + dp(0.55f), scratch.centerX() + barW / 2f, barY + barH + dp(0.55f), barH, barH, fill)
+                fill.color = if (darkCap) 0x40FFFFFF else 0x7AFFFFFF
+                canvas.drawRoundRect(scratch.centerX() - barW / 2f, barY, scratch.centerX() + barW / 2f, barY + barH, barH, barH, fill)
+            }
         }
         if (theme.keyTexture != null && !accented && glow < 0.7f) {
             decor.keyOverlay(canvas, theme.keyTexture, scratch, radius, face, plain = cell.hint == null)
@@ -471,7 +559,13 @@ internal class KeyPainter(private val state: KeyboardState, private val layout: 
                 val optical = letter && cell.label.none { it.isLetterOrDigit() } && cell.label != "," && cell.label != "."
                 // Bangla letters are tall: a little lower, they clear the hints above
                 val drop = if (state.twoLayers && symPage == 0 && !cell.isFn && cell.topHint != null) dp(3f) else 0f
+                // Subtle dye-sub / double-shot legend depth on keycaps
+                if (theme.keycap) {
+                    val darkCap = ColorUtils.calculateLuminance(base) < 0.2
+                    textPaint.setShadowLayer(dp(0.6f), 0f, dp(if (darkCap) -0.5f else 0.6f), if (darkCap) 0x55000000 else 0x55FFFFFF)
+                }
                 drawFitted(canvas, cell.label, cx, cy + drop, size, cell.rect.width() - dp(6f), optical)
+                if (theme.keycap) textPaint.clearShadowLayer()
             }
         }
         if (sample == null && cell.topHint != null) {
