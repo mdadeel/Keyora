@@ -108,6 +108,10 @@ internal fun KeyoraSettingsActivity.buildAboutRoute(root: LinearLayout) {
                 .show()
         })
         addView(fullDivider())
+        addView(actionRow("Report an issue on GitHub", true, accentInk) {
+            openRelease("https://github.com/mdadeel/Keyora/issues")
+        })
+        addView(fullDivider())
         addView(actionRow("Phone keyboard settings", true) { startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS)) })
         addView(fullDivider())
         addView(actionRow("Reset settings", true, danger) { confirmReset() })
@@ -117,7 +121,7 @@ internal fun KeyoraSettingsActivity.buildAboutRoute(root: LinearLayout) {
 private fun KeyoraSettingsActivity.confirmReset() {
     AlertDialog.Builder(this)
         .setTitle("Reset preferences?")
-        .setMessage("Restores the theme, layout and typing defaults. Your clipboard and API key are kept.")
+        .setMessage("Restores the theme, layout and typing defaults. Your learned words, shortcuts, clipboard and API key are kept.")
         .setNegativeButton("Cancel", null)
         .setPositiveButton("Reset") { _, _ ->
             prefs.themeId = KeyoraThemes.AUTO

@@ -1,5 +1,7 @@
 package com.keyora.ime.settings
 
+import android.text.Editable
+import android.text.TextWatcher
 import android.util.Log
 import android.view.Gravity
 import android.view.ViewGroup
@@ -13,6 +15,7 @@ import com.keyora.ime.features.Languages
 import com.keyora.ime.features.UserModel
 import com.keyora.ime.theme.KeyoraPrefs
 import com.keyora.ime.theme.KeyoraType
+import com.keyora.ime.ui.KeyoraIcons
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -26,35 +29,106 @@ internal fun KeyoraSettingsActivity.buildLanguagesRoute(root: LinearLayout) {
     }
     val picked = prefs.languages
     section(root, "Your languages") {
-        if (picked.size > 1) addView(note("Hold the space bar, then slide to a language and let go."))
+        if (picked.size > 1) addView(note("Hold the space bar and slide to switch. Use the arrows to change the order."))
         picked.forEachIndexed { i, code ->
             if (i > 0) addView(fullDivider())
             val language = Languages.of(context, code)
             val missing = language != null && !WordLists.has(context, language)
-            addView(when {
+            val row = when {
                 missing && adding == code -> languageRow(Languages.name(context, code), "Word list missing", "Adding…", null)
                 missing -> languageRow(Languages.name(context, code), "Word list missing", "Download") { addLanguage(code) }
                 else -> languageRow(Languages.name(context, code), if (language == null) builtIn(code) else "On this phone, works offline", "Remove", if (picked.size > 1) ({ removeLanguage(code) }) else null)
-            })
+            }
+            if (picked.size > 1) {
+                val moveUp = KeyoraIcons.ToolIconView(context, "up", if (i > 0) textMuted else cardStroke).apply {
+                    contentDescription = "Move ${Languages.name(context, code)} up"
+                    isEnabled = i > 0
+                    if (i > 0) {
+                        background = rowRipple(99f)
+                        setOnClickListener {
+                            val list = picked.toMutableList()
+                            list[i] = list[i - 1].also { list[i - 1] = list[i] }
+                            prefs.languages = list
+                            redrawLanguages()
+                        }
+                    }
+                }
+                val moveDown = KeyoraIcons.ToolIconView(context, "down", if (i < picked.lastIndex) textMuted else cardStroke).apply {
+                    contentDescription = "Move ${Languages.name(context, code)} down"
+                    isEnabled = i < picked.lastIndex
+                    if (i < picked.lastIndex) {
+                        background = rowRipple(99f)
+                        setOnClickListener {
+                            val list = picked.toMutableList()
+                            list[i] = list[i + 1].also { list[i + 1] = list[i] }
+                            prefs.languages = list
+                            redrawLanguages()
+                        }
+                    }
+                }
+                row.addView(moveUp, LinearLayout.LayoutParams(dp(40), dp(44)))
+                row.addView(moveDown, LinearLayout.LayoutParams(dp(40), dp(44)))
+            }
+            addView(row)
         }
     }
+
+    val layoutSummary = prefs.languages
+        .map { if (it == "bn") "bn" else if (Languages.of(this, it) == null) "en" else it }
+        .distinct()
+        .filter { Languages.of(this, it)?.latin != false }
+        .map { code -> layoutName(if (code == "bn") prefs.banglaLayout else prefs.layoutOf(Languages.of(this, code))) }
+        .distinct()
+        .joinToString(" · ")
 
     section(root, "Options") {
         addView(makeToggleRow("Remember the language per app", "Each app opens in the language you last used there", prefs.perAppLanguage) { prefs.perAppLanguage = it })
         addView(fullDivider())
-        addView(actionRow("Letter layout", true, accentInk) { pickLayoutLanguage() })
-        addView(fullDivider())
-        addView(actionRow("Avro typing guide", true, accentInk) { showAvroGuide() })
+        addView(actionRow(if (layoutSummary.isNotEmpty()) "Letter layout ($layoutSummary)" else "Letter layout", true, accentInk) { pickLayoutLanguage() })
+        if ("bn" in picked || "banglish" in picked) {
+            addView(fullDivider())
+            addView(actionRow("Avro typing guide", true, accentInk) { showAvroGuide() })
+        }
     }
 
     section(root, "Add a language") {
         addView(note("Keyora downloads its word list from GitHub once, then it works offline. These languages are in beta: tell us on GitHub what reads wrong."))
-        val rest = listOf("en", "banglish", "bn").map { Triple(it, Languages.name(context, it), builtIn(it)) } +
-            Languages.all(context).map { Triple(it.code, it.name, "${it.english}${if (it.code == "vi") " (Telex)" else ""} · ${it.bytes / 1000} KB") }
-        rest.filter { it.first !in picked }.forEachIndexed { i, (code, name, detail) ->
-            if (i > 0) addView(fullDivider())
-            addView(if (adding == code) languageRow(name, detail, "Adding…", null) else languageRow(name, detail, "Add") { addLanguage(code) })
+        val rest = (listOf("en", "banglish", "bn").map { Triple(it, Languages.name(context, it), builtIn(it)) } +
+            Languages.all(context).map { Triple(it.code, it.name, "${it.english}${if (it.code == "vi") " (Telex)" else ""} · ${it.bytes / 1000} KB") })
+            .filter { it.first !in picked }
+        val searchBox = makeInput("Search languages…", "")
+        val listHost = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+        fun populate(query: String) {
+            listHost.removeAllViews()
+            val q = query.trim().lowercase()
+            val matches = rest.filter { (code, name, detail) ->
+                q.isEmpty() || q in name.lowercase() || q in detail.lowercase() || q in code.lowercase()
+            }
+            if (matches.isEmpty()) {
+                listHost.addView(TextView(context).apply {
+                    text = "No languages match “$query”."
+                    textSize = 13f
+                    setTextColor(textMuted)
+                    setPadding(dp(4), dp(12), dp(4), dp(12))
+                })
+                return
+            }
+            matches.forEachIndexed { i, (code, name, detail) ->
+                if (i > 0) listHost.addView(fullDivider())
+                listHost.addView(if (adding == code) languageRow(name, detail, "Adding…", null) else languageRow(name, detail, "Add") { addLanguage(code) })
+            }
+            applyFont(listHost)
         }
+        if (rest.size > 6) {
+            searchBox.addTextChangedListener(object : TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+                override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = populate(s?.toString().orEmpty())
+                override fun afterTextChanged(s: Editable?) = Unit
+            })
+            addView(searchBox)
+        }
+        populate("")
+        addView(listHost)
     }
 }
 

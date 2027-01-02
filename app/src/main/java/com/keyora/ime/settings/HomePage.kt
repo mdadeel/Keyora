@@ -155,8 +155,9 @@ internal fun KeyoraSettingsActivity.buildHomeRoute(root: LinearLayout) {
 }
 
 internal fun KeyoraSettingsActivity.buildSetup(root: LinearLayout, enabled: Boolean) {
+    val hasBanglaLocale = Languages.phoneTags().any { it.startsWith("bn") } || Languages.countryTags().any { it.startsWith("bn") }
     root.addView(TextView(this).apply {
-        text = "Type Bangla and English without fighting autocorrect"
+        text = if (hasBanglaLocale) "Type Bangla and English without fighting autocorrect" else "A fast, private keyboard that stays offline"
         textSize = 26f
         typeface = KeyoraType.of(context, 700)
         setTextColor(textMain)
@@ -203,10 +204,10 @@ internal fun KeyoraSettingsActivity.buildSetup(root: LinearLayout, enabled: Bool
         })
         addView(pillButton(button, current, onClick = run).apply { isEnabled = current })
     }
-    root.addView(step(enabled, !enabled, "Turn on Keyora", "Android shows a standard warning for every keyboard you add. Keyora keeps what you type on this phone.", "Open keyboard settings") {
+    root.addView(step(enabled, !enabled, "1. Turn on Keyora", "Android shows a standard warning for every keyboard you add. Keyora keeps what you type on this phone.", "Open keyboard settings") {
         startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS))
     })
-    root.addView(step(false, enabled, "Choose Keyora", "Pick Keyora from the list to start typing with it.", "Choose keyboard") {
+    root.addView(step(false, enabled, "2. Choose Keyora", "Pick Keyora from the list to start typing with it.", "Choose keyboard") {
         (getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager).showInputMethodPicker()
     })
 }
@@ -261,30 +262,46 @@ internal fun KeyoraSettingsActivity.buildOnboardingFinish(root: LinearLayout) {
         val preview = keyboardPreview()
         addView(preview, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(10) })
         val starterIds = listOf(KeyoraThemes.AUTO, "keyora-day", "liquid-glass-dark", "shapla", "arc-armor", "clover-jelly")
+        val chipViews = mutableListOf<Pair<String, TextView>>()
+        fun refreshChips() {
+            chipViews.forEach { (id, tv) ->
+                val selected = prefs.themeId == id
+                tv.isSelected = selected
+                tv.typeface = KeyoraType.of(this@buildOnboardingFinish, if (selected) 700 else 500)
+                tv.setTextColor(if (selected) accentInk else textMain)
+                tv.background = ripple(if (selected) secondaryBg else cardBg, 99f, if (selected) accentInk else cardStroke, if (selected) 1.5f else 1f)
+            }
+        }
         addView(HorizontalScrollView(context).apply {
             isHorizontalScrollBarEnabled = false
             addView(LinearLayout(context).apply {
                 orientation = LinearLayout.HORIZONTAL
                 starterIds.forEachIndexed { i, id ->
                     val label = if (id == KeyoraThemes.AUTO) "Auto" else KeyoraThemes.byId(id).name
-                    val selected = prefs.themeId == id
-                    addView(TextView(context).apply {
+                    val swatchColor = if (id == KeyoraThemes.AUTO) accent else KeyoraThemes.byId(id).accent
+                    val tv = TextView(context).apply {
                         text = label
                         textSize = 12.5f
-                        typeface = KeyoraType.of(context, if (selected) 700 else 500)
-                        setTextColor(if (selected) accentInk else textMain)
-                        background = rounded(if (selected) secondaryBg else cardBg, 99f, if (selected) accentInk else cardStroke, if (selected) 1.5f else 1f)
+                        gravity = Gravity.CENTER_VERTICAL
+                        minHeight = dp(40)
                         setPadding(dp(12), dp(7), dp(12), dp(7))
+                        val dot = rounded(swatchColor, 99f, cardStroke, 0.8f).apply { setBounds(0, 0, dp(10), dp(10)) }
+                        compoundDrawablePadding = dp(7)
+                        setCompoundDrawablesRelative(dot, null, null, null)
                         setOnClickListener {
                             prefs.themeId = id
-                            renderRoute()
+                            refreshChips()
+                            preview.refreshAppearance()
                         }
-                    }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                    }
+                    chipViews += id to tv
+                    addView(tv, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
                         if (i > 0) marginStart = dp(6)
                     })
                 }
             })
         })
+        refreshChips()
     }
 
     root.addView(pillButton("Finish & open settings", true) {

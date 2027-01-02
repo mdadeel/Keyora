@@ -142,8 +142,17 @@ object VoiceModels {
     private val fetching = AtomicBoolean()
     private val coming = ConcurrentHashMap.newKeySet<String>()
 
+    /** On its way right now. */
+    fun isDownloading(pack: VoicePack) = pack.name in coming
+
+    /** Saved on disk and ready. */
+    fun isInstalled(context: Context, pack: VoicePack) = file(context, pack).exists()
+
     /** Here, or on its way. */
-    fun added(context: Context, pack: VoicePack) = pack.name in coming || file(context, pack).exists()
+    fun added(context: Context, pack: VoicePack) = isDownloading(pack) || isInstalled(context, pack)
+
+    /** Total disk space currently used by downloaded voice models. */
+    fun usedBytes(context: Context): Long = File(context.filesDir, "voice").listFiles()?.sumOf { it.length() } ?: 0L
 
     /** Quietly downloads what is missing while this is on. Waits for Wi-Fi: on mobile data it does nothing until it is called again. */
     fun fetchMissing(context: Context) {
@@ -164,7 +173,7 @@ object VoiceModels {
     }
 
     /** Downloads the model the user asked for and what every model needs, on any connection. */
-    fun fetch(context: Context, pack: VoicePack) {
+    fun fetch(context: Context, pack: VoicePack, onDone: ((Boolean) -> Unit)? = null) {
         val app = context.applicationContext
         val prefs = KeyoraPrefs(app)
         coming += pack.name
@@ -173,12 +182,16 @@ object VoiceModels {
             coming -= pack.name
             // The connection broke: the next tap on Voice offers it again
             if (!done && prefs.voiceTest) prefs.voiceOffered -= pack.languages.toSet()
+            onDone?.let { cb -> android.os.Handler(android.os.Looper.getMainLooper()).post { cb(done) } }
         }
     }
 
-    fun remove(context: Context, pack: VoicePack) {
+    fun remove(context: Context, pack: VoicePack, onDone: (() -> Unit)? = null) {
         val file = file(context, pack)
-        worker.execute { file.delete() }
+        worker.execute {
+            file.delete()
+            onDone?.let { cb -> android.os.Handler(android.os.Looper.getMainLooper()).post(cb) }
+        }
     }
 
     /** Frees the space again. */

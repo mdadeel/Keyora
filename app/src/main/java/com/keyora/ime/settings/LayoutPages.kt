@@ -42,7 +42,15 @@ internal fun KeyoraSettingsActivity.buildLayoutRoute(root: LinearLayout): View {
 
     section(root, "Layout") {
         val layouts = KeyoraPrefs.LAYOUTS.filter { it != KeyoraPrefs.SPLIT || sideways || resources.configuration.smallestScreenWidthDp >= 480 }
-        addView(choiceRow(layouts.map { it.replaceFirstChar(Char::uppercaseChar) }, { layouts.indexOf(prefs.layoutMode) }) { prefs.layoutMode = layouts[it]; redraw(SettingsRoute.PREFERENCES) }.first)
+        val labels = layouts.map {
+            when (it) {
+                KeyoraPrefs.LEFT -> "One-hand L"
+                KeyoraPrefs.RIGHT -> "One-hand R"
+                KeyoraPrefs.FLOAT -> "Floating"
+                else -> it.replaceFirstChar(Char::uppercaseChar)
+            }
+        }
+        addView(choiceRow(labels, { layouts.indexOf(prefs.layoutMode) }) { prefs.layoutMode = layouts[it]; redraw(SettingsRoute.PREFERENCES) }.first)
         fun percent(title: String, note: String?, value: Float, from: Int, to: Int, set: (Float) -> Unit) =
             addView(makeSliderRow(title, note, "${(value * 100).roundToInt()}%", to - from, (value * 100).roundToInt() - from) { p, tv ->
                 set((from + p) / 100f)
@@ -51,11 +59,11 @@ internal fun KeyoraSettingsActivity.buildLayoutRoute(root: LinearLayout): View {
             })
         when (prefs.layoutMode) {
             KeyoraPrefs.SPLIT -> {
-                percent("Gap in the middle", null, prefs.splitGap, 0, (KeyoraPrefs.MAX_SPLIT_GAP * 100).toInt()) { prefs.splitGap = it }
+                percent("Gap in the middle", null, prefs.splitGap, 0, (KeyoraPrefs.MAX_SPLIT_GAP * 100).toInt()) { prefs.splitGap = it; preview.refreshAppearance() }
                 addView(makeToggleRow("Space bar in each half", "Off: one space bar across the gap", prefs.splitSpace) { prefs.splitSpace = it; preview.refreshAppearance() })
             }
             KeyoraPrefs.LEFT, KeyoraPrefs.RIGHT -> {
-                percent("Width", null, prefs.handWidth, (prefs.minHandWidth * 100).roundToInt(), 85) { prefs.handWidth = it }
+                percent("Width", null, prefs.handWidth, (prefs.minHandWidth * 100).roundToInt(), 85) { prefs.handWidth = it; preview.refreshAppearance() }
                 KeyoraPrefs.SIDE_TOOLS.forEach { id ->
                     val name = if (id == "vault") "Clipboard" else id.replaceFirstChar(Char::uppercaseChar)
                     addView(makeToggleRow("$name button beside the keys", null, id in prefs.sideTools) { on ->
@@ -69,8 +77,9 @@ internal fun KeyoraSettingsActivity.buildLayoutRoute(root: LinearLayout): View {
                     (KeyoraPrefs.MAX_FLOAT_DP - KeyoraPrefs.MIN_FLOAT_DP).toInt(), (prefs.floatWidthDp - KeyoraPrefs.MIN_FLOAT_DP).toInt()) { p, tv ->
                     prefs.floatWidthDp = KeyoraPrefs.MIN_FLOAT_DP + p
                     tv.text = "${prefs.floatWidthDp.toInt()}dp"
+                    preview.refreshAppearance()
                 })
-                percent("Solidness", "Lower shows the app through the keyboard", prefs.floatAlpha, 40, 100) { prefs.floatAlpha = it }
+                percent("Solidness", "Lower shows the app through the keyboard", prefs.floatAlpha, 40, 100) { prefs.floatAlpha = it; preview.refreshAppearance() }
             }
         }
         addView(fullDivider())
@@ -78,6 +87,10 @@ internal fun KeyoraSettingsActivity.buildLayoutRoute(root: LinearLayout): View {
             prefs.showNumberRow = it
             preview.refreshAppearance()
         })
+        if (sideways && !games) {
+            addView(fullDivider())
+            addView(makeToggleRow("Keep the app on screen", "Android covers it with a full-screen text box otherwise", prefs.showAppBehind) { prefs.showAppBehind = it })
+        }
         addView(fullDivider())
         addView(rowTitle("Toolbar"))
         addView(choiceRow(listOf("Wide", "On the left", "Hidden"), { prefs.barMode }) { prefs.barMode = it; redraw(SettingsRoute.PREFERENCES) }.first)
@@ -120,7 +133,18 @@ internal fun KeyoraSettingsActivity.buildLayoutRoute(root: LinearLayout): View {
             preview.refreshAppearance()
         })
         addView(fullDivider())
-        addView(actionRow("Reset ${if (games) "games, " else ""}${if (sideways) "sideways" else "upright"}", true, accentInk) { prefs.resetSize(); redraw(SettingsRoute.PREFERENCES) })
+        val slotName = "${if (games) "games, " else ""}${if (sideways) "sideways" else "upright"}"
+        addView(actionRow("Reset $slotName", true, accentInk) {
+            AlertDialog.Builder(this@buildLayoutRoute)
+                .setTitle("Reset $slotName layout?")
+                .setMessage("Restores the default size, position, and mode for $slotName typing.")
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton("Reset") { _, _ ->
+                    prefs.resetSize()
+                    redraw(SettingsRoute.PREFERENCES)
+                }
+                .show()
+        })
     }
 
     section(root, "More") {
@@ -131,9 +155,16 @@ internal fun KeyoraSettingsActivity.buildLayoutRoute(root: LinearLayout): View {
     }
 
     root.addView(pillButton("Reset layout and keys", false) {
-        prefs.resetLayoutDefaults()
-        renderRoute()
-        Toast.makeText(this, "Layout defaults restored", Toast.LENGTH_SHORT).show()
+        AlertDialog.Builder(this)
+            .setTitle("Reset layout and keys?")
+            .setMessage("Restores all layout sizes, toolbar pins, key font size, hints, borders, and hold timing to their defaults.")
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Reset") { _, _ ->
+                prefs.resetLayoutDefaults()
+                renderRoute()
+                Toast.makeText(this, "Layout defaults restored", Toast.LENGTH_SHORT).show()
+            }
+            .show()
     }.apply {
         layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
     })
@@ -177,6 +208,8 @@ internal fun KeyoraSettingsActivity.buildKeysRoute(root: LinearLayout): View {
         addView(fullDivider())
         addView(rowTitle("Hold a key for more characters"))
         addView(choiceRow(listOf("Short", "Medium", "Long"), { prefs.holdDelay }) { prefs.holdDelay = it }.first)
+        addView(fullDivider())
+        addView(makeInput("Try it: press or hold a key", ""))
     }
     return pinnedPreview(preview)
 }
@@ -185,12 +218,36 @@ internal fun KeyoraSettingsActivity.buildGamesRoute(root: LinearLayout) {
     section(root, "Game mode") {
         addView(cardNote("Open a game's chat, then tap Game mode in Keyora's tools. That game gets a small floating keyboard with its own size and place, and your quick chat one tap away."))
         addView(fullDivider())
-        val count = prefs.gameApps.size
-        addView(actionRow(if (count == 0) "Game mode isn't on in any app" else "On in $count ${if (count == 1) "app" else "apps"}. Turn off everywhere", count > 0) { prefs.gameApps = emptySet(); renderRoute() })
+        val apps = prefs.gameApps.toList().sorted()
+        if (apps.isEmpty()) {
+            addView(actionRow("Game mode isn't on in any app", false) {})
+        } else {
+            apps.forEachIndexed { idx, pkg ->
+                if (idx > 0) addView(fullDivider())
+                val appName = runCatching {
+                    packageManager.getApplicationLabel(packageManager.getApplicationInfo(pkg, 0)).toString()
+                }.getOrDefault(pkg)
+                addView(actionRow("$appName — turn off", true, textMain) {
+                    prefs.gameApps = prefs.gameApps - pkg
+                    renderRoute()
+                })
+            }
+            if (apps.size > 1) {
+                addView(fullDivider())
+                addView(actionRow("Turn off in all ${apps.size} apps", true, danger) {
+                    AlertDialog.Builder(this@buildGamesRoute)
+                        .setTitle("Turn off Game mode everywhere?")
+                        .setMessage("Removes Game mode from all ${apps.size} apps.")
+                        .setNegativeButton("Cancel", null)
+                        .setPositiveButton("Turn off") { _, _ ->
+                            prefs.gameApps = emptySet()
+                            renderRoute()
+                        }
+                        .show()
+                })
+            }
+        }
         addView(fullDivider())
         addView(actionRow("Quick chat: ${prefs.gamePhrases.joinToString(", ").ifEmpty { "none" }}", true, accentInk) { editGamePhrases() })
-    }
-    section(root, "Sideways") {
-        addView(makeToggleRow("Keep the app on screen", "Android covers it with a full-screen text box otherwise", prefs.showAppBehind) { prefs.showAppBehind = it })
     }
 }

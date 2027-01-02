@@ -15,6 +15,10 @@ import java.util.Locale
 import kotlinx.coroutines.launch
 
 internal fun KeyoraSettingsActivity.buildTypingRoute(root: LinearLayout) {
+    section(root, "Try it") {
+        addView(makeInput("Type or swipe here to test", ""))
+    }
+
     section(root, "Corrections") {
         addView(rowTitle("Autocorrect"))
         addView(choiceRow(listOf("Off", "Gentle", "Strong"), { if (!prefs.autoCorrect) 0 else if (prefs.strongCorrect) 2 else 1 }) {
@@ -67,14 +71,7 @@ internal fun KeyoraSettingsActivity.buildGesturesRoute(root: LinearLayout) {
         })
         prefs.textShortcuts.toSortedMap().forEach { (key, value) ->
             addView(actionRow("$key → ${value.replace('\n', ' ')}", true) {
-                AlertDialog.Builder(this@buildGesturesRoute)
-                    .setTitle("Delete “$key”?")
-                    .setNegativeButton("Cancel", null)
-                    .setPositiveButton("Delete") { _, _ ->
-                        prefs.textShortcuts = prefs.textShortcuts - key
-                        renderRoute()
-                    }
-                    .show()
+                showEditShortcut(key, value)
             })
             addView(fullDivider())
         }
@@ -122,10 +119,13 @@ internal fun KeyoraSettingsActivity.buildVoiceRoute(root: LinearLayout) {
             if (it) VoiceModels.fetchMissing(context) else VoiceModels.remove(context)
             redraw(SettingsRoute.VOICE)
         })
+        val usedMb = VoiceModels.usedBytes(context) / 1_000_000
         addView(cardNote(
-            if (!prefs.voiceTest) "While this is off, Voice uses your phone's own speech service."
-            else if (VoiceModels.ready(context)) "Ready. Tap Voice above the keys and speak."
-            else "Downloads ${VoiceModels.missing(context, VoiceModels.languages(prefs)).sumOf { it.bytes } / 1_000_000} MB by itself, once, on Wi-Fi. Until then Voice uses your phone's own speech service."
+            when {
+                !prefs.voiceTest -> "While this is off, Voice uses your phone's own speech service."
+                VoiceModels.ready(context) -> "Ready. Tap Voice above the keys and speak. Using about $usedMb MB on this phone."
+                else -> "Downloads ${VoiceModels.missing(context, VoiceModels.languages(prefs)).sumOf { it.bytes } / 1_000_000} MB by itself, once, on Wi-Fi. Until then Voice uses your phone's own speech service."
+            }
         ))
     }
     if (!prefs.voiceTest) return
@@ -137,10 +137,29 @@ internal fun KeyoraSettingsActivity.buildVoiceRoute(root: LinearLayout) {
     fun row(pack: VoicePack, into: LinearLayout) {
         val names = pack.languages.sortedBy(::place).map(::name).distinct()
         val note = if (pack.name == "bn.tzf") "and English words mixed in" else names.drop(1).joinToString().ifEmpty { null }?.let { "also $it" }
-        into.addView(makeToggleRow(names[0], listOfNotNull("${pack.bytes / 1_000_000} MB", note).joinToString(", "), VoiceModels.added(this, pack)) {
-            if (it) return@makeToggleRow VoiceModels.fetch(this, pack)
-            VoiceModels.remove(this, pack)
-            prefs.voiceOffered += pack.languages
+        val downloading = VoiceModels.isDownloading(pack)
+        val installed = VoiceModels.isInstalled(this, pack)
+        val status = when {
+            downloading -> "Downloading…"
+            installed -> "Ready"
+            else -> "${pack.bytes / 1_000_000} MB"
+        }
+        into.addView(languageRow(names[0], listOfNotNull(status, note).joinToString(" · "), if (downloading) "Adding…" else if (installed) "Remove" else "Add") {
+            if (downloading) return@languageRow
+            if (installed) {
+                prefs.voiceOffered += pack.languages
+                VoiceModels.remove(this, pack) {
+                    if (!isFinishing && !isDestroyed) redraw(SettingsRoute.VOICE)
+                }
+            } else {
+                VoiceModels.fetch(this, pack) { ok ->
+                    if (!isFinishing && !isDestroyed) {
+                        if (!ok) Toast.makeText(this, "Couldn't download ${names[0]}. Check your connection and try again", Toast.LENGTH_LONG).show()
+                        redraw(SettingsRoute.VOICE)
+                    }
+                }
+                redraw(SettingsRoute.VOICE)
+            }
         })
     }
     val (first, others) = VoiceModels.PACKS.partition { pack -> VoiceModels.added(this, pack) || pack.languages.any { place(it) < yours.size } }
@@ -226,9 +245,20 @@ internal fun KeyoraSettingsActivity.showAvroGuide() {
         .show()
 }
 
-internal fun KeyoraSettingsActivity.showAddShortcut() {
-    val key = EditText(this).apply { hint = "Shortcut, e.g. addr"; isSingleLine = true; inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS }
-    val value = EditText(this).apply { hint = "Full text"; inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE }
+internal fun KeyoraSettingsActivity.showAddShortcut() = showEditShortcut(null, "")
+
+internal fun KeyoraSettingsActivity.showEditShortcut(existingKey: String?, existingValue: String) {
+    val key = EditText(this).apply {
+        hint = "Shortcut, e.g. addr"
+        setText(existingKey.orEmpty())
+        isSingleLine = true
+        inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+    }
+    val value = EditText(this).apply {
+        hint = "Full text"
+        setText(existingValue)
+        inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
+    }
     val box = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
         setPadding(dp(20), dp(8), dp(20), 0)
@@ -236,15 +266,24 @@ internal fun KeyoraSettingsActivity.showAddShortcut() {
         addView(value)
     }
     AlertDialog.Builder(this)
-        .setTitle("New text shortcut")
+        .setTitle(if (existingKey == null) "New text shortcut" else "Edit shortcut")
         .setView(box)
+        .apply {
+            if (existingKey != null) setNeutralButton("Delete") { _, _ ->
+                prefs.textShortcuts = prefs.textShortcuts - existingKey
+                renderRoute()
+            }
+        }
         .setNegativeButton("Cancel", null)
         .setPositiveButton("Save") { _, _ ->
             // Only letters: the strip matches the word being typed
-            val k = key.text.toString().trim().lowercase().filter { it.isLetter() || it == '\'' }
+            val raw = key.text.toString().trim().lowercase()
+            val k = raw.filter { it.isLetter() || it == '\'' }
             val v = value.text.toString().trim()
             if (k.isEmpty() || v.isEmpty()) return@setPositiveButton Toast.makeText(this, "Add both a shortcut and its text", Toast.LENGTH_SHORT).show()
-            prefs.textShortcuts = prefs.textShortcuts + (k to v)
+            if (k != raw) Toast.makeText(this, "Saved as “$k” (shortcuts use letters only)", Toast.LENGTH_SHORT).show()
+            val base = if (existingKey != null && existingKey != k) prefs.textShortcuts - existingKey else prefs.textShortcuts
+            prefs.textShortcuts = base + (k to v)
             renderRoute()
         }
         .show()
