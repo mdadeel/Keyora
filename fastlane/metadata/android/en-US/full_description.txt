@@ -1,7 +1,7 @@
-Keyora is a free and open-source keyboard for more than 40 languages. It works offline, has no ads and doesn't track you.
+Keyora is a free and open-source keyboard for more than 40 languages. You can type offline, there are no ads and it doesn't track you.
 
 <b>Your languages, and only yours</b>
-Spanish, French, German, Italian, Portuguese, Dutch, Polish, Turkish, Indonesian, Malay, Swedish, Danish, Norwegian, Finnish, Czech, Romanian, Hungarian, Croatian, Russian, Ukrainian, Hindi, Arabic, Urdu, Persian, Korean, Vietnamese, বাংলা and more. Add the ones you use; each word list is downloaded once, then works offline. Hold the space bar and slide to one to switch. Added languages are in beta.
+Spanish, French, German, Italian, Portuguese, Dutch, Polish, Turkish, Indonesian, Malay, Swedish, Danish, Norwegian, Finnish, Czech, Romanian, Hungarian, Croatian, Russian, Ukrainian, Hindi, Arabic, Urdu, Persian, Korean, Vietnamese, বাংলা and more. Add the ones you use; each word list is downloaded once, then works offline, and Keyora may fetch a better one on Wi-Fi after an update. Hold the space bar and slide to one to switch. Added languages are in beta.
 
 <b>বাংলা and Banglish</b>
 Banglish (Avro): type "ami", get আমি, with backtick escaping and an offline typing guide. বাংলা (Probhat or Unijoy): Bangla letters, ৳ and juktoborno suggestions on the keys. Type "ami kal ashbo" on the English keyboard and Keyora leaves it alone.
@@ -9,14 +9,18 @@ Banglish (Avro): type "ami", get আমি, with backtick escaping and an offlin
 <b>Typing</b>
 • Swipe typing in languages with Latin or Cyrillic letters, Arabic and Persian
 • Offline autocorrect; one backspace undoes a fix
-• Suggestions that learn your words, names and habits on your phone. You can see and delete everything learned
-• Voice typing through your phone's speech service
+• Next-word suggestions in every language, and they learn your words, names and habits on your phone. You can see and delete everything learned
+• Undo, redo and an Edit panel with arrows to move and select text
 • Text shortcuts, emoji suggestions and a small calculator
 • QWERTY, QWERTZ and AZERTY, and keys for ñ, ä, ö, ü, å, ø, ş, ğ and more
 
+<b>Voice typing</b>
+• Offline voice typing in more than 70 languages: tap Voice, add the model for your language (about 40 MB) and your voice stays on your phone
+• Until you add it, and on phones that can't run it, your phone's own speech service listens instead and may use the internet
+
 <b>Clipboard</b>
 • Text, links and photos, with pins, filters and search
-• One-time codes are never saved
+• One-time codes are skipped
 
 <b>Your style</b>
 • 41 themes, including Jamdani, Rickshaw, Shapla, Padma and Sundarban
@@ -25,11 +29,11 @@ Banglish (Avro): type "ami", get আমি, with backtick escaping and an offlin
 • Key sounds and vibration levels
 
 <b>Privacy</b>
-• No internet use unless you ask for it: no analytics, no accounts, no Keyora servers
+• No analytics, no accounts, no Keyora servers. Keyora goes online only for features you turn on
 • Nothing is learned in password fields or private browser tabs
 • Optional AI rewriting works only with your own API key and shows you the text before sending it
 • The microphone is used only while you use voice typing
-• Adding a language downloads its word list from GitHub once
+• Word lists come from GitHub and voice models from Hugging Face, only for languages you add
 • Optional update checks ask GitHub for the latest release
 
 Keyora is licensed under GPL-3.0. Source code, issues and ideas: https://github.com/mdadeel/Keyora
