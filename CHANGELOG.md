@@ -34,6 +34,7 @@
 - Search the languages and change their order, edit a text shortcut, and turn game mode off for one app at a time.
 - **Test connection** checks your AI key without sending any text.
 - Letters and hints are easier to read in many themes.
+- The keycap themes look more like real keys, with a framed plate and small bars on F and J.
 
 **Fixed**
 - Undo and redo work in apps that ignored them, and Cut tells you when nothing is selected.
