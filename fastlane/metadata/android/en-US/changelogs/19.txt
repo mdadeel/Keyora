@@ -1,0 +1,3 @@
+• Autocorrect fixes far more slips in Spanish, Portuguese, Russian, French, German and other languages, from the first word on
+• It changes fewer words that were right
+• New switch in Settings → About: Update automatically (Android 12 and newer)

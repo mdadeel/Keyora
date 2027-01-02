@@ -68,11 +68,12 @@ internal fun KeyoraSettingsActivity.buildHomeRoute(root: LinearLayout) {
             addView(cardNote(
                 "Your learned words ($learnedCount), clipboard pins, theme and settings stayed intact.\n\n" +
                     listOf(
+                        "•  Autocorrect fixes far more slips in languages other than English",
+                        "•  Keyora can update itself: turn it on in About (Android 12 and newer)",
                         "•  Every language suggests the next word, not only English and Bangla",
                         "•  Offline voice typing in more than 70 languages. Tap Voice and Keyora offers yours",
                         "•  New Edit panel, and tools in any order: drag them where you want",
-                        "•  Clipboard and Quiet AI stay closed while your phone is locked",
-                        "•  Undo for deleted clips and words, and search for languages"
+                        "•  Clipboard and Quiet AI stay closed while your phone is locked"
                     ).joinToString("\n")
             ))
         }
