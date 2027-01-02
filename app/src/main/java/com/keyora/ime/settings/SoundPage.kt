@@ -84,11 +84,6 @@ internal fun KeyoraSettingsActivity.buildFeedbackRoute(root: LinearLayout) {
             prefs.hapticLevel = it
             feedback.buzz(root)
         }.first)
-        addView(TextView(context).apply {
-            text = "Phone uses the keyboard tap set in your phone's own settings."
-            textSize = 12f
-            setTextColor(textMuted)
-            setPadding(dp(4), 0, dp(4), dp(6))
-        })
+        addView(readMore("Phone uses the keyboard tap set in your phone's own settings."))
     }
 }

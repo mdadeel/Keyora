@@ -41,16 +41,6 @@ internal fun KeyoraSettingsActivity.buildAiRoute(root: LinearLayout) {
     }
     root.addView(statusCard)
 
-    section(root, "Where your text goes") {
-        addView(TextView(context).apply {
-            text = "Straight from this phone to the provider you choose below, with your own key. There is no Keyora server in between.\n\n" +
-                "The keyboard shows you the text first and sends it only when you tap a style. After that, the provider's own privacy policy applies."
-            textSize = 13f
-            setTextColor(textMuted)
-            setLineSpacing(0f, 1.2f)
-        })
-    }
-
     val formCard = card()
     root.addView(sectionLabel("Provider"))
     val baseUrlInput = makeInput("https://openrouter.ai/api/v1", ai.baseUrl)
@@ -201,4 +191,11 @@ internal fun KeyoraSettingsActivity.buildAiRoute(root: LinearLayout) {
         })
     }
     root.addView(formCard)
+
+    section(root, "Where your text goes") {
+        addView(readMore(
+            "Straight from this phone to the provider you choose above, with your own key. There is no Keyora server in between.\n\n" +
+                "The keyboard shows you the text first and sends it only when you tap a style. After that, the provider's own privacy policy applies."
+        ))
+    }
 }

@@ -21,15 +21,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 internal fun KeyoraSettingsActivity.buildLanguagesRoute(root: LinearLayout) {
-    fun note(words: String) = TextView(this).apply {
-        text = words
-        textSize = 12.5f
-        setTextColor(textMuted)
-        setPadding(dp(4), 0, dp(4), dp(8))
-    }
     val picked = prefs.languages
     section(root, "Your languages") {
-        if (picked.size > 1) addView(note("Hold the space bar and slide to switch. Use the arrows to change the order."))
         picked.forEachIndexed { i, code ->
             if (i > 0) addView(fullDivider())
             val language = Languages.of(context, code)
@@ -40,9 +33,10 @@ internal fun KeyoraSettingsActivity.buildLanguagesRoute(root: LinearLayout) {
                 else -> languageRow(Languages.name(context, code), if (language == null) builtIn(code) else "On this phone, works offline", "Remove", if (picked.size > 1) ({ removeLanguage(code) }) else null)
             }
             if (picked.size > 1) {
-                val moveUp = KeyoraIcons.ToolIconView(context, "up", if (i > 0) textMuted else cardStroke).apply {
+                val moveUp = KeyoraIcons.ToolIconView(context, "up", if (i > 0) textMuted else textMuted).apply {
                     contentDescription = "Move ${Languages.name(context, code)} up"
                     isEnabled = i > 0
+                    alpha = if (i > 0) 1f else 0.28f
                     if (i > 0) {
                         background = rowRipple(99f)
                         setOnClickListener {
@@ -53,9 +47,10 @@ internal fun KeyoraSettingsActivity.buildLanguagesRoute(root: LinearLayout) {
                         }
                     }
                 }
-                val moveDown = KeyoraIcons.ToolIconView(context, "down", if (i < picked.lastIndex) textMuted else cardStroke).apply {
+                val moveDown = KeyoraIcons.ToolIconView(context, "down", if (i < picked.lastIndex) textMuted else textMuted).apply {
                     contentDescription = "Move ${Languages.name(context, code)} down"
                     isEnabled = i < picked.lastIndex
+                    alpha = if (i < picked.lastIndex) 1f else 0.28f
                     if (i < picked.lastIndex) {
                         background = rowRipple(99f)
                         setOnClickListener {
@@ -66,11 +61,12 @@ internal fun KeyoraSettingsActivity.buildLanguagesRoute(root: LinearLayout) {
                         }
                     }
                 }
-                row.addView(moveUp, LinearLayout.LayoutParams(dp(40), dp(44)))
+                row.addView(moveUp, LinearLayout.LayoutParams(dp(40), dp(44)).apply { leftMargin = dp(6) })
                 row.addView(moveDown, LinearLayout.LayoutParams(dp(40), dp(44)))
             }
             addView(row)
         }
+        if (picked.size > 1) addView(readMore("Hold the space bar and slide to switch. Use the arrows to change the order."))
     }
 
     val layoutSummary = prefs.languages
@@ -92,7 +88,6 @@ internal fun KeyoraSettingsActivity.buildLanguagesRoute(root: LinearLayout) {
     }
 
     section(root, "Add a language") {
-        addView(note("Keyora downloads its word list from GitHub once, then it works offline. These languages are in beta: tell us on GitHub what reads wrong."))
         val rest = (listOf("en", "banglish", "bn").map { Triple(it, Languages.name(context, it), builtIn(it)) } +
             Languages.all(context).map { Triple(it.code, it.name, "${it.english}${if (it.code == "vi") " (Telex)" else ""} · ${it.bytes / 1000} KB") })
             .filter { it.first !in picked }
@@ -129,6 +124,7 @@ internal fun KeyoraSettingsActivity.buildLanguagesRoute(root: LinearLayout) {
         }
         populate("")
         addView(listHost)
+        addView(readMore("Keyora downloads its word list from GitHub once, then it works offline. These languages are in beta: tell us on GitHub what reads wrong."))
     }
 }
 

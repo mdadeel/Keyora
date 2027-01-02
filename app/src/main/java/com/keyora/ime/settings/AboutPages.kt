@@ -54,12 +54,11 @@ internal fun KeyoraSettingsActivity.buildAboutRoute(root: LinearLayout) {
 
     section(root, "Updates") {
         val status = TextView(context).apply {
-            text = "Keyora checks the public GitHub release page for new versions."
+            text = "Version $version"
             textSize = 13f
             setTextColor(textMuted)
             setPadding(dp(4), 0, dp(4), dp(8))
         }
-        addView(status)
         var checkButton: Button? = null
         checkButton = pillButton("Check for updates", true) {
             val button = checkButton ?: return@pillButton
@@ -88,11 +87,13 @@ internal fun KeyoraSettingsActivity.buildAboutRoute(root: LinearLayout) {
             }
         }
         addView(checkButton, wide())
+        addView(status)
         addView(makeToggleRow(
             "Notify me about updates",
-            "Checks GitHub about once a day and shows a notification when a new version is out.",
+            "Checks GitHub about once a day when a new version is out",
             prefs.updateAlerts
         ) { toggleUpdateAlerts(it) })
+        addView(readMore("Keyora checks the public GitHub release page for new versions."))
     }
 
     root.addView(card(0, 4).apply {
@@ -179,31 +180,6 @@ internal fun KeyoraSettingsActivity.buildPrivacyRoute(root: LinearLayout) {
         ), this)
     }
 
-    section(root, "What stays on this phone") {
-        bullets(listOf(
-            "Learned words and Avro choices stay in a local file you can export or delete",
-            "Learning stops in password fields, private tabs, and when paused",
-            "Copied text and photos stay on this phone until you delete them",
-            "One-time codes, passwords and API keys it recognises aren't saved to the clipboard, unless you turn that off"
-        ), this)
-    }
-
-    section(root, "Optional network uses") {
-        bullets(listOf(
-            "Downloading an extra language word list from GitHub (SHA-256 verified, then offline)",
-            "Checking GitHub for updates when you tap Check for updates or turn on update alerts",
-            "Voice typing, which uses your phone's speech service after you tap Voice, until you add Keyora's offline one",
-            "Downloading the models for offline voice typing from Hugging Face (SHA-256 verified), only when you add them; with them your voice stays on this phone",
-            "Quiet AI, which shows your text first and sends it directly to your provider with your encrypted API key"
-        ), this)
-        addView(TextView(context).apply {
-            text = "Keyora only uses the internet when you trigger one of the optional actions above."
-            textSize = 12.5f
-            setTextColor(textMuted)
-            setPadding(dp(4), dp(8), dp(4), dp(2))
-        })
-    }
-
     section(root, "Manage") {
         setPadding(0, dp(4), 0, dp(4))
         addView(makeNavRow("words", "Your words", "Export, import or forget learned words") { navigateTo(SettingsRoute.WORDS) })
@@ -213,5 +189,30 @@ internal fun KeyoraSettingsActivity.buildPrivacyRoute(root: LinearLayout) {
         addView(makeNavRow("ai", "Quiet AI", "BYOK API key and provider URL") { navigateTo(SettingsRoute.AI) })
         addView(divider())
         addView(makeNavRow("keyboard", "About", "Version, updates and licences") { navigateTo(SettingsRoute.ABOUT) })
+    }
+
+    section(root, "What stays on this phone") {
+        addView(readMore(
+            listOf(
+                "•  Learned words and Avro choices stay in a local file you can export or delete",
+                "•  Learning stops in password fields, private tabs, and when paused",
+                "•  Copied text and photos stay on this phone until you delete them",
+                "•  One-time codes, passwords and API keys it recognises aren't saved to the clipboard, unless you turn that off"
+            ).joinToString("\n")
+        ))
+    }
+
+    section(root, "Optional network uses") {
+        addView(readMore(
+            listOf(
+                "•  Downloading an extra language word list from GitHub (SHA-256 verified, then offline)",
+                "•  Checking GitHub for updates when you tap Check for updates or turn on update alerts",
+                "•  Voice typing, which uses your phone's speech service after you tap Voice, until you add Keyora's offline one",
+                "•  Downloading the models for offline voice typing from Hugging Face (SHA-256 verified), only when you add them; with them your voice stays on this phone",
+                "•  Quiet AI, which shows your text first and sends it directly to your provider with your encrypted API key",
+                "",
+                "Keyora only uses the internet when you trigger one of the optional actions above."
+            ).joinToString("\n")
+        ))
     }
 }

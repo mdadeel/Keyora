@@ -247,13 +247,7 @@ internal fun KeyoraSettingsActivity.buildThemeRoute(root: LinearLayout): View {
     }
 
     // ===== Your photo =====
-    root.addView(foldCard("Your photo", if (prefs.bgPhoto) "in use" else null, null) {
-        addView(TextView(context).apply {
-            text = "Put a picture of your own behind the keys. It works with any theme; the theme gives the keys their colour."
-            textSize = 12.5f
-            setTextColor(textMuted)
-            setPadding(dp(4), 0, dp(4), dp(8))
-        })
+    root.addView(foldCard("Your photo", if (prefs.bgPhoto) "In use" else null, null) {
         addView(actionRow(if (prefs.bgPhoto) "Choose another photo" else "Choose a photo", true, accentInk) { pickPhoto.launch("image/*") })
         if (prefs.bgPhoto) {
             addView(fullDivider())
@@ -263,6 +257,8 @@ internal fun KeyoraSettingsActivity.buildThemeRoute(root: LinearLayout): View {
                 renderRoute()
             })
         }
+        addView(fullDivider())
+        addView(readMore("Put a picture of your own behind the keys. It works with any theme; the theme gives the keys their colour."))
     })
 
     // ===== Make your own =====

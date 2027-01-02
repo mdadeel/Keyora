@@ -29,7 +29,6 @@ internal fun KeyoraSettingsActivity.buildVaultRoute(root: LinearLayout) {
     val generation = routeGeneration
     val settingsNoteRef = arrayOfNulls<TextView>(1)
     val settingsFold = foldCard("Clipboard settings", if (prefs.incognito) "Paused" else null, null) {
-        addView(cardNote("In password boxes Keyora offers no words, learns nothing and saves nothing you copy. Your clipboard never leaves this phone unless you put it in a backup."))
         addView(makeToggleRow(
             "Skip codes and passwords",
             "One-time codes and text that mentions a password",
@@ -81,9 +80,10 @@ internal fun KeyoraSettingsActivity.buildVaultRoute(root: LinearLayout) {
                 }
                 .show()
         })
+        addView(fullDivider())
+        addView(readMore("In password boxes Keyora offers no words, learns nothing and saves nothing you copy. Your clipboard never leaves this phone unless you put it in a backup."))
     }
     settingsNoteRef[0] = settingsFold.findViewWithTag("note")
-    root.addView(settingsFold)
 
     val clipsCard = card()
     val listHost = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
@@ -277,4 +277,5 @@ internal fun KeyoraSettingsActivity.buildVaultRoute(root: LinearLayout) {
     clipsCard.addView(listHost)
     populate("")
     root.addView(clipsCard)
+    root.addView(settingsFold)
 }

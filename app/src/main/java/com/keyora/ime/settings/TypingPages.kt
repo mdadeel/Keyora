@@ -25,9 +25,9 @@ internal fun KeyoraSettingsActivity.buildTypingRoute(root: LinearLayout) {
             prefs.autoCorrect = it > 0
             prefs.strongCorrect = it == 2
         }.first)
-        addView(cardNote("Gentle fixes only sure slips like “teh”. Banglish is never changed. Press delete right after a fix to undo it."))
         addView(fullDivider())
         addView(makeToggleRow("Auto-capitals", "Start sentences with a capital letter", prefs.autoCapitals) { prefs.autoCapitals = it })
+        addView(readMore("Gentle fixes only sure slips like “teh”. Banglish is never changed. Press delete right after a fix to undo it."))
     }
 
     section(root, "Suggestions") {
@@ -63,12 +63,6 @@ internal fun KeyoraSettingsActivity.buildGesturesRoute(root: LinearLayout) {
     }
 
     section(root, "Text shortcuts") {
-        addView(TextView(context).apply {
-            text = "Type a short word and its full text appears first on the strip, e.g. “addr” for your address."
-            textSize = 12.5f
-            setTextColor(textMuted)
-            setPadding(dp(4), 0, dp(4), dp(8))
-        })
         prefs.textShortcuts.toSortedMap().forEach { (key, value) ->
             addView(actionRow("$key → ${value.replace('\n', ' ')}", true) {
                 showEditShortcut(key, value)
@@ -76,6 +70,7 @@ internal fun KeyoraSettingsActivity.buildGesturesRoute(root: LinearLayout) {
             addView(fullDivider())
         }
         addView(actionRow("Add a shortcut", true, accentInk) { showAddShortcut() })
+        addView(readMore("Type a short word and its full text appears first on the strip, e.g. “addr” for your address."))
     }
 
     root.addView(foldCard("Gesture guide", null, null) {
@@ -120,7 +115,7 @@ internal fun KeyoraSettingsActivity.buildVoiceRoute(root: LinearLayout) {
             redraw(SettingsRoute.VOICE)
         })
         val usedMb = VoiceModels.usedBytes(context) / 1_000_000
-        addView(cardNote(
+        addView(readMore(
             when {
                 !prefs.voiceTest -> "While this is off, Voice uses your phone's own speech service."
                 VoiceModels.ready(context) -> "Ready. Tap Voice above the keys and speak. Using about $usedMb MB on this phone."
@@ -168,25 +163,19 @@ internal fun KeyoraSettingsActivity.buildVoiceRoute(root: LinearLayout) {
             if (i > 0) addView(fullDivider())
             row(pack, this)
         }
-        addView(cardNote("Add only what you speak: each one takes space. Turn one off to free it again."))
+        addView(readMore("Add only what you speak: each one takes space. Remove one to free it again."))
     }
     section(root, "All languages") {
         others.sortedBy { name(it.languages[0]) }.forEachIndexed { i, pack ->
             if (i > 0) addView(fullDivider())
             row(pack, this)
         }
-        addView(cardNote("You can speak these even without a keyboard for them. Keyora also offers one when it hears it."))
+        addView(readMore("You can speak these even without a keyboard for them. Keyora also offers one when it hears it."))
     }
 }
 
 internal fun KeyoraSettingsActivity.buildBackupRoute(root: LinearLayout) {
     section(root, "One file for a new phone") {
-        addView(TextView(context).apply {
-            text = "Holds your settings, shortcuts and learned words. Copied text goes in only if you choose; copied photos and the AI key never do."
-            textSize = 12.5f
-            setTextColor(textMuted)
-            setPadding(dp(4), 0, dp(4), dp(8))
-        })
         addView(actionRow("Save a backup", true, accentInk) { backupClips = false; saveBackup.launch("keyora-backup.json") })
         addView(fullDivider())
         addView(actionRow("Save a backup with copied text", true, accentInk) {
@@ -206,6 +195,8 @@ internal fun KeyoraSettingsActivity.buildBackupRoute(root: LinearLayout) {
                 .setPositiveButton("Choose file") { _, _ -> openBackup.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) }
                 .show()
         })
+        addView(fullDivider())
+        addView(readMore("Holds your settings, shortcuts and learned words. Copied text goes in only if you choose; copied photos and the AI key never do."))
     }
 }
 

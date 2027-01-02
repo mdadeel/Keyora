@@ -26,22 +26,6 @@ private const val WORDS_SHOWN = 100
 internal fun KeyoraSettingsActivity.buildWordsRoute(root: LinearLayout) {
     val model = UserModel.shared(this)
     var learned = model.learned()
-    section(root, "Learning") {
-        addView(makeToggleRow("Learn new words", "Off: words already learned stay, nothing new is added", prefs.learnWords) { prefs.learnWords = it })
-        addView(TextView(context).apply {
-            text = "Everything stays on this phone and stops in password fields and private tabs. Hold a suggestion above the keys to forget it."
-            textSize = 12.5f
-            setTextColor(textMuted)
-            setPadding(dp(4), dp(8), dp(4), dp(4))
-        })
-        addView(TextView(context).apply {
-            text = "Words: ${learned.size} · Word pairs: ${model.pairCount()}"
-            textSize = 13.5f
-            typeface = KeyoraType.of(context, 600)
-            setTextColor(accentInk)
-            setPadding(dp(4), dp(10), dp(4), dp(2))
-        })
-    }
 
     section(root, "Words") {
         val search = makeInput("Search your words…", "")
@@ -153,6 +137,19 @@ internal fun KeyoraSettingsActivity.buildWordsRoute(root: LinearLayout) {
         populate()
         addView(list)
     }
+
+    section(root, "Learning") {
+        addView(makeToggleRow("Learn new words", "Off: words already learned stay, nothing new is added", prefs.learnWords) { prefs.learnWords = it })
+        addView(TextView(context).apply {
+            text = "Words: ${learned.size} · Word pairs: ${model.pairCount()}"
+            textSize = 13.5f
+            typeface = KeyoraType.of(context, 600)
+            setTextColor(accentInk)
+            setPadding(dp(4), dp(8), dp(4), dp(2))
+        })
+        addView(readMore("Everything stays on this phone and stops in password fields and private tabs. Hold a suggestion above the keys to forget it."))
+    }
+
     if (learned.isNotEmpty()) root.addView(pillButton("Forget everything learned", false) { confirmForget() }.apply { setTextColor(danger) })
 }
 

@@ -425,6 +425,55 @@ internal fun KeyoraSettingsActivity.cardNote(note: String) = TextView(this).appl
     setPadding(dp(4), dp(2), dp(4), dp(8))
 }
 
+/** Collapsible explanation tucked at the bottom of the card or section it explains. */
+internal fun KeyoraSettingsActivity.readMore(text: String): LinearLayout {
+    val body = TextView(this).apply {
+        this.text = text
+        textSize = 12.5f
+        setTextColor(textMuted)
+        setLineSpacing(0f, 1.18f)
+        visibility = View.GONE
+        setPadding(dp(4), dp(2), dp(4), dp(8))
+    }
+    val chevron = KeyoraIcons.ToolIconView(this, "down", accentInk).apply {
+        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+    }
+    val label = TextView(this).apply {
+        this.text = "Read more"
+        textSize = 12.5f
+        typeface = KeyoraType.of(context, 600)
+        setTextColor(accentInk)
+    }
+    val trigger = LinearLayout(this).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+        minimumHeight = dp(40)
+        background = rowRipple(8f)
+        isClickable = true
+        isFocusable = true
+        setPadding(dp(4), dp(4), dp(8), dp(4))
+        addView(label)
+        addView(chevron, LinearLayout.LayoutParams(dp(18), dp(18)).apply { leftMargin = dp(4) })
+    }
+    var open = false
+    fun update() {
+        body.visibility = if (open) View.VISIBLE else View.GONE
+        label.text = if (open) "Read less" else "Read more"
+        chevron.rotation = if (open) 180f else 0f
+        trigger.contentDescription = if (open) "Read less" else "Read more"
+    }
+    update()
+    trigger.setOnClickListener {
+        open = !open
+        update()
+    }
+    return LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        addView(trigger, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        addView(body)
+    }
+}
+
 internal fun KeyoraSettingsActivity.rowTitle(title: String) = TextView(this).apply {
     text = title
     textSize = 14.5f
