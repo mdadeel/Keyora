@@ -54,7 +54,7 @@ internal fun KeyoraSettingsActivity.buildHomeRoute(root: LinearLayout) {
     if (showWhatsNew) {
         section(root, "Updated to ${currentVersion()}") {
             addView(LinearLayout(context).apply {
-                orientation = android.widget.LinearLayout.HORIZONTAL
+                orientation = LinearLayout.HORIZONTAL
                 setPadding(0, dp(2), 0, dp(4))
                 addView(pillButton("Dismiss", true) {
                     prefs.lastSeenVersionCode = versionCode
@@ -68,11 +68,11 @@ internal fun KeyoraSettingsActivity.buildHomeRoute(root: LinearLayout) {
             addView(cardNote(
                 "Your learned words ($learnedCount), clipboard pins, theme and settings stayed intact.\n\n" +
                     listOf(
-                        "•  12 more languages in beta, such as Russian, Hindi, Arabic and Korean. Add them in Languages",
-                        "•  If Keyora has your phone's own language, it offers to add it here",
-                        "•  Shorter settings pages: gestures, keys, games, voice typing and backup have their own",
-                        "•  Swiping and Banglish suggestions pick everyday words more often",
-                        "•  Offline voice typing in more than 70 languages. Tap Voice and Keyora offers yours"
+                        "•  Every language suggests the next word, not only English and Bangla",
+                        "•  Offline voice typing in more than 70 languages. Tap Voice and Keyora offers yours",
+                        "•  New Edit panel, and tools in any order: drag them where you want",
+                        "•  Clipboard and Quiet AI stay closed while your phone is locked",
+                        "•  Undo for deleted clips and words, and search for languages"
                     ).joinToString("\n")
             ))
         }

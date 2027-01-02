@@ -1,5 +1,43 @@
 # Changelog
 
+## 1.11.0
+
+**Suggestions and offline voice for every language, and a friendlier Settings.**
+
+**Suggestions**
+- Every language suggests the next word now, not only English and Bangla, and the word before helps to finish the one you are typing. Bangla, Banglish and English got better at both.
+- Word lists you already have are replaced by the better ones on Wi-Fi.
+
+**Offline voice typing**
+- No longer a test. The first time you tap Voice in a language, Keyora offers its model (about 40 MB, one tap). Until you take it, your phone's speech service listens as before.
+- More than 70 languages, all listed in **Voice typing**, yours first. You can speak one without having a keyboard for it.
+- Portuguese finds its model, Urdu stays Urdu, Hindi and Marathi are written in their own letters, and Serbian in Latin ones. A keyboard without a model uses the phone's speech service.
+- A newer speech engine from Telegram loses fewer words when you talk on without stopping, above all the first word of a sentence.
+
+**Letters**
+- Hold `.` for `¿ ¡` in Spanish, Galician and Catalan, and `a` and `o` for `ª º` there and in Portuguese. Catalan has a `ç` key. Signs such as `£`, `«` and `¿` are back under held keys.
+- Settings also offers the main language of the country you are in.
+
+**Keyboard tools**
+- A new **Edit** panel: arrows around Select, which extends the selection while it is on. Arrows and Delete repeat while you hold them.
+- Put the tools in any order: drag them around, or onto the bar. The order is saved and backed up.
+- **Adjust** has labelled Reset and Done buttons and shows the key height.
+
+**Privacy**
+- On a locked phone, Clipboard, Quiet AI, Paste and Settings ask you to unlock first, and no copied text or learned words are shown.
+- Quiet AI stays closed in password boxes.
+- The clipboard skips more secrets: more kinds of API keys, login tokens, and codes such as 482-913. Look through your saved clips once: older ones aren't removed.
+
+**Settings**
+- The controls come first on every page, and the explanations moved under them. Buttons are bigger and everything you can tap shows it.
+- Undo for a deleted clip or a forgotten word. Tap a saved clip to copy it.
+- Search the languages and change their order, edit a text shortcut, and turn game mode off for one app at a time.
+- **Test connection** checks your AI key without sending any text.
+- Letters and hints are easier to read in many themes.
+
+**Fixed**
+- Undo and redo work in apps that ignored them, and Cut tells you when nothing is selected.
+
 ## 1.10.0
 
 **12 more languages, and calmer settings.**
@@ -12,11 +50,6 @@
 - Settings offers your phone's own language if Keyora has it, such as Spanish, so you don't have to look for it.
 - Chinese and Japanese aren't supported yet. If a word reads wrong in your language, [tell us](https://github.com/mdadeel/Keyora/issues).
 
-- Every language suggests the next word now, not only English and Bangla, and the word before helps to finish the one you are typing. Bangla, Banglish and English got better at both.
-- Lists you already have are replaced by the better ones on Wi-Fi.
-- Hold `.` for `¿ ¡` in Spanish, Galician and Catalan, and `a` and `o` for `ª º` there and in Portuguese. Catalan has a `ç` key. Signs such as `£`, `«` and `¿` are back under held keys.
-- Settings also offers the main language of the country you are in.
-
 **Settings: shorter pages, nothing removed**
 
 - **Typing** is now three short groups: Corrections, Suggestions and Swipe. The space bar and delete slides, text shortcuts and the gesture guide are one tap further, in **Gestures & shortcuts**.
@@ -24,11 +57,9 @@
 - **Voice typing** and **Backup** have their own pages. Remember the language per app and the Avro typing guide are in **Languages**; theme charms are in **Theme**.
 - Clearer colours: yellow for what is on or chosen, green for what you can tap.
 
-**Offline voice typing**
-- No longer a test. The first time you tap Voice in a language, Keyora offers its model (about 40 MB, one tap). Until you take it, your phone's speech service listens as before.
-- More than 70 languages, all listed in **Voice typing**, yours first. You can speak one without having a keyboard for it.
-- Portuguese finds its model, Urdu stays Urdu, Hindi and Marathi are written in their own letters, and Serbian in Latin ones. A keyboard without a model uses the phone's speech service.
-- A newer speech engine from Telegram loses fewer words when you talk on without stopping, above all the first word of a sentence.
+**Voice (test)**
+- A much smaller start: about 42 MB instead of 106 MB. Bangla comes first and also takes English; if you don't type Bangla, you get your own language.
+- Add or remove English, Hindi and others one by one in **Voice typing**, each with its size.
 - It listens for the names you write and the words you taught Keyora, so they are spelled your way more often. They stay on your phone.
 - It writes in the letters of your keyboard. On English and Banglish, spoken Bangla and Hindi come out as `ami bolte pari` and `main bol sakta hoon`; on বাংলা, everything is in Bangla.
 - Going from Bangla to English or Hindi in the middle of a sentence is noticed, without a pause.
