@@ -112,32 +112,39 @@ class Dictionary(reader: BufferedReader, learned: Collection<String> = emptyList
     }
 
     /** The word the user most likely meant, or null when [typed] should be left alone. [expected]: lowercase words that often come here. */
-    fun correct(typed: String, expected: Set<String> = emptySet()): String? {
+    fun correct(typed: String, expected: Set<String> = emptySet()): String? = guess(typed, expected)?.word
+
+    /** A correction, and how far behind it the next best word is. */
+    class Guess(val word: String, val lead: Float)
+
+    fun guess(typed: String, expected: Set<String> = emptySet()): Guess? {
         if (language in SUGGEST_ONLY) return null
         val t = low(typed)
         if (t in learned) return null
         if (folds && '\'' in typed) {
             val at = joined(typed)
-            return if (at in 1 until typed.length) correct(typed.drop(at), expected)?.let { typed.take(at) + it } else null
+            return if (at in 1 until typed.length) guess(typed.drop(at), expected)?.let { Guess(typed.take(at) + it.word, it.lead) } else null
         }
         if (typed.any { !it.isLetter() && it != '\'' }) return null
         if (language == "en") {
-            if (t == "i") return "I".takeIf { typed != "I" }
-            contraction(t)?.let { return matchCase(typed, it) }
+            if (t == "i") return Guess("I", NO_RIVAL).takeIf { typed != "I" }
+            contraction(t)?.let { return Guess(matchCase(typed, it), NO_RIVAL) }
         }
         // Mixed case (iPhone, NASA) is deliberate
         if (t.length < 2 || typed.drop(1).any { it.isUpperCase() }) return null
         val known = indexOf(t)
-        if (known >= 0) return words[known].takeIf { it != t && typed == t && it != "I" }
+        if (known >= 0) return words[known].takeIf { it != t && typed == t && it != "I" }?.let { Guess(it, NO_RIVAL) }
 
         val p = fold(t)
         // Only the accents are missing
-        if (folds) rangeOf(p).takeWhile { plain[it] == p }.filter { freq[it] >= MIN_SUGGEST_FREQ }.maxByOrNull { freq[it] }?.let { return matchCase(typed, words[it]) }
+        if (folds) rangeOf(p).takeWhile { plain[it] == p }.filter { freq[it] >= MIN_SUGGEST_FREQ }.maxByOrNull { freq[it] }?.let { return Guess(matchCase(typed, words[it]), NO_RIVAL) }
         val limit = if (t.length >= 6) 1.7f else 1f
         // One slip in a long word leaves less doubt than one in a short word
         val weight = COST_WEIGHT * minOf(1f, 6f / t.length)
         var bestScore = 0f
         var best = -1
+        // The next best word, other than one that only differs in accents
+        var rival = 0f
         // The first letter is usually right; also allow a neighbouring key, a swap or a dropped first letter
         val mine = lettersOf(p)
         val firsts = neighbours[p[0]].orEmpty() + p[0] + p[1]
@@ -146,42 +153,57 @@ class Dictionary(reader: BufferedReader, learned: Collection<String> = emptyList
                 val w = plain[i]
                 if (freq[i] < MIN_CORRECT_FREQ || abs(w.length - p.length) > 2) continue
                 val fit = freq[i] + if (expected.isNotEmpty() && lower[i] in expected) EXPECTED_BONUS else 0
-                if (fit <= bestScore) continue
+                if (fit <= if (folds) rival else bestScore) continue
                 // Each letter only one of the two has costs at least a neighbouring-key slip
                 if (maxOf((mine and letters[i].inv()).countOneBits(), (letters[i] and mine.inv()).countOneBits()) * 0.6f > limit) continue
                 val cost = distance(p, w, limit)
                 val score = fit - weight * cost
-                if (cost <= limit && score > bestScore) {
+                if (cost > limit) continue
+                if (score > bestScore) {
+                    if (best >= 0 && plain[best] != w) rival = bestScore
                     bestScore = score
                     best = i
-                }
+                } else if (score > rival && w != plain[best]) rival = score
             }
         }
-        return if (best >= 0) matchCase(typed, words[best]) else null
+        return if (best >= 0) Guess(matchCase(typed, words[best]), bestScore - rival) else null
     }
 
     /**
      * Whether [correct]'s answer may go in without asking. Outside English a word no list has is often just another
-     * form of a listed one ("casas", "casita"), so only missing accents and single slips before the ending count.
+     * form of a listed one ("casas", "casita") or a name, so a slip only counts when the word meant is common, no other
+     * word is about as likely ([lead] is how far behind the next one is), and what was typed doesn't begin like a word itself.
      */
-    fun isSure(typed: String, word: String): Boolean {
+    fun isSure(typed: String, word: String, lead: Float = guess(typed)?.takeIf { it.word == word }?.lead ?: 0f): Boolean {
         if (!folds) return true
-        val t = fold(low(typed))
+        val l = low(typed)
+        val t = fold(l)
         val w = fold(low(word))
-        // An accent typed on purpose stays
         // Without accents a Vietnamese word can be six others
         if (language == "vi") return false
         // "ان" can be أن or إن, and only the writer knows which
         if (language in ACCENTS_ONLY && rangeOf(w).takeWhile { plain[it] == w }.any { lower[it] != low(word) && freq[it] > frequency(word) - MUCH_RARER }) return false
-        if (t == w) return low(typed).let { l -> l.indices.all { fold(l[it].toString()) == l[it].toString() || l[it] == low(word).getOrNull(it) } }
+        // An accent typed on purpose stays, and Russian is mostly written without ё
+        if (t == w) return l.indices.all { fold(l[it].toString()) == l[it].toString() || l[it] == low(word).getOrNull(it) } && !(language == "ru" && 'ё' in low(word))
         // Arabic roots are so short that one letter off is usually another word
-        if (language in ACCENTS_ONLY) return false
-        if (!UserModel.oneEditApart(t, w)) return false
-        // Short words are too close to each other, except for two letters swapped in a very common one: "qeu"
-        if (t.length < 5) return t.length == w.length && t.toSet() == w.toSet() && frequency(word) >= VERY_COMMON
-        val same = t.commonPrefixWith(w).length
-        return same < minOf(t.length, w.length) - 2
+        if (language in ACCENTS_ONLY || t.length < 3 || !UserModel.oneEditApart(t, w) && !vowelsOff(t, w)) return false
+        val at = t.commonPrefixWith(w).length
+        val swapped = t.length == w.length && t.toList().sorted() == w.toList().sorted()
+        val obvious = swapped && at > 0 || t.length > w.length && at > 0 && t[at - 1] == t[at]
+        // Endings carry the grammar; in "hablr" the ending is there
+        val ending = at >= minOf(t.length, w.length) - 2 && (t.length >= w.length || t.last() != w.last())
+        val common = frequency(word)
+        // One of the user's own words
+        if (common == 0) return swapped || !ending && t.length >= 5
+        if (common < if (obvious && t.length > 3) MIN_CORRECT_FREQ else if (ending || at == 0 || t.length < 5) SURE_SHORT_FREQ else SURE_FREQ) return false
+        if (lead < if (obvious) OBVIOUS_LEAD else if (ending) ENDING_LEAD else SURE_LEAD) return false
+        // "delegada" begins like "delegado", so it isn't a slip for "delgada"
+        return obvious || ending || t.length < 6 || rangeOf(t.dropLast(2)).none { !plain[it].startsWith(w) && freq[it] >= maxOf(MIN_CORRECT_FREQ, common - MUCH_COMMONER) }
     }
+
+    /** One or two vowels written as they sound: "гаварит" for "говорит". */
+    private fun vowelsOff(t: String, w: String): Boolean =
+        t.length == w.length && t.length >= 6 && t.indices.filter { t[it] != w[it] }.let { off -> off.size <= 2 && off.all { t[it] in VOWELS && w[it] in VOWELS } }
 
     /** "dont" -> "don't", unless the bare form is a common word itself ("were", "well", "its"). */
     private fun contraction(t: String): String? {
@@ -240,8 +262,15 @@ class Dictionary(reader: BufferedReader, learned: Collection<String> = emptyList
         private const val MIN_GLIDE_FREQ = 45
         private const val MIN_CORRECT_FREQ = 60
         private const val COMMON_FREQ = 75
-        private const val VERY_COMMON = 170
         private const val MUCH_RARER = 60
+        private const val MUCH_COMMONER = 100
+        private const val NO_RIVAL = 1000f
+        // How common a word has to be, and how far ahead of the next best, to go in without asking; measured by AutocorrectQualityTest
+        private const val SURE_FREQ = 80
+        private const val SURE_SHORT_FREQ = 120
+        private const val OBVIOUS_LEAD = 10f
+        private const val SURE_LEAD = 20f
+        private const val ENDING_LEAD = 45f
         private const val COST_WEIGHT = 110f
         /** Enough to choose between two close spellings, not to reach for a distant one. */
         private const val EXPECTED_BONUS = 25

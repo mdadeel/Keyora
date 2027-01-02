@@ -388,6 +388,23 @@ class DeviceTests : Instrumentation() {
         set(""); type("میخوا"); settle(300); check(cells().any { '\u200C' in it.name }, "No half space word: ${cells().take(8).map { it.name }}"); screenshot("fa-typing")
     }
 
+    /** Slips in other languages are fixed from the first word on, Delete undoes one for good, and a doubtful word is only offered. */
+    private fun autocorrect() {
+        for ((code, typed, fixed) in listOf(
+            Triple("es", "holaa porqeu manana ", "hola porque mañana "), Triple("pt-BR", "obrigaod voce tambme ", "obrigado você também "),
+            Triple("ru", "привте спосиба ", "привет спасибо "), Triple("de", "dankee muter ", "danke Mutter ")
+        )) {
+            where = code; addList(code); fresh("languages" to "en $code", "language" to code, "auto_correct" to true); open(); settle(900)
+            type(typed); expect(fixed); screenshot("$code-fixed")
+            val last = typed.trim().substringAfterLast(' ')
+            val undone = fixed.trim().substringBeforeLast(' ') + " $last "
+            tap(key("Delete")); expect(undone, "Undo"); type("$last "); expect("$undone$last ", "Undone once, left alone")
+        }
+        where = "de doubtful"; set(""); type("kindr"); settle(300)
+        check(cells().any { it.name == "Kinder" }, "Kinder isn't offered: ${cells().take(8).map { it.name }}")
+        tap(space()); expect("kindr ")
+    }
+
     /** Holding a key offers its other characters. */
     private fun holding() {
         open()
@@ -750,7 +767,7 @@ class DeviceTests : Instrumentation() {
             "everyKey" to { everyKey() }, "holding" to { holding() }, "gestures" to { gestures() }, "everyTool" to { everyTool() }, "editPanel" to { editPanel() }, "arrangeTools" to { arrangeTools() }, "privacy" to { privacy() },
             "emojiAndClipboard" to { emojiAndClipboard() }, "typingHelp" to { typingHelp() }, "sideways" to { sideways() }, "game" to { game() },
             "fastThumbs" to { fastThumbs() }, "monkey" to { monkey() }, "openAndClose" to { openAndClose() }, "picture" to { picture() },
-            "cyrillic" to { scripts("ru", "uk") }, "indic" to { scripts("hi", "mr", "ta", "te") }, "arabic" to { scripts("ar", "ur", "fa") }, "korean" to { scripts("ko") }, "composing" to { composing() }
+            "cyrillic" to { scripts("ru", "uk") }, "indic" to { scripts("hi", "mr", "ta", "te") }, "arabic" to { scripts("ar", "ur", "fa") }, "korean" to { scripts("ko") }, "composing" to { composing() }, "autocorrect" to { autocorrect() }
         )
     }
 }

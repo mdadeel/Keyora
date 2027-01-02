@@ -307,6 +307,73 @@ class LanguagesTest {
         assertTrue("дякую" in uk.complete("дяк", 6))
     }
 
+    @Test fun `folded languages correct common slips`() {
+        val es = list("es")
+        for ((typed, fixed) in mapOf(
+            "holaa" to "hola", "amigoo" to "amigo", "graciaas" to "gracias",
+            "vamso" to "vamos", "porqeu" to "porque", "quierp" to "quiero",
+            "hablr" to "hablar", "manana" to "mañana", "dias" to "días", "corazon" to "corazón"
+        )) {
+            assertEquals("Spanish $typed", fixed, fix("hola $typed", es))
+            assertEquals("Spanish first word $typed", fixed, WordSuggestions.correction(typed, es, null, gentle = true))
+        }
+        // The typed word stays on the strip next to its correction
+        val strip = WordSuggestions.suggest("muchas grcias", es, UserModel(null), gentle = true)
+        assertEquals("gracias", strip.correction)
+        assertTrue("grcias" in strip.words && "gracias" in strip.words)
+
+        val ru = list("ru")
+        for ((typed, fixed) in mapOf(
+            "привт" to "привет", "привте" to "привет", "приветт" to "привет",
+            "пожалуйсто" to "пожалуйста", "спосиба" to "спасибо",
+            "тебяя" to "тебя", "хорошоо" to "хорошо", "завтро" to "завтра",
+            "гаварит" to "говорит", "извинити" to "извините"
+        )) {
+            assertEquals("Russian $typed", fixed, fix("привет $typed", ru))
+            assertEquals("Russian first word $typed", fixed, WordSuggestions.correction(typed, ru, null, gentle = true))
+        }
+        val de = list("de")
+        for ((typed, fixed) in mapOf(
+            "muter" to "Mutter", "dankr" to "danke", "dankee" to "danke",
+            "bittee" to "bitte", "deutschh" to "Deutsch"
+        )) {
+            assertEquals("German $typed", fixed, fix("ich $typed", de))
+            assertEquals("German first word $typed", fixed, WordSuggestions.correction(typed, de, null, gentle = true))
+        }
+        val fr = list("fr")
+        for ((typed, fixed) in mapOf(
+            "bonjor" to "bonjour", "bonjoor" to "bonjour",
+            "toujour" to "toujours", "beacoup" to "beaucoup", "pourqoi" to "pourquoi"
+        )) {
+            assertEquals("French $typed", fixed, fix("je $typed", fr))
+            assertEquals("French first word $typed", fixed, WordSuggestions.correction(typed, fr, null, gentle = true))
+        }
+        val uk = list("uk")
+        for ((typed, fixed) in mapOf("привт" to "привіт", "дякю" to "дякую")) {
+            assertEquals("Ukrainian $typed", fixed, fix("добре $typed", uk))
+            assertEquals("Ukrainian first word $typed", fixed, WordSuggestions.correction(typed, uk, null, gentle = true))
+        }
+    }
+
+    @Test fun `risky edits are still offered, not forced`() {
+        val es = list("es")
+        val ru = list("ru")
+        // A different ending is often another form of the word
+        assertFalse(es.isSure("deposite", "depósito"))
+        assertFalse(es.isSure("refrescará", "refrescar"))
+        // тебе or тебя, Kind or Kinder, mari or merci: only the writer knows
+        for ((d, typed) in listOf(ru to "теба", ru to "делат", list("de") to "kindr", list("fr") to "meri")) {
+            assertNull(typed, fix(typed, d))
+            assertTrue(typed, d.correct(typed)!! in WordSuggestions.suggest(typed, d).words)
+        }
+        assertNull("begins like delegado", fix("la delegada", es))
+        // A first-letter swap can be another word
+        assertFalse(ru.isSure("псину", "спину"))
+        // "ё" is optional: typing "е" isn't a slip to fix silently
+        assertFalse(ru.isSure("погружен", "погружён"))
+        assertNull(fix("привет погружен", ru))
+    }
+
     @Test fun `Arabic letters only put back what was left out`() {
         val ar = list("ar")
         assertEquals("أنا", fix("نعم انا", ar))

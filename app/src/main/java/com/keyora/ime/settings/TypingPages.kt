@@ -27,7 +27,7 @@ internal fun KeyoraSettingsActivity.buildTypingRoute(root: LinearLayout) {
         }.first)
         addView(fullDivider())
         addView(makeToggleRow("Auto-capitals", "Start sentences with a capital letter", prefs.autoCapitals) { prefs.autoCapitals = it })
-        addView(cardNote("Gentle fixes only sure slips like “teh”. Banglish is never changed. Press delete right after a fix to undo it."))
+        addView(cardNote("Gentle fixes only sure slips like “teh”. In languages other than English both fix the same. Banglish is never changed. Press delete right after a fix to undo it."))
     }
 
     section(root, "Suggestions") {

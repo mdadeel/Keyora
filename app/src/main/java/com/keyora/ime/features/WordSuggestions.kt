@@ -126,8 +126,8 @@ object WordSuggestions {
     }
 
     private fun isClear(typed: String, word: String, banglish: Boolean?, dictionary: Dictionary?, model: UserModel?, others: Collection<Dictionary>): Boolean =
-        // Banglish is in Latin letters, so in Russian or Arabic ones there is no doubt
-        banglish == false || typed[0].code >= 0x370 || word.equals(typed, ignoreCase = true) || isTypo(typed, dictionary, model, others)
+        // Only English shares its keyboard with Banglish, so in another language there is no doubt
+        banglish == false || (dictionary?.language ?: "en") != "en" || word.equals(typed, ignoreCase = true) || isTypo(typed, dictionary, model, others)
 
     /**
      * An almost certain slip on a common word: "teh", "dont", "seperate". Typing it often doesn't make it a word of
@@ -135,8 +135,9 @@ object WordSuggestions {
      */
     fun isTypo(typed: String, dictionary: Dictionary?, model: UserModel?, others: Collection<Dictionary> = emptyList()): Boolean {
         if (dictionary == null || isProtected(typed, dictionary) || model?.isPackWord(typed) == true || others.any { it.isKnown(typed) }) return false
-        val fixed = dictionary.correct(typed) ?: return false
-        if (dictionary.frequency(fixed) < COMMON_ENGLISH || !dictionary.isSure(typed, fixed)) return false
+        val guess = dictionary.guess(typed) ?: return false
+        val fixed = guess.word
+        if (dictionary.frequency(fixed) < COMMON_ENGLISH || !dictionary.isSure(typed, fixed, guess.lead)) return false
         val t = Letters.lower(typed)
         val f = Letters.lower(fixed)
         return (f != t && f.replace("'", "") == t) || (UserModel.oneEditApart(t, f) && (t.length >= 6 || t.toList().sorted() == f.toList().sorted()))
@@ -158,13 +159,14 @@ object WordSuggestions {
             return dictionary.correct(typed, expected)?.let { Fix(it, sure = false) }
         }
         // A slip on one of the user's own words, e.g. "shuov" for "shuvo"; never turns a real English word into one
-        val word = dictionary?.correct(typed, expected) ?: if (dictionary?.isKnown(typed) != true) model?.closest(typed) else null
+        val guess = dictionary?.guess(typed, expected)
+        val word = guess?.word ?: if (dictionary?.isKnown(typed) != true) model?.closest(typed) else null
         return word?.let {
             // When Banglish is active, don't force lowercase words into different capitalized proper nouns (e.g. "ashle" -> "Ashley")
             val isProperNounGuess = model?.packOn == true && it[0].isUpperCase() && typed[0].isLowerCase() && !it.equals(typed, ignoreCase = true)
             // The first word of a sentence may be Banglish too, when the user writes it
             val maybeBanglish = banglish == null && model?.packOn == true && !isTypo(typed, dictionary, model, others) && model.nearPackWord(typed) { w -> (dictionary?.frequency(w) ?: 0) >= COMMON_ENGLISH }
-            Fix(it, !isProperNounGuess && !maybeBanglish && dictionary?.isSure(typed, it) != false)
+            Fix(it, !isProperNounGuess && !maybeBanglish && dictionary?.isSure(typed, it, guess?.lead ?: 0f) != false)
         }
     }
 

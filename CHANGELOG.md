@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Autocorrect fixes far more slips in Spanish, Portuguese, Russian, French, German and the other languages in Latin or Cyrillic letters: a neighbouring key, a missing, doubled or swapped letter, also in short words and in the first word of a sentence. It changes fewer words that were right, and only offers a word when another is about as likely.
+
 ## 1.20.0
 
 **Suggestions and offline voice for every language, and a friendlier Settings.**

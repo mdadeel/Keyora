@@ -96,7 +96,7 @@ Spanish, Arabic, Russian, Portuguese, French, German, Hindi, Korean, বাং�
 | **East and Southeast Asia** | 한국어 · Tiếng Việt · Filipino · Bahasa Indonesia · Bahasa Melayu |
 
 - English, Banglish (type `ami`, get আমি) and বাংলা (Bangla letters on the keys) are built in. Add the others in **Settings → Languages**, up to seven at a time, built-in ones included.
-- Languages in Latin letters, Russian and Ukrainian have suggestions, swipe typing and autocorrect that puts back missing accents (`manana` becomes `mañana`). Arabic, Persian and Urdu only get a missing hamza, madda or half space put back; Vietnamese only offers the accented word.
+- Languages in Latin letters, Russian and Ukrainian have suggestions, swipe typing and autocorrect that fixes slips (`porqeu` becomes `porque`) and puts back missing accents (`manana` becomes `mañana`). When two words are about as likely, it only offers them. Arabic, Persian and Urdu only get a missing hamza, madda or half space put back; Vietnamese only offers the accented word.
 - Banglish, বাংলা, Hindi, Marathi, Tamil, Telugu and Korean have suggestions and no autocorrect. Urdu has no swipe typing.
 - Vietnamese is typed with Telex: `tieengs` is tiếng. Hindi, Marathi and Telugu use InScript, Urdu the phonetic layout, Korean Dubeolsik.
 - Spanish, German, Turkish, the Nordic languages and Estonian have keys for their own letters. Hold a key for numbers and symbols; Z, X, C, V and A also offer undo, cut, copy, paste and select all.

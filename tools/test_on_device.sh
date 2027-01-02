@@ -7,7 +7,7 @@ set -u
 export MSYS_NO_PATHCONV=1
 adb=${ADB:-adb}
 read -ra devices <<< "${1:-emulator-5554}"
-read -ra tests <<< "$(echo "${2:-monkey,everyTool,openAndClose,sideways,everyKey,game,fastThumbs,editPanel,arrangeTools,privacy,typingHelp,emojiAndClipboard,holding,gestures,cyrillic,indic,arabic,korean,composing}" | tr , ' ')"
+read -ra tests <<< "$(echo "${2:-monkey,everyTool,openAndClose,sideways,everyKey,game,fastThumbs,editPanel,arrangeTools,privacy,typingHelp,emojiAndClipboard,holding,gestures,cyrillic,indic,arabic,korean,composing,autocorrect}" | tr , ' ')"
 out=build/device-tests; mkdir -p $out
 queue=$out/queue; printf '%s\n' "${tests[@]}" > $queue; rm -f $out/*.log
 

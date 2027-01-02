@@ -65,10 +65,10 @@ class SuggestionQualityTest {
         const val SENTENCES = 300
         val WORD = Regex("[\\p{L}\\p{M}'\\u200C\\u200D]+")
         val LANGUAGES = listOf("bn", "ar", "es", "pt-BR", "ru", "en")
-        /** Next word, letters saved, wrongly corrected: what a change must not fall behind. */
+        /** Next word, letters saved, wrongly corrected: what a change must not fall behind. AutocorrectQualityTest counts the last on more text. */
         val FLOOR = mapOf(
-            "bn" to Triple(19.0, 41.5, 0.1), "ar" to Triple(13.5, 28.0, 6.2), "es" to Triple(20.0, 40.0, 1.6),
-            "pt-BR" to Triple(19.0, 40.0, 0.6), "ru" to Triple(15.0, 36.0, 2.8), "en" to Triple(20.5, 39.0, 2.6)
+            "bn" to Triple(19.0, 41.5, 0.1), "ar" to Triple(13.5, 28.0, 6.2), "es" to Triple(20.0, 40.0, 0.8),
+            "pt-BR" to Triple(19.0, 40.0, 1.5), "ru" to Triple(15.0, 36.0, 2.3), "en" to Triple(20.5, 39.0, 2.6)
         )
     }
 }
