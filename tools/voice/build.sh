@@ -2,10 +2,13 @@
 # Rebuilds app/src/main/jniLibs/arm64-v8a/libkeyora_voice.so, the on-device speech engine.
 # Needs Rust with the aarch64-linux-android target, NDK r28 or newer, and TinyASR at the commit below.
 #   TINYASR=<checkout> NDK_BIN=<ndk>/toolchains/llvm/prebuilt/<host>/bin sh tools/voice/build.sh
-# TinyASR: https://github.com/dkaraush/tinyasr at c2e03f26442ab2e4b9e14c3919a85eede2f86d84 (Apache-2.0)
+# TinyASR: https://github.com/dkaraush/tinyasr at 82df8aaa266baacd80f54f80459028dd24e55b31 (Apache-2.0)
 set -e
 here=$(cd "$(dirname "$0")" && pwd)
 out="$here/../../app/src/main/jniLibs/arm64-v8a/libkeyora_voice.so"
+# Takes back https://github.com/dkaraush/tinyasr/pull/169: with it, the Bangla model writes "তাই" after most sentences
+sed -i 's/vec!\[NO_TOKEN; context\]/vec![0; context]/' "$TINYASR/src/model.rs"
+grep -qF 'vec![0; context]' "$TINYASR/src/model.rs"
 (cd "$TINYASR" && cargo build --release --features c-api --target aarch64-linux-android)
 echo '{ global: Java_*; local: *; };' > "$TINYASR/target/exports.map"
 "$NDK_BIN/clang" --target=aarch64-linux-android26 -shared -O2 -fvisibility=hidden -Wall -Wno-unused-parameter \

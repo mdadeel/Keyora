@@ -28,6 +28,7 @@
 - No longer a test. The first time you tap Voice in a language, Keyora offers its model (about 40 MB, one tap). Until you take it, your phone's speech service listens as before.
 - More than 70 languages, all listed in **Voice typing**, yours first. You can speak one without having a keyboard for it.
 - Portuguese finds its model, Urdu stays Urdu, Hindi and Marathi are written in their own letters, and Serbian in Latin ones. A keyboard without a model uses the phone's speech service.
+- A newer speech engine from Telegram loses fewer words when you talk on without stopping, above all the first word of a sentence.
 - It listens for the names you write and the words you taught Keyora, so they are spelled your way more often. They stay on your phone.
 - It writes in the letters of your keyboard. On English and Banglish, spoken Bangla and Hindi come out as `ami bolte pari` and `main bol sakta hoon`; on বাংলা, everything is in Bangla.
 - Going from Bangla to English or Hindi in the middle of a sentence is noticed, without a pause.
