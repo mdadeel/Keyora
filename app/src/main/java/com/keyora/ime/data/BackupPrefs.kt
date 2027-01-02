@@ -26,6 +26,8 @@ internal object BackupPrefs {
         "app_languages" to Type.STRING,
         "auto_capitals" to Type.BOOLEAN,
         "auto_correct" to Type.BOOLEAN,
+        "auto_update" to Type.BOOLEAN,
+        "auto_update_refused" to Type.STRING,
         "avro" to Type.BOOLEAN,
         "backspace_speed" to Type.INT,
         "backspace_words" to Type.BOOLEAN,

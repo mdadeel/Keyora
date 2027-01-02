@@ -48,7 +48,7 @@ Get the APK from **[Releases](https://github.com/mdadeel/Keyora/releases/latest)
 <details>
 <summary><b>Automatic updates, and checking the APK is genuine</b></summary>
 
-Prefer automatic updates? Add `https://github.com/mdadeel/Keyora` to [Obtainium](https://github.com/ImranR98/Obtainium). To check that an APK is genuine, compare its [signing certificate](SECURITY.md#check-that-an-apk-is-genuine).
+Prefer automatic updates? On Android 12 and newer turn on **Settings → About → Update automatically**, or add `https://github.com/mdadeel/Keyora` to [Obtainium](https://github.com/ImranR98/Obtainium). To check that an APK is genuine, compare its [signing certificate](SECURITY.md#check-that-an-apk-is-genuine).
 
 </details>
 
@@ -260,6 +260,7 @@ Everything Keyora does, by topic. Tap one to open it.
 
 - Check for a newer version in Settings → About, then download it and finish with Android's installer. Android asks you to allow installs from Keyora the first time and to confirm the install.
 - Or turn on update alerts to be notified about new GitHub releases; tapping the notification opens the same update flow.
+- Or turn on **Update automatically** (Android 12 and newer): Keyora installs a new version by itself on Wi-Fi while the phone lies unused, a day or more after its release. If Android still wants to ask, you get a notification instead.
 
 </details>
 
@@ -276,7 +277,7 @@ Everything Keyora does, by topic. Tap one to open it.
 - **Pasting new screenshots** is optional and off. Turning it on asks for access to photos; Keyora then looks only at new screenshots, copies them and keeps a copy in its clipboard on the phone.
 - **Voice typing** is optional. Keyora asks for the microphone the first time you tap Voice, listens only until you finish speaking, and keeps no recording. Your phone's speech service, usually Google's, turns the sound into text and may send it over the internet. Offline voice typing is off until you add a language. Keyora then downloads that model once from Hugging Face (about 40 MB) and your voice stays on the phone. The phone's speech service is still used for a language whose model isn't there, or when memory is very short.
 - **Adding a language** downloads its word list from this GitHub repository once, and again on Wi-Fi when a new version of Keyora has a better one. GitHub sees your IP address and which list you asked for, never what you type.
-- **Update checks** are off until you tap Check for updates or turn on update alerts. Both ask GitHub's public release feed for the latest version; downloading an update fetches the APK from GitHub's release assets. GitHub sees your IP address. Update alerts ask for notification permission and check about once a day.
+- **Update checks** are off until you tap Check for updates or turn on update alerts or automatic updates. All of them ask GitHub's public release feed for the latest version; downloading an update fetches the APK from GitHub's release assets. GitHub sees your IP address. Update alerts ask for notification permission and check about once a day.
 
 </details>
 
@@ -341,7 +342,7 @@ Yes. Go to Settings → Theme → Your photo.
 <details>
 <summary><b>How do I update Keyora?</b></summary>
 
-Go to **Settings → About → Check for updates**. If a newer version is out, tap **Download & install**. Android asks you to allow installs from Keyora the first time, then shows its installer for you to confirm. You can also turn on **Notify me about updates** to hear about new releases once a day.
+Go to **Settings → About → Check for updates**. If a newer version is out, tap **Download & install**. Android asks you to allow installs from Keyora the first time, then shows its installer for you to confirm. You can also turn on **Notify me about updates** to hear about new releases once a day, or **Update automatically** to have them installed for you (Android 12 and newer).
 
 </details>
 

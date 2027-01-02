@@ -17,6 +17,7 @@ import com.keyora.ime.features.UserModel
 import com.keyora.ime.theme.KeyoraPrefs
 import com.keyora.ime.theme.KeyoraThemes
 import com.keyora.ime.theme.KeyoraType
+import com.keyora.ime.updates.AutoUpdate
 import com.keyora.ime.updates.UpdateCheck
 import com.keyora.ime.updates.UpdateChecker
 import kotlinx.coroutines.Dispatchers
@@ -84,6 +85,14 @@ internal fun KeyoraSettingsActivity.buildAboutRoute(root: LinearLayout) {
         }
         addView(checkButton, wide())
         addView(status)
+        if (AutoUpdate.supported) {
+            addView(makeToggleRow(
+                "Update automatically",
+                "Installs new versions on Wi-Fi while your phone lies unused",
+                prefs.autoUpdate
+            ) { toggleAutoUpdate(it) })
+            addView(fullDivider())
+        }
         addView(makeToggleRow(
             "Notify me about updates",
             "Checks GitHub about once a day when a new version is out",
@@ -202,7 +211,7 @@ internal fun KeyoraSettingsActivity.buildPrivacyRoute(root: LinearLayout) {
         addView(cardNote(
             listOf(
                 "•  Downloading an extra language's word list from GitHub, and a better one on Wi-Fi after an update of Keyora (SHA-256 verified, then offline)",
-                "•  Checking GitHub for updates when you tap Check for updates or turn on update alerts",
+                "•  Checking GitHub for updates when you tap Check for updates, or turn on update alerts or automatic updates (signature checked before installing)",
                 "•  Voice typing, which uses your phone's speech service after you tap Voice, until you add Keyora's offline one",
                 "•  Downloading the models for offline voice typing from Hugging Face (SHA-256 verified), only when you add them; with them your voice stays on this phone",
                 "•  Quiet AI, which shows your text first and sends it directly to your provider with your encrypted API key",

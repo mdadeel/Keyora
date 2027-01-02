@@ -172,6 +172,7 @@ class KeyoraSettingsActivity : AppCompatActivity() {
             result.onSuccess {
                 if (prefs.bgPhoto && !java.io.File(filesDir, KeyoraPrefs.PHOTO_FILE).exists()) prefs.bgPhoto = false
                 syncUpdateAlerts()
+                syncAutoUpdate()
                 Toast.makeText(this@KeyoraSettingsActivity, "Restored", Toast.LENGTH_SHORT).show()
                 recreate()
             }.onFailure {
@@ -192,7 +193,13 @@ class KeyoraSettingsActivity : AppCompatActivity() {
 
     internal val installPermission = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
         val pending = pendingUpdate
-        if (pending == null) return@registerForActivityResult
+        if (pending == null) {
+            // Asked for by the automatic updates switch
+            setAutoUpdate(UpdateInstaller.canInstall(this))
+            if (!prefs.autoUpdate) Toast.makeText(this, "Allow installs from Keyora to update automatically", Toast.LENGTH_LONG).show()
+            if (currentRoute == SettingsRoute.ABOUT) renderRoute()
+            return@registerForActivityResult
+        }
         if (UpdateInstaller.canInstall(this)) {
             downloadUpdate(pending)
         } else {
@@ -261,6 +268,7 @@ class KeyoraSettingsActivity : AppCompatActivity() {
         prefs = KeyoraPrefs(this)
         pendingUpdate = restorePendingUpdate(savedInstanceState)
         if (prefs.updateAlerts) syncUpdateAlerts()
+        if (prefs.autoUpdate) syncAutoUpdate()
         ai = ByokAiClient(this)
         vault = ClipboardVaultDb(this)
 

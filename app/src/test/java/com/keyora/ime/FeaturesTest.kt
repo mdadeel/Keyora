@@ -25,6 +25,7 @@ import com.keyora.ime.ui.barSlot
 import com.keyora.ime.ui.panelBlock
 import com.keyora.ime.ui.spokenHoldOption
 import com.keyora.ime.ui.toolSlot
+import com.keyora.ime.updates.AutoUpdate
 import com.keyora.ime.updates.UpdateChecker
 import com.keyora.ime.updates.UpdateInstaller
 import org.junit.Assert.assertEquals
@@ -366,6 +367,18 @@ class FeaturesTest {
         } + "</feed>"
         assertEquals("1.3.0", UpdateChecker.parse(feed("v1.2.1", "v1.4.0-beta1", "v1.3.0", "v1.2.0"))!!.version)
         assertNull(UpdateChecker.parse(feed("v2.0.0-rc1", "nightly")))
+    }
+
+    @Test fun automaticUpdatesWaitADay() {
+        fun info(updated: String) = UpdateChecker.parse(
+            """<feed xmlns="http://www.w3.org/2005/Atom"><entry><link rel="alternate" href="https://github.com/mdadeel/Keyora/releases/tag/v9.0"/>$updated</entry></feed>"""
+        )!!
+        val out = java.time.Instant.parse("2027-01-02T10:03:49Z").toEpochMilli()
+        val dated = info("<updated>2027-01-02T10:03:49Z</updated>")
+        assertEquals(out, dated.publishedAt)
+        assertFalse(AutoUpdate.isSettled(dated, out + 23 * 3_600_000))
+        assertTrue(AutoUpdate.isSettled(dated, out + 24 * 3_600_000))
+        for (bad in listOf("", "<updated>soon</updated>")) assertFalse(bad, AutoUpdate.isSettled(info(bad), out + 99 * 3_600_000))
     }
 
     @Test fun onlyKeyoraReleaseApksAreTrusted() {

@@ -11,6 +11,8 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- Lets Android install a downloaded update after the user allows it -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- Automatic updates opt-in only (Android 12+) -->
+    <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
 
     <!-- Voice typing only: asked for the first time the user taps Voice -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
@@ -71,6 +73,9 @@
                 android:name="android.view.im"
                 android:resource="@xml/method" />
         </service>
+
+        <!-- Hears from Android how an automatic update went -->
+        <receiver android:name=".updates.AutoUpdateReceiver" android:exported="false" />
 
         <!-- Lends copied images to apps and downloaded update APKs to the installer -->
         <provider

@@ -4,7 +4,7 @@
 2. Write the changes in `CHANGELOG.md`, `docs/releases/<version>.md` and `fastlane/metadata/android/en-US/changelogs/<versionCode>.txt` (500 characters at most). Update the "Updated to" list in `settings/HomePage.kt` too.
 3. Run `./gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleRelease`. Signing needs `keystore.properties`, which is never committed.
 4. Install **the release APK** over the previous release on a phone, then open Settings and type something. Your words and settings must still be there. Debug builds and unit tests don't show what R8 removes: 1.2.0 passed them all and crashed for everyone.
-5. Name the APK `keyora-<version>.apk`: the in-app updater looks for exactly that name.
+5. Name the APK `keyora-<version>.apk`: the in-app updater looks for exactly that name. Phones with automatic updates on install a release by themselves a day after it was last edited; delete a bad one before then.
 6. Publish the release with the tag `v<version>`:
 
    ```bash

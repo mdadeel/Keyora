@@ -403,6 +403,16 @@ class KeyoraPrefs(private val context: Context) {
         get() = sp.getBoolean("update_alerts", false)
         set(v) = sp.edit().putBoolean("update_alerts", v).apply()
 
+    /** Opt-in: install new releases without asking. */
+    var autoUpdate: Boolean
+        get() = sp.getBoolean("auto_update", false)
+        set(v) = sp.edit().putBoolean("auto_update", v).apply()
+
+    /** The release Android wouldn't install without asking. */
+    var autoUpdateRefused: String
+        get() = sp.getString("auto_update_refused", "").orEmpty()
+        set(v) = sp.edit().putString("auto_update_refused", v).apply()
+
     /** Last release version already announced, so one update notifies only once. */
     var lastNotifiedUpdate: String
         get() = sp.getString("last_notified_update", "").orEmpty()

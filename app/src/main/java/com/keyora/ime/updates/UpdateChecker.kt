@@ -12,7 +12,9 @@ internal data class UpdateInfo(
     val version: String,
     val notes: String,
     val releaseUrl: String,
-    val apkUrl: String = ""
+    val apkUrl: String = "",
+    /** Milliseconds; 0 when the feed doesn't say. */
+    val publishedAt: Long = 0
 )
 
 internal sealed interface UpdateCheck {
@@ -79,7 +81,10 @@ internal object UpdateChecker {
             version = version,
             notes = plainText(content),
             releaseUrl = href,
-            apkUrl = "$DOWNLOAD_PREFIX$tag/keyora-$version.apk"
+            apkUrl = "$DOWNLOAD_PREFIX$tag/keyora-$version.apk",
+            publishedAt = runCatching {
+                java.time.Instant.parse(entry.getElementsByTagNameNS(ATOM_NS, "updated").item(0).textContent.trim()).toEpochMilli()
+            }.getOrDefault(0)
         )
     }
 

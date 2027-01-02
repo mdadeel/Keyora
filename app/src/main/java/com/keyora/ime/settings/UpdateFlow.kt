@@ -8,6 +8,7 @@ import android.os.Build
 import android.widget.Toast
 import androidx.lifecycle.lifecycleScope
 import com.keyora.ime.theme.KeyoraThemes
+import com.keyora.ime.updates.AutoUpdate
 import com.keyora.ime.updates.UpdateCheck
 import com.keyora.ime.updates.UpdateChecker
 import com.keyora.ime.updates.UpdateInfo
@@ -141,6 +142,25 @@ internal fun KeyoraSettingsActivity.setUpdateAlerts(enabled: Boolean) {
         UpdateScheduler.sync(this, false)
         UpdateNotifier.cancel(this)
     }
+}
+
+internal fun KeyoraSettingsActivity.toggleAutoUpdate(enabled: Boolean) {
+    if (!enabled || UpdateInstaller.canInstall(this)) return setAutoUpdate(enabled)
+    pendingUpdate = null
+    Toast.makeText(this, "Allow installs from Keyora, then come back", Toast.LENGTH_LONG).show()
+    runCatching { installPermission.launch(UpdateInstaller.installPermissionIntent(this)) }
+}
+
+internal fun KeyoraSettingsActivity.setAutoUpdate(enabled: Boolean) {
+    prefs.autoUpdate = enabled
+    prefs.autoUpdateRefused = ""
+    AutoUpdate.sync(this, enabled)
+}
+
+/** Turns the switch off when installs from Keyora are no longer allowed. */
+internal fun KeyoraSettingsActivity.syncAutoUpdate() {
+    if (prefs.autoUpdate && !(AutoUpdate.supported && UpdateInstaller.canInstall(this))) prefs.autoUpdate = false
+    AutoUpdate.sync(this, prefs.autoUpdate)
 }
 
 internal fun KeyoraSettingsActivity.openRelease(url: String) {
