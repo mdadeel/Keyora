@@ -62,7 +62,7 @@ internal fun KeyoraSettingsActivity.buildThemeRoute(root: LinearLayout): View {
             v.background = rounded(
                 cardBg,
                 14f,
-                if (selected) accent else cardStroke,
+                if (selected) accentInk else cardStroke,
                 if (selected) 2.5f else 1f
             )
             val check = v.findViewWithTag<TextView>("check")
@@ -249,7 +249,7 @@ internal fun KeyoraSettingsActivity.buildThemeRoute(root: LinearLayout): View {
                             background = draw(i).apply {
                                 shape = GradientDrawable.OVAL
                                 val on = mine && i == selected
-                                setStroke(dp(if (on) 3 else 1), if (on) accent else cardStroke)
+                                setStroke(dp(if (on) 3 else 1), if (on) accentInk else cardStroke)
                             }
                             contentDescription = spoken(i)
                             setOnClickListener { pick { onPick(i) } }

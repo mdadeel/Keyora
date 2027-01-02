@@ -53,6 +53,25 @@ class FeaturesTest {
 
     @Test fun charmsStayFew() = assertTrue(KeyDecor.CHARMS.values.all { it.size <= 3 })
 
+    @Test fun allThemesMeetContrastMinimums() {
+        fun channels(c: Int) = listOf(c shr 16 and 255, c shr 8 and 255, c and 255).map { it / 255.0 }
+        fun over(c: Int, under: List<Double>) = (c ushr 24).div(255.0).let { a -> channels(c).zip(under) { x, y -> x * a + y * (1 - a) } }
+        fun lum(c: List<Double>) = c.map { if (it <= 0.04045) it / 12.92 else Math.pow((it + 0.055) / 1.055, 2.4) }.let { (r, g, b) -> 0.2126 * r + 0.7152 * g + 0.0722 * b }
+        fun contrast(a: List<Double>, b: List<Double>) = listOf(lum(a), lum(b)).sorted().let { (lo, hi) -> (hi + 0.05) / (lo + 0.05) }
+
+        for (t in KeyoraThemes.ALL) {
+            val bg = channels(t.bg)
+            val keyFace = over(t.keyBg, bg)
+            val fnFace = over(t.keyFnBg, bg)
+            val text = over(t.keyText, keyFace)
+            val sub = over(t.keySub, keyFace)
+            assertTrue("${t.id} keyText/keyBg", contrast(text, keyFace) >= 4.5)
+            assertTrue("${t.id} keyText/keyFnBg", contrast(over(t.keyText, fnFace), fnFace) >= 4.5)
+            assertTrue("${t.id} keySub/keyBg", contrast(sub, keyFace) >= 3.0)
+            assertTrue("${t.id} accentFg/accent", contrast(channels(t.accentFg), channels(t.accent)) >= 4.5)
+        }
+    }
+
     @Test fun newThemesAreReadable() {
         fun channels(c: Int) = listOf(c shr 16 and 255, c shr 8 and 255, c and 255).map { it / 255.0 }
         /** [c] as seen on top of [under]. */

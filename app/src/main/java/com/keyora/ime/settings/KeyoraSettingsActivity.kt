@@ -239,10 +239,11 @@ class KeyoraSettingsActivity : AppCompatActivity() {
     internal var inputBg = 0
     internal var secondaryBg = 0
     internal var accent = 0
+    internal var accentFg = 0
     /** Green for words you can tap. The marigold [accent] is kept for what is on, chosen or the main button. */
     internal var accentInk = 0
     internal val success = Color.parseColor("#22C55E")
-    internal val danger = Color.parseColor("#EF4444")
+    internal var danger = Color.parseColor("#C81E1E")
 
     internal var showingSetup = false
     private var insetTop = 0
@@ -263,7 +264,9 @@ class KeyoraSettingsActivity : AppCompatActivity() {
         isDark = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
         val look = if (isDark) KeyoraThemes.NIGHT else KeyoraThemes.DAY
         accent = look.accent
+        accentFg = look.accentFg
         accentInk = Color.parseColor(if (isDark) "#7CCFB0" else "#1F6B54")
+        danger = Color.parseColor(if (isDark) "#F87171" else "#C81E1E")
         bg = Color.parseColor(if (isDark) "#0B1311" else "#EDF1EF")
         cardBg = Color.parseColor(if (isDark) "#15201D" else "#FCFDFC")
         cardStroke = Color.parseColor(if (isDark) "#22302C" else "#DDE4E0")

@@ -110,31 +110,31 @@ object KeyoraThemes {
         DAY,
         NIGHT,
         // Light
-        KeyoraTheme("ios-light", "Porcelain", c("#DADDE4"), c("#FFFFFF"), c("#B6BCC8"), c("#101521"), c("#5A101521"), c("#40101521"), Color.TRANSPARENT, c("#E1E4EA"), c("#3D6BF5"), c("#FFFFFF"), c("#18101521"), bg2 = c("#CDD1D9"), sheen = c("#FFFFFFFF"), bevelDp = 1.5f, accentShift = true),
-        KeyoraTheme("silk-white", "Pearl", c("#F3F1EE"), c("#FFFFFF"), c("#E3DFD9"), c("#1C1A18"), c("#521C1A18"), c("#1A3B2F20"), c("#0F3B2F20"), c("#F1EEEA"), c("#1C1A18"), c("#FFFFFF"), c("#143B2F20"), bg2 = c("#E7E3DD"), bevelDp = 1.5f, accentShift = true),
-        KeyoraTheme("warm-linen", "Champagne", c("#EFE6D6"), c("#FFFBF3"), c("#DCCBAE"), c("#2B2216"), c("#5A2B2216"), c("#352B2216"), Color.TRANSPARENT, c("#F1E7D5"), c("#C08E4E"), c("#24180A"), c("#182B2216"), bg2 = c("#E2D3BA"), sheen = c("#FFFFFFFF"), bevelDp = 1.5f, accentShift = true),
-        KeyoraTheme("sage-mist", "Eucalyptus", c("#DCE5DE"), c("#F8FBF8"), c("#BCCBC0"), c("#17271E"), c("#5A17271E"), c("#3517271E"), Color.TRANSPARENT, c("#E1EBE3"), c("#2E6B4F"), c("#FFFFFF"), c("#1817271E"), bg2 = c("#CCD8CF"), sheen = c("#FFFFFFFF"), bevelDp = 1.5f, accentShift = true),
-        KeyoraTheme("blush-cloud", "Rosé Quartz", c("#F0E2E4"), c("#FFFAFA"), c("#DDC5CA"), c("#30191F"), c("#5A30191F"), c("#3330191F"), Color.TRANSPARENT, c("#F4E6E9"), c("#B05570"), c("#FFFFFF"), c("#1830191F"), bg2 = c("#E4D0D6"), sheen = c("#FFFFFFFF"), bevelDp = 1.5f, accentShift = true),
-        KeyoraTheme("sky-frost", "Glacier", c("#DEE8F0"), c("#F8FBFE"), c("#BCCDDA"), c("#102233"), c("#5A102233"), c("#33102233"), Color.TRANSPARENT, c("#E2ECF4"), c("#2F74B5"), c("#FFFFFF"), c("#18102233"), bg2 = c("#CCDAE6"), sheen = c("#FFFFFFFF"), bevelDp = 1.5f, accentShift = true),
-        KeyoraTheme("liquid-glass", "Prism", c("#E4EAFF"), c("#B8FFFFFF"), c("#7AFFFFFF"), c("#141833"), c("#66141833"), Color.TRANSPARENT, c("#99FFFFFF"), c("#F2FFFFFF"), c("#5B5BF0"), c("#FFFFFF"), c("#1A141833"), bg2 = c("#F1E4FA"), sheen = c("#FFFFFFFF")),
+        KeyoraTheme("ios-light", "Porcelain", c("#DADDE4"), c("#FFFFFF"), c("#B6BCC8"), c("#101521"), c("#7A101521"), c("#40101521"), Color.TRANSPARENT, c("#E1E4EA"), c("#3D6BF5"), c("#FFFFFF"), c("#18101521"), bg2 = c("#CDD1D9"), sheen = c("#FFFFFFFF"), bevelDp = 1.5f, accentShift = true),
+        KeyoraTheme("silk-white", "Pearl", c("#F3F1EE"), c("#FFFFFF"), c("#E3DFD9"), c("#1C1A18"), c("#7D1C1A18"), c("#1A3B2F20"), c("#0F3B2F20"), c("#F1EEEA"), c("#1C1A18"), c("#FFFFFF"), c("#143B2F20"), bg2 = c("#E7E3DD"), bevelDp = 1.5f, accentShift = true),
+        KeyoraTheme("warm-linen", "Champagne", c("#EFE6D6"), c("#FFFBF3"), c("#DCCBAE"), c("#2B2216"), c("#822B2216"), c("#352B2216"), Color.TRANSPARENT, c("#F1E7D5"), c("#C08E4E"), c("#24180A"), c("#182B2216"), bg2 = c("#E2D3BA"), sheen = c("#FFFFFFFF"), bevelDp = 1.5f, accentShift = true),
+        KeyoraTheme("sage-mist", "Eucalyptus", c("#DCE5DE"), c("#F8FBF8"), c("#BCCBC0"), c("#17271E"), c("#8217271E"), c("#3517271E"), Color.TRANSPARENT, c("#E1EBE3"), c("#2E6B4F"), c("#FFFFFF"), c("#1817271E"), bg2 = c("#CCD8CF"), sheen = c("#FFFFFFFF"), bevelDp = 1.5f, accentShift = true),
+        KeyoraTheme("blush-cloud", "Rosé Quartz", c("#F0E2E4"), c("#FFFAFA"), c("#DDC5CA"), c("#30191F"), c("#8030191F"), c("#3330191F"), Color.TRANSPARENT, c("#F4E6E9"), c("#B05570"), c("#FFFFFF"), c("#1830191F"), bg2 = c("#E4D0D6"), sheen = c("#FFFFFFFF"), bevelDp = 1.5f, accentShift = true),
+        KeyoraTheme("sky-frost", "Glacier", c("#DEE8F0"), c("#F8FBFE"), c("#BCCDDA"), c("#102233"), c("#80102233"), c("#33102233"), Color.TRANSPARENT, c("#E2ECF4"), c("#2F74B5"), c("#FFFFFF"), c("#18102233"), bg2 = c("#CCDAE6"), sheen = c("#FFFFFFFF"), bevelDp = 1.5f, accentShift = true),
+        KeyoraTheme("liquid-glass", "Prism", c("#E4EAFF"), c("#B8FFFFFF"), c("#7AFFFFFF"), c("#141833"), c("#7D141833"), Color.TRANSPARENT, c("#99FFFFFF"), c("#F2FFFFFF"), c("#5B5BF0"), c("#FFFFFF"), c("#1A141833"), bg2 = c("#F1E4FA"), sheen = c("#FFFFFFFF")),
         // Dark
-        KeyoraTheme("ios-dark", "Graphite", c("#242427"), c("#434347"), c("#2E2E32"), c("#F4F4F6"), c("#66FFFFFF"), c("#80000000"), Color.TRANSPARENT, c("#5C5C61"), c("#5E9BFF"), c("#FFFFFF"), c("#18FFFFFF"), bg2 = c("#18181A"), sheen = c("#1AFFFFFF"), bevelDp = 1.5f, accentShift = true),
-        KeyoraTheme("oled-pure", "Void", c("#000000"), c("#121214"), c("#09090B"), c("#F4F4F5"), c("#52FFFFFF"), Color.TRANSPARENT, c("#1CFFFFFF"), c("#232327"), c("#F4F4F5"), c("#09090B"), c("#18FFFFFF")),
-        KeyoraTheme("obsidian", "Midnight Ink", c("#0E1426"), c("#1D2540"), c("#151C33"), c("#E8ECFA"), c("#55E8ECFA"), c("#80000000"), Color.TRANSPARENT, c("#2C3758"), c("#7FA4FF"), c("#0A1024"), c("#15FFFFFF"), bg2 = c("#080B17"), sheen = c("#16FFFFFF"), bevelDp = 1.5f, accentShift = true),
-        KeyoraTheme("midnight-plum", "Amethyst", c("#1D1429"), c("#2E2240"), c("#231A32"), c("#F3EDFB"), c("#55F3EDFB"), c("#80000000"), Color.TRANSPARENT, c("#40315A"), c("#C6A8FF"), c("#1A0F2B"), c("#15FFFFFF"), bg2 = c("#110B19"), sheen = c("#16FFFFFF"), bevelDp = 1.5f, accentShift = true),
-        KeyoraTheme("nord-slate", "Titanium", c("#2C2D31"), c("#47494F"), c("#36383D"), c("#EEEDEA"), c("#5CEEEDEA"), c("#80000000"), Color.TRANSPARENT, c("#5E6068"), c("#D9C3A0"), c("#231B10"), c("#16FFFFFF"), bg2 = c("#1D1E21"), sheen = c("#22FFFFFF"), bevelDp = 1.5f, accentShift = true),
-        KeyoraTheme("espresso", "Espresso", c("#211B17"), c("#352C26"), c("#29221D"), c("#F5EDE3"), c("#55F5EDE3"), c("#80000000"), Color.TRANSPARENT, c("#463B33"), c("#E3A869"), c("#22160A"), c("#15FFFFFF"), bg2 = c("#15110E"), sheen = c("#14FFFFFF"), bevelDp = 1.5f, accentShift = true),
+        KeyoraTheme("ios-dark", "Graphite", c("#242427"), c("#434347"), c("#2E2E32"), c("#F4F4F6"), c("#6CFFFFFF"), c("#80000000"), Color.TRANSPARENT, c("#5C5C61"), c("#5E9BFF"), c("#0A1024"), c("#18FFFFFF"), bg2 = c("#18181A"), sheen = c("#1AFFFFFF"), bevelDp = 1.5f, accentShift = true),
+        KeyoraTheme("oled-pure", "Void", c("#000000"), c("#121214"), c("#09090B"), c("#F4F4F5"), c("#59FFFFFF"), Color.TRANSPARENT, c("#1CFFFFFF"), c("#232327"), c("#F4F4F5"), c("#09090B"), c("#18FFFFFF")),
+        KeyoraTheme("obsidian", "Midnight Ink", c("#0E1426"), c("#1D2540"), c("#151C33"), c("#E8ECFA"), c("#64E8ECFA"), c("#80000000"), Color.TRANSPARENT, c("#2C3758"), c("#7FA4FF"), c("#0A1024"), c("#15FFFFFF"), bg2 = c("#080B17"), sheen = c("#16FFFFFF"), bevelDp = 1.5f, accentShift = true),
+        KeyoraTheme("midnight-plum", "Amethyst", c("#1D1429"), c("#2E2240"), c("#231A32"), c("#F3EDFB"), c("#63F3EDFB"), c("#80000000"), Color.TRANSPARENT, c("#40315A"), c("#C6A8FF"), c("#1A0F2B"), c("#15FFFFFF"), bg2 = c("#110B19"), sheen = c("#16FFFFFF"), bevelDp = 1.5f, accentShift = true),
+        KeyoraTheme("nord-slate", "Titanium", c("#2C2D31"), c("#47494F"), c("#36383D"), c("#EEEDEA"), c("#7EEEEDEA"), c("#80000000"), Color.TRANSPARENT, c("#5E6068"), c("#D9C3A0"), c("#231B10"), c("#16FFFFFF"), bg2 = c("#1D1E21"), sheen = c("#22FFFFFF"), bevelDp = 1.5f, accentShift = true),
+        KeyoraTheme("espresso", "Espresso", c("#211B17"), c("#352C26"), c("#29221D"), c("#F5EDE3"), c("#66F5EDE3"), c("#80000000"), Color.TRANSPARENT, c("#463B33"), c("#E3A869"), c("#22160A"), c("#15FFFFFF"), bg2 = c("#15110E"), sheen = c("#14FFFFFF"), bevelDp = 1.5f, accentShift = true),
         // Glass and expressive
-        KeyoraTheme("liquid-glass-2", "Liquid Glass", c("#E4E7ED"), c("#DCFFFFFF"), c("#94FFFFFF"), c("#111318"), c("#66111318"), c("#2010141E"), c("#F0FFFFFF"), c("#FFFFFFFF"), c("#007AFF"), c("#FFFFFF"), c("#16111318"), bg2 = c("#DDE1E8"), sheen = c("#FFFFFFFF"), glass = true, borderDp = 1f, accentShift = true),
-        KeyoraTheme("liquid-glass-dark", "Liquid Glass Dark", c("#16171A"), c("#36FFFFFF"), c("#1EFFFFFF"), c("#F5F7FA"), c("#80F5F7FA"), c("#60000000"), c("#38FFFFFF"), c("#54FFFFFF"), c("#0A84FF"), c("#FFFFFF"), c("#1AFFFFFF"), bg2 = c("#111215"), sheen = c("#4DFFFFFF"), glass = true, borderDp = 1f, accentShift = true),
+        KeyoraTheme("liquid-glass-2", "Liquid Glass", c("#E4E7ED"), c("#DCFFFFFF"), c("#94FFFFFF"), c("#111318"), c("#79111318"), c("#2010141E"), c("#F0FFFFFF"), c("#FFFFFFFF"), c("#0066DB"), c("#FFFFFF"), c("#16111318"), bg2 = c("#DDE1E8"), sheen = c("#FFFFFFFF"), glass = true, borderDp = 1f, accentShift = true),
+        KeyoraTheme("liquid-glass-dark", "Liquid Glass Dark", c("#16171A"), c("#36FFFFFF"), c("#1EFFFFFF"), c("#F5F7FA"), c("#80F5F7FA"), c("#60000000"), c("#38FFFFFF"), c("#54FFFFFF"), c("#0A84FF"), c("#0A1024"), c("#1AFFFFFF"), bg2 = c("#111215"), sheen = c("#4DFFFFFF"), glass = true, borderDp = 1f, accentShift = true),
         KeyoraTheme("neon-tokyo", "Neon Tokyo", c("#0A0614"), c("#120B22"), c("#0C0718"), c("#F8E9FF"), c("#80F8E9FF"), Color.TRANSPARENT, c("#80FF2D95"), c("#2A1846"), c("#00F0FF"), c("#001417"), c("#1FFF2D95"), bg2 = c("#050310"), bgMid = c("#140A2A")),
-        KeyoraTheme("paper", "Paper", c("#F2EBD9"), c("#FCF8EF"), c("#E3D8C2"), c("#28221B"), c("#8028221B"), c("#2228221B"), c("#3028221B"), c("#EAE0CB"), c("#2B251D"), c("#FCF8EF"), c("#2028221B"), bg2 = c("#EAE1CC"), sheen = c("#A8FFFFFF"), borderDp = 0.9f, decor = "paper", bevelDp = 1.6f, bevelColor = c("#D5C8B0"), accentShift = true, sound = "typewriter"),
+        KeyoraTheme("paper", "Paper", c("#F2EBD9"), c("#FCF8EF"), c("#E3D8C2"), c("#28221B"), c("#8328221B"), c("#2228221B"), c("#3028221B"), c("#EAE0CB"), c("#2B251D"), c("#FCF8EF"), c("#2028221B"), bg2 = c("#EAE1CC"), sheen = c("#A8FFFFFF"), borderDp = 0.9f, decor = "paper", bevelDp = 1.6f, bevelColor = c("#D5C8B0"), accentShift = true, sound = "typewriter"),
         KeyoraTheme("high-contrast", "High Contrast", c("#000000"), c("#000000"), c("#262626"), c("#FFFFFF"), c("#FFFFFF"), Color.TRANSPARENT, c("#FFFFFF"), c("#5A5A5A"), c("#FFE600"), c("#000000"), c("#66FFFFFF"), borderDp = 1.4f, accentShift = true),
-        KeyoraTheme("terminal", "Terminal", c("#050805"), c("#0B140B"), c("#081008"), c("#39FF7A"), c("#6639FF7A"), Color.TRANSPARENT, c("#3339FF7A"), c("#143214"), c("#39FF7A"), c("#021006"), c("#1A39FF7A"), sound = "mechanical"),
+        KeyoraTheme("terminal", "Terminal", c("#050805"), c("#0B140B"), c("#081008"), c("#39FF7A"), c("#6839FF7A"), Color.TRANSPARENT, c("#3339FF7A"), c("#143214"), c("#39FF7A"), c("#021006"), c("#1A39FF7A"), sound = "mechanical"),
         // From Bangladesh
-        KeyoraTheme("shapla", "Shapla", c("#FBE9EF"), c("#FFFDFE"), c("#EBC4D1"), c("#3A1424"), c("#5A3A1424"), c("#2E3A1424"), Color.TRANSPARENT, c("#F5DCE5"), c("#2E7D4F"), c("#FFFFFF"), c("#183A1424"), bg2 = c("#F3D3DE"), sheen = c("#FFFFFFFF"), bevelDp = 1.5f, accentShift = true),
-        KeyoraTheme("padma", "Padma", c("#0E3B4A"), c("#1B5163"), c("#134352"), c("#E6F6F8"), c("#66E6F6F8"), c("#70000000"), Color.TRANSPARENT, c("#2A6A7E"), c("#F4C95D"), c("#2A1E00"), c("#18FFFFFF"), bg2 = c("#072530"), sheen = c("#1AFFFFFF"), bevelDp = 1.5f, accentShift = true, sound = "drop"),
-        KeyoraTheme("krishnachura", "Krishnachura", c("#3A0F0A"), c("#5A1E14"), c("#451710"), c("#FFEDE6"), c("#66FFEDE6"), c("#70000000"), Color.TRANSPARENT, c("#7A2C1E"), c("#FF5A36"), c("#FFFFFF"), c("#18FFFFFF"), bg2 = c("#1F0705"), sheen = c("#1FFFFFFF"), bevelDp = 1.5f, accentShift = true),
+        KeyoraTheme("shapla", "Shapla", c("#FBE9EF"), c("#FFFDFE"), c("#EBC4D1"), c("#3A1424"), c("#7F3A1424"), c("#2E3A1424"), Color.TRANSPARENT, c("#F5DCE5"), c("#2E7D4F"), c("#FFFFFF"), c("#183A1424"), bg2 = c("#F3D3DE"), sheen = c("#FFFFFFFF"), bevelDp = 1.5f, accentShift = true),
+        KeyoraTheme("padma", "Padma", c("#0E3B4A"), c("#1B5163"), c("#134352"), c("#E6F6F8"), c("#7EE6F6F8"), c("#70000000"), Color.TRANSPARENT, c("#2A6A7E"), c("#F4C95D"), c("#2A1E00"), c("#18FFFFFF"), bg2 = c("#072530"), sheen = c("#1AFFFFFF"), bevelDp = 1.5f, accentShift = true, sound = "drop"),
+        KeyoraTheme("krishnachura", "Krishnachura", c("#3A0F0A"), c("#5A1E14"), c("#451710"), c("#FFEDE6"), c("#6BFFEDE6"), c("#70000000"), Color.TRANSPARENT, c("#7A2C1E"), c("#FF5A36"), c("#1F0705"), c("#18FFFFFF"), bg2 = c("#1F0705"), sheen = c("#1FFFFFFF"), bevelDp = 1.5f, accentShift = true),
         // Keycaps: tall keys set in a plate. Letters are the lightest, modifiers a step away, the accent is for Enter
         KeyoraTheme("ivory-typist", "Ivory Typist", c("#E3E0D6"), c("#FBF8EE"), c("#D3CDBC"), c("#2B2A24"), c("#A62B2A24"), c("#59000000"), Color.TRANSPARENT, c("#E6E1D1"), c("#2F5148"), c("#FFFFFF"), c("#1A2B2A24"), bg2 = c("#D3CFC2"),
             bevelDp = 5f, sideDp = 3f, capFn = c("#CBC4B0"), board = c("#57564E"), accentShift = true, sound = "typewriter"),
@@ -153,18 +153,18 @@ object KeyoraThemes {
         // Playful: a colour per key, bold outlines, stickers
         KeyoraTheme("candy-pastel", "Candy Pastel", c("#FBF0F2"), c("#FFF1B0"), c("#FFD6DC"), c("#4A3838"), c("#994A3838"), Color.TRANSPARENT, c("#4A3838"), c("#F2E3C8"), c("#FF9FB6"), c("#3A1F27"), c("#1A4A3838"), bg2 = c("#FFF7F2"),
             palette = intArrayOf(c("#BFEADB"), c("#FFF1B0"), c("#FFC9D3"), c("#FFCBA8"), c("#CFE3EA"), c("#C9DDB2"), c("#FCE0E4")), borderDp = 1.6f, roundFn = true, decor = "sweet"),
-        KeyoraTheme("bubblegum", "Bubblegum", c("#FDF2F6"), c("#FCD1E1"), c("#F6BED6"), c("#3A182B"), c("#803A182B"), c("#228C3260"), c("#66D1729F"), c("#F9DFEC"), c("#D62F7B"), c("#FFFFFF"), c("#1A3A182B"), bg2 = c("#F4E1EE"),
+        KeyoraTheme("bubblegum", "Bubblegum", c("#FDF2F6"), c("#FCD1E1"), c("#F6BED6"), c("#3A182B"), c("#8A3A182B"), c("#228C3260"), c("#66D1729F"), c("#F9DFEC"), c("#D62F7B"), c("#FFFFFF"), c("#1A3A182B"), bg2 = c("#F4E1EE"),
             palette = intArrayOf(c("#FCD1E1"), c("#FFE0D4"), c("#F5C7E8"), c("#FFEBF2"), c("#E4DCF7"), c("#F8BBD4")),
             sheen = c("#E6FFFFFF"), glass = true, borderDp = 1.1f, pillKeys = true, decor = "clouds", keyTexture = "jelly", face = true, accentShift = true),
         KeyoraTheme("blue-ribbon", "Blue Ribbon", c("#FFFFFF"), c("#D8ECFF"), c("#A9D3F0"), c("#14253A"), c("#9914253A"), Color.TRANSPARENT, c("#1B2733"), c("#BFDDF5"), c("#2F6FD6"), c("#FFFFFF"), c("#1A14253A"), bg2 = c("#F2F8FF"),
             palette = intArrayOf(c("#D8ECFF"), c("#A9D3F0"), c("#E9F5FF"), c("#BFE0F7")), borderDp = 1.5f, decor = "ribbon", patterned = true),
-        KeyoraTheme("clover-jelly", "Clover Jelly", c("#F9FCF5"), c("#CCE8B5"), c("#B2DDA2"), c("#1E3824"), c("#801E3824"), c("#203F6E42"), c("#8073AB6D"), c("#DDF2CC"), c("#83C47E"), c("#132B19"), c("#1A1E3824"), bg2 = c("#EAF4E2"),
+        KeyoraTheme("clover-jelly", "Clover Jelly", c("#F9FCF5"), c("#CCE8B5"), c("#B2DDA2"), c("#1E3824"), c("#951E3824"), c("#203F6E42"), c("#8073AB6D"), c("#DDF2CC"), c("#83C47E"), c("#132B19"), c("#1A1E3824"), bg2 = c("#EAF4E2"),
             palette = intArrayOf(c("#C4E6AD"), c("#DCEFC2"), c("#B5E2C3"), c("#E6F2C6"), c("#C8E8D4"), c("#D5ECC0")),
             sheen = c("#E6FFFFFF"), glass = true, borderDp = 1.1f, roundFn = true, pillKeys = true, decor = "clover", keyTexture = "jelly", accentShift = true),
         KeyoraTheme("comic-doodle", "Comic Doodle", c("#FBF8F3"), c("#FFFDF9"), c("#FBE8EE"), c("#1F1C24"), c("#8C1F1C24"), c("#1A1F1C24"), c("#1F1C24"), c("#F1ECE3"), c("#F7A8BE"), c("#1F1C24"), c("#181F1C24"), bg2 = c("#F2ECE2"),
             palette = intArrayOf(c("#FFFDF9"), c("#FFFDF9"), c("#FFFDF9"), c("#FCE7EE"), c("#FFFDF9"), c("#E5F1FC"), c("#FFFDF9"), c("#FFF4CC"), c("#FFFDF9"), c("#E6F4EC")),
             sheen = c("#B0FFFFFF"), borderDp = 1.45f, dashedBorder = true, pillKeys = true, decor = "doodle", keyTexture = "doodle", bevelDp = 2.0f, bevelColor = c("#1F1C24"), accentShift = true),
-        KeyoraTheme("plush-pink", "Plush Pink", c("#F7D8DE"), c("#FCEBEF"), c("#F4CDD6"), c("#3D272C"), c("#803D272C"), c("#298C4A58"), c("#26FFFFFF"), c("#F1D0D8"), c("#F0A3B6"), c("#3D272C"), c("#183D272C"), bg2 = c("#EBC4CC"),
+        KeyoraTheme("plush-pink", "Plush Pink", c("#F7D8DE"), c("#FCEBEF"), c("#F4CDD6"), c("#3D272C"), c("#8B3D272C"), c("#298C4A58"), c("#26FFFFFF"), c("#F1D0D8"), c("#F0A3B6"), c("#3D272C"), c("#183D272C"), bg2 = c("#EBC4CC"),
             palette = intArrayOf(c("#FCE9EC"), c("#F9DCE2"), c("#FDF1EB"), c("#F8D5DD"), c("#FAECEF")),
             sheen = c("#CCFFFFFF"), borderDp = 0.8f, roundFn = true, pillKeys = true, decor = "plush", keyTexture = "plush", bevelDp = 1.4f, bevelColor = c("#DEB2BC"), accentShift = true),
         // Bangladeshi craft and nature. The ids are from the themes these replaced, so a saved choice keeps working
@@ -174,7 +174,7 @@ object KeyoraThemes {
             borderDp = 1.3f, decor = "rickshaw", accentShift = true),
         KeyoraTheme("steel-sovereign", "Sundarban", c("#12261D"), c("#EB234435"), c("#EB2F5742"), c("#EAF3E6"), c("#99EAF3E6"), Color.TRANSPARENT, c("#1FEAF3E6"), c("#3F7259"), c("#E6A93C"), c("#241803"), c("#1AEAF3E6"), bg2 = c("#0A1711"),
             sheen = c("#24FFFFFF"), decor = "mangrove", accentShift = true),
-        KeyoraTheme("matcha-night", "Aurora", c("#0D1F24"), c("#2A1E3A4A"), c("#1A0E2A33"), c("#E9FBF8"), c("#5CE9FBF8"), Color.TRANSPARENT, c("#1FFFFFFF"), c("#3A5E7A8A"), c("#5EEAD4"), c("#04201C"), c("#18FFFFFF"), bg2 = c("#17122F"), sheen = c("#26FFFFFF"))
+        KeyoraTheme("matcha-night", "Aurora", c("#0D1F24"), c("#2A1E3A4A"), c("#1A0E2A33"), c("#E9FBF8"), c("#5DE9FBF8"), Color.TRANSPARENT, c("#1FFFFFFF"), c("#3A5E7A8A"), c("#5EEAD4"), c("#04201C"), c("#18FFFFFF"), bg2 = c("#17122F"), sheen = c("#26FFFFFF"))
     )
 
     /** The theme picker's sections, by theme id; every theme is in exactly one. */
@@ -223,7 +223,8 @@ object KeyoraThemes {
             2 -> Color.TRANSPARENT
             else -> ColorUtils.blendARGB(key, avg, 0.5f)
         }
-        val accentFg = if (ColorUtils.calculateContrast(Color.WHITE, accent) >= 2.6) Color.WHITE else c("#10131A")
+        val darkInk = c("#10131A")
+        val accentFg = if (ColorUtils.calculateContrast(Color.WHITE, accent) >= ColorUtils.calculateContrast(darkInk, accent)) Color.WHITE else darkInk
         return KeyoraTheme(
             CUSTOM, "My theme", top, key, fn, text, ink(0x70),
             if (style == 0) (if (dark) c("#70000000") else c("#30000000")) else Color.TRANSPARENT,

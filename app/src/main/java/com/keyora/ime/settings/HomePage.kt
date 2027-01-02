@@ -266,7 +266,7 @@ internal fun KeyoraSettingsActivity.buildOnboardingFinish(root: LinearLayout) {
                         textSize = 12.5f
                         typeface = KeyoraType.of(context, if (selected) 700 else 500)
                         setTextColor(if (selected) accentInk else textMain)
-                        background = rounded(if (selected) secondaryBg else cardBg, 99f, if (selected) accent else cardStroke, 1f)
+                        background = rounded(if (selected) secondaryBg else cardBg, 99f, if (selected) accentInk else cardStroke, if (selected) 1.5f else 1f)
                         setPadding(dp(12), dp(7), dp(12), dp(7))
                         setOnClickListener {
                             prefs.themeId = id

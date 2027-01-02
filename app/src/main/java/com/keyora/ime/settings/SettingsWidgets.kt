@@ -142,7 +142,7 @@ internal fun KeyoraSettingsActivity.pillButton(label: String, primary: Boolean, 
         isAllCaps = false
         textSize = 13.5f
         typeface = KeyoraType.of(context, 600)
-        setTextColor(if (primary) KeyoraThemes.DAY.accentFg else textMain)
+        setTextColor(if (primary) accentFg else textMain)
         background = rounded(fillOverride ?: if (primary) accent else secondaryBg, 12f)
         stateListAnimator = null
         setPadding(dp(14), dp(11), dp(14), dp(11))
@@ -222,6 +222,7 @@ internal fun KeyoraSettingsActivity.makeToggleRow(
     fun renderState() {
         val offColor = Color.parseColor(if (isDark) "#5C726A" else "#84938C")
         track.background = rounded(if (checked) accent else offColor, 99f)
+        thumb.background = rounded(if (checked) accentFg else Color.WHITE, 99f)
         val lp = thumb.layoutParams as FrameLayout.LayoutParams
         lp.marginStart = if (checked) dp(23) else dp(3)
         thumb.layoutParams = lp
@@ -419,7 +420,7 @@ internal fun KeyoraSettingsActivity.choiceRow(labels: List<String>, selected: ()
         buttons.forEachIndexed { i, b ->
             val on = i == selected()
             b.typeface = KeyoraType.of(this, if (on) 700 else 500)
-            b.setTextColor(if (!on) textMuted else if (quiet) textMain else KeyoraThemes.DAY.accentFg)
+            b.setTextColor(if (!on) textMuted else if (quiet) textMain else accentFg)
             // The chosen part looks 38dp high but every part answers over 44dp
             b.background = if (on) InsetDrawable(rounded(if (quiet) cardBg else accent, 9f), dp(3)) else null
             b.contentDescription = if (on) "${b.text}, selected" else b.text

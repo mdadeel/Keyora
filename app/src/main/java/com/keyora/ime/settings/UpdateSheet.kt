@@ -223,7 +223,7 @@ internal class UpdateSheet(
             val from = length
             append(line.removePrefix("• "))
             if (bullet) {
-                setSpan(BulletSpan(dp(8), look.accent), from, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                setSpan(BulletSpan(dp(8), if (ColorUtils.calculateContrast(look.accent, surface) >= 3.0) look.accent else look.keyText), from, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
                 setSpan(ForegroundColorSpan(muted), from, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
             } else setSpan(StyleSpan(Typeface.BOLD), from, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
         }
