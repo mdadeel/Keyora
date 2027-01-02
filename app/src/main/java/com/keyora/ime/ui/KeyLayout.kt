@@ -98,7 +98,12 @@ internal class KeyLayout(private val state: KeyboardState, brush: Brush) {
         for (k in keys) k.row = tops.size - 1 - tops.indexOf(k.rect.top)
         board.setEmpty()
         for (k in keys) board.union(k.rect)
-        board.inset(-dp(3f), -dp(4f))
+        if (!board.isEmpty) {
+            board.inset(-dp(4.5f), -dp(5.5f))
+            board.left = maxOf(dp(1.5f), board.left)
+            board.right = minOf(width - dp(1.5f), board.right)
+            board.bottom = minOf(height - dp(1.5f), board.bottom)
+        }
     }
 
     /** Lays out just the strip, when nothing else changed. */
