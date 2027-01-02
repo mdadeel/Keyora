@@ -17,7 +17,7 @@ android {
         minSdk = 26
         targetSdk = 37
         versionCode = 18
-        versionName = "1.11.0"
+        versionName = "1.20.0"
         testInstrumentationRunner = "com.keyora.ime.DeviceTests"
     }
 

@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.11.0
+## 1.20.0
 
 **Suggestions and offline voice for every language, and a friendlier Settings.**
 
