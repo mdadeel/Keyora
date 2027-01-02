@@ -38,7 +38,7 @@ internal fun KeyoraSettingsActivity.buildLayoutRoute(root: LinearLayout): View {
         if (it == 2) choose(sideways, true) else choose(it == 1, false)
     }.first)
     if (games) root.addView(choiceRow(listOf("Game upright", "Game sideways"), { if (sideways) 1 else 0 }, quiet = true) { choose(it == 1, true) }.first)
-    root.addView(readMore("Each keeps its own layout and size. Adjust, in the keyboard's tools, does this by dragging."))
+    root.addView(cardNote("Each keeps its own layout and size. Adjust, in the keyboard's tools, does this by dragging."))
 
     section(root, "Layout") {
         val layouts = KeyoraPrefs.LAYOUTS.filter { it != KeyoraPrefs.SPLIT || sideways || resources.configuration.smallestScreenWidthDp >= 480 }
@@ -94,7 +94,7 @@ internal fun KeyoraSettingsActivity.buildLayoutRoute(root: LinearLayout): View {
         addView(fullDivider())
         addView(rowTitle("Toolbar"))
         addView(choiceRow(listOf("Wide", "On the left", "Hidden"), { prefs.barMode }) { prefs.barMode = it; redraw(SettingsRoute.PREFERENCES) }.first)
-        if (prefs.barMode == 2) addView(readMore("Suggestions hide too. Tap the small arrow above the keys to bring it back, or hold 123 for the tools."))
+        if (prefs.barMode == 2) addView(cardNote("Suggestions hide too. Tap the small arrow above the keys to bring it back, or hold 123 for the tools."))
     }
 
     section(root, "Size") {
@@ -248,6 +248,6 @@ internal fun KeyoraSettingsActivity.buildGamesRoute(root: LinearLayout) {
         addView(fullDivider())
         addView(actionRow("Quick chat: ${prefs.gamePhrases.joinToString(", ").ifEmpty { "none" }}", true, accentInk) { editGamePhrases() })
         addView(fullDivider())
-        addView(readMore("Open a game's chat, then tap Game mode in Keyora's tools. That game gets a small floating keyboard with its own size and place, and your quick chat one tap away."))
+        addView(cardNote("Open a game's chat, then tap Game mode in Keyora's tools. That game gets a small floating keyboard with its own size and place, and your quick chat one tap away."))
     }
 }

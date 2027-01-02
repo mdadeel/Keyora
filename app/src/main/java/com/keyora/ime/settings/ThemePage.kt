@@ -258,7 +258,7 @@ internal fun KeyoraSettingsActivity.buildThemeRoute(root: LinearLayout): View {
             })
         }
         addView(fullDivider())
-        addView(readMore("Put a picture of your own behind the keys. It works with any theme; the theme gives the keys their colour."))
+        addView(cardNote("Put a picture of your own behind the keys. It works with any theme; the theme gives the keys their colour."))
     })
 
     // ===== Make your own =====

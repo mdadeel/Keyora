@@ -147,7 +147,7 @@ internal fun KeyoraSettingsActivity.buildWordsRoute(root: LinearLayout) {
             setTextColor(accentInk)
             setPadding(dp(4), dp(8), dp(4), dp(2))
         })
-        addView(readMore("Everything stays on this phone and stops in password fields and private tabs. Hold a suggestion above the keys to forget it."))
+        addView(cardNote("Everything stays on this phone and stops in password fields and private tabs. Hold a suggestion above the keys to forget it."))
     }
 
     if (learned.isNotEmpty()) root.addView(pillButton("Forget everything learned", false) { confirmForget() }.apply { setTextColor(danger) })

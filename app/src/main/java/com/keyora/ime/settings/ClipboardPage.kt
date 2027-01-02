@@ -81,7 +81,7 @@ internal fun KeyoraSettingsActivity.buildVaultRoute(root: LinearLayout) {
                 .show()
         })
         addView(fullDivider())
-        addView(readMore("In password boxes Keyora offers no words, learns nothing and saves nothing you copy. Your clipboard never leaves this phone unless you put it in a backup."))
+        addView(cardNote("In password boxes Keyora offers no words, learns nothing and saves nothing you copy. Your clipboard never leaves this phone unless you put it in a backup."))
     }
     settingsNoteRef[0] = settingsFold.findViewWithTag("note")
 

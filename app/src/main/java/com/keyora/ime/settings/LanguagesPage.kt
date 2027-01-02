@@ -66,7 +66,7 @@ internal fun KeyoraSettingsActivity.buildLanguagesRoute(root: LinearLayout) {
             }
             addView(row)
         }
-        if (picked.size > 1) addView(readMore("Hold the space bar and slide to switch. Use the arrows to change the order."))
+        if (picked.size > 1) addView(cardNote("Hold the space bar and slide to switch. Use the arrows to change the order."))
     }
 
     val layoutSummary = prefs.languages
@@ -124,7 +124,7 @@ internal fun KeyoraSettingsActivity.buildLanguagesRoute(root: LinearLayout) {
         }
         populate("")
         addView(listHost)
-        addView(readMore("Keyora downloads its word list from GitHub once, then it works offline. These languages are in beta: tell us on GitHub what reads wrong."))
+        addView(cardNote("Keyora downloads its word list from GitHub once, then it works offline. These languages are in beta: tell us on GitHub what reads wrong."))
     }
 }
 

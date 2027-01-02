@@ -29,11 +29,7 @@ internal fun KeyoraSettingsActivity.buildAboutRoute(root: LinearLayout) {
     root.addView(card().apply {
         gravity = Gravity.CENTER_HORIZONTAL
         setPadding(dp(16), dp(20), dp(16), dp(20))
-        addView(ImageView(context).apply {
-            setImageResource(R.mipmap.ic_launcher)
-            contentDescription = "Keyora icon"
-            clipToOutline = true
-            background = rounded(Color.parseColor("#11151B"), 16f)
+        addView(keyoraIcon(56, 16f).apply {
             layoutParams = LinearLayout.LayoutParams(dp(56), dp(56)).apply { bottomMargin = dp(10) }
         })
         addView(TextView(context).apply {
@@ -93,7 +89,7 @@ internal fun KeyoraSettingsActivity.buildAboutRoute(root: LinearLayout) {
             "Checks GitHub about once a day when a new version is out",
             prefs.updateAlerts
         ) { toggleUpdateAlerts(it) })
-        addView(readMore("Keyora checks the public GitHub release page for new versions."))
+        addView(cardNote("Keyora checks the public GitHub release page for new versions."))
     }
 
     root.addView(card(0, 4).apply {
@@ -192,7 +188,7 @@ internal fun KeyoraSettingsActivity.buildPrivacyRoute(root: LinearLayout) {
     }
 
     section(root, "What stays on this phone") {
-        addView(readMore(
+        addView(cardNote(
             listOf(
                 "•  Learned words and Avro choices stay in a local file you can export or delete",
                 "•  Learning stops in password fields, private tabs, and when paused",
@@ -203,7 +199,7 @@ internal fun KeyoraSettingsActivity.buildPrivacyRoute(root: LinearLayout) {
     }
 
     section(root, "Optional network uses") {
-        addView(readMore(
+        addView(cardNote(
             listOf(
                 "•  Downloading an extra language word list from GitHub (SHA-256 verified, then offline)",
                 "•  Checking GitHub for updates when you tap Check for updates or turn on update alerts",

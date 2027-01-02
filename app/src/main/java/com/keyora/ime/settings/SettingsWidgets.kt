@@ -2,15 +2,18 @@ package com.keyora.ime.settings
 
 import android.content.res.ColorStateList
 import android.graphics.Color
+import android.graphics.Outline
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.InsetDrawable
+import android.graphics.drawable.LayerDrawable
 import android.graphics.drawable.RippleDrawable
 import android.text.InputType
 import android.text.TextUtils
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
+import android.view.ViewOutlineProvider
 import android.widget.Button
 import android.widget.EditText
 import android.widget.FrameLayout
@@ -19,6 +22,7 @@ import android.widget.LinearLayout
 import android.widget.SeekBar
 import android.widget.Switch
 import android.widget.TextView
+import androidx.core.content.ContextCompat
 import androidx.core.graphics.ColorUtils
 import androidx.core.view.AccessibilityDelegateCompat
 import androidx.core.view.ViewCompat
@@ -50,16 +54,26 @@ internal fun KeyoraSettingsActivity.ripple(fill: Int, radiusDp: Float, strokeCol
 internal fun KeyoraSettingsActivity.rowRipple(radiusDp: Float = 12f): Drawable =
     RippleDrawable(ColorStateList.valueOf(ColorUtils.setAlphaComponent(textMain, 0x1A)), null, rounded(Color.WHITE, radiusDp))
 
+internal fun KeyoraSettingsActivity.keyoraIcon(sizeDp: Int, radiusDp: Float): ImageView = ImageView(this).apply {
+    val bg = ContextCompat.getDrawable(context, R.drawable.ic_launcher_background)!!
+    val fg = ContextCompat.getDrawable(context, R.drawable.ic_launcher_foreground)!!
+    val pad = dp(sizeDp) / 4
+    setImageDrawable(LayerDrawable(arrayOf(bg, InsetDrawable(fg, -pad))))
+    contentDescription = "Keyora icon"
+    scaleType = ImageView.ScaleType.FIT_XY
+    clipToOutline = true
+    outlineProvider = object : ViewOutlineProvider() {
+        override fun getOutline(view: View, outline: Outline) {
+            outline.setRoundRect(0, 0, view.width, view.height, dpF(radiusDp))
+        }
+    }
+}
+
 internal fun KeyoraSettingsActivity.buildHomeHeader(): LinearLayout = LinearLayout(this).apply {
     orientation = LinearLayout.HORIZONTAL
     gravity = Gravity.CENTER_VERTICAL
     setBackgroundColor(bg)
-    addView(ImageView(context).apply {
-        setImageResource(R.mipmap.ic_launcher)
-        contentDescription = "Keyora icon"
-        clipToOutline = true
-        background = rounded(Color.parseColor("#11151B"), 12f)
-        scaleType = ImageView.ScaleType.CENTER_CROP
+    addView(keyoraIcon(42, 12f).apply {
         layoutParams = LinearLayout.LayoutParams(dp(42), dp(42)).apply { rightMargin = dp(12) }
     })
     addView(LinearLayout(context).apply {
@@ -422,56 +436,8 @@ internal fun KeyoraSettingsActivity.cardNote(note: String) = TextView(this).appl
     text = note
     textSize = 12.5f
     setTextColor(textMuted)
-    setPadding(dp(4), dp(2), dp(4), dp(8))
-}
-
-/** Collapsible explanation tucked at the bottom of the card or section it explains. */
-internal fun KeyoraSettingsActivity.readMore(text: String): LinearLayout {
-    val body = TextView(this).apply {
-        this.text = text
-        textSize = 12.5f
-        setTextColor(textMuted)
-        setLineSpacing(0f, 1.18f)
-        visibility = View.GONE
-        setPadding(dp(4), dp(2), dp(4), dp(8))
-    }
-    val chevron = KeyoraIcons.ToolIconView(this, "down", accentInk).apply {
-        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-    }
-    val label = TextView(this).apply {
-        this.text = "Read more"
-        textSize = 12.5f
-        typeface = KeyoraType.of(context, 600)
-        setTextColor(accentInk)
-    }
-    val trigger = LinearLayout(this).apply {
-        orientation = LinearLayout.HORIZONTAL
-        gravity = Gravity.CENTER_VERTICAL
-        minimumHeight = dp(40)
-        background = rowRipple(8f)
-        isClickable = true
-        isFocusable = true
-        setPadding(dp(4), dp(4), dp(8), dp(4))
-        addView(label)
-        addView(chevron, LinearLayout.LayoutParams(dp(18), dp(18)).apply { leftMargin = dp(4) })
-    }
-    var open = false
-    fun update() {
-        body.visibility = if (open) View.VISIBLE else View.GONE
-        label.text = if (open) "Read less" else "Read more"
-        chevron.rotation = if (open) 180f else 0f
-        trigger.contentDescription = if (open) "Read less" else "Read more"
-    }
-    update()
-    trigger.setOnClickListener {
-        open = !open
-        update()
-    }
-    return LinearLayout(this).apply {
-        orientation = LinearLayout.VERTICAL
-        addView(trigger, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-        addView(body)
-    }
+    setLineSpacing(0f, 1.18f)
+    setPadding(dp(4), dp(6), dp(4), dp(8))
 }
 
 internal fun KeyoraSettingsActivity.rowTitle(title: String) = TextView(this).apply {

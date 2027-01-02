@@ -193,7 +193,7 @@ internal fun KeyoraSettingsActivity.buildAiRoute(root: LinearLayout) {
     root.addView(formCard)
 
     section(root, "Where your text goes") {
-        addView(readMore(
+        addView(cardNote(
             "Straight from this phone to the provider you choose above, with your own key. There is no Keyora server in between.\n\n" +
                 "The keyboard shows you the text first and sends it only when you tap a style. After that, the provider's own privacy policy applies."
         ))

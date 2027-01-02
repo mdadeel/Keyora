@@ -65,7 +65,7 @@ internal fun KeyoraSettingsActivity.buildHomeRoute(root: LinearLayout) {
                     navigateTo(SettingsRoute.WORDS)
                 }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             })
-            addView(readMore(
+            addView(cardNote(
                 "Your learned words ($learnedCount), clipboard pins, theme and settings stayed intact.\n\n" +
                     listOf(
                         "•  12 more languages in beta, such as Russian, Hindi, Arabic and Korean. Add them in Languages",
@@ -92,7 +92,7 @@ internal fun KeyoraSettingsActivity.buildHomeRoute(root: LinearLayout) {
                     renderRoute()
                 }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             })
-            addView(readMore(
+            addView(cardNote(
                 (if (language in ofPhone) "Your phone uses ${language.english}, and Keyora can too." else "Many people where you are write ${language.english}, and Keyora can too.") +
                     " The ${language.bytes / 1000} KB word list is downloaded once."
             ))
@@ -169,7 +169,7 @@ internal fun KeyoraSettingsActivity.buildSetup(root: LinearLayout, enabled: Bool
             isEnabled = current
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(12) }
         })
-        addView(readMore(detail))
+        addView(cardNote(detail))
     }
     root.addView(step(enabled, !enabled, "1. Turn on Keyora", "Android shows a standard warning for every keyboard you add. Keyora keeps what you type on this phone.", "Open keyboard settings") {
         startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS))
@@ -278,11 +278,11 @@ internal fun KeyoraSettingsActivity.buildOnboardingFinish(root: LinearLayout) {
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
         })
-        addView(readMore("On the English keyboard, mix in Bangla in English letters. Try “ami kal office e jabo, meeting ta importnat”: only the English typo is fixed, and one backspace undoes it."))
+        addView(cardNote("On the English keyboard, mix in Bangla in English letters. Try “ami kal office e jabo, meeting ta importnat”: only the English typo is fixed, and one backspace undoes it."))
     }
 
     section(root, "Type in Bangla") {
-        addView(readMore("Banglish: English letters, type ami for আমি (Avro). বাংলা: Bangla letters on the keys (Probhat). Hold the space bar to switch."))
+        addView(cardNote("Banglish: English letters, type ami for আমি (Avro). বাংলা: Bangla letters on the keys (Probhat). Hold the space bar to switch."))
     }
 
     root.addView(LinearLayout(this).apply {

@@ -84,6 +84,6 @@ internal fun KeyoraSettingsActivity.buildFeedbackRoute(root: LinearLayout) {
             prefs.hapticLevel = it
             feedback.buzz(root)
         }.first)
-        addView(readMore("Phone uses the keyboard tap set in your phone's own settings."))
+        addView(cardNote("Phone uses the keyboard tap set in your phone's own settings."))
     }
 }
